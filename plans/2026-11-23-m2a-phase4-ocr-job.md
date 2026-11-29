@@ -1,6 +1,6 @@
 # Plan: M2a Phase 4, the OCR job, commands, and UI
 
-Last reviewed: 2026-11-28
+Last reviewed: 2026-11-29
 Status: in-progress
 
 This is the implementation plan for Phase 4 of
@@ -87,9 +87,9 @@ Phases 2 and 3 left these pieces, which this phase consumes:
    it is released.
 6. **One lock helper and safe temp names.** `sweep.rs`'s `lock_ingest_dir` becomes
    `lock_dir(dir, name)`, which opens the lock file or creates it, as today. The constants are
-   `INGEST_LOCK` (`.ingest.lock`), `JOB_LOCK` (`ocr/.job.lock`), and `RUN_LOCK` (`.ocr.lock`, in
-   each temp run directory). `ocr/.job.lock` stays on disk between runs, so it must never be
-   opened with `create_new`. The repo has no random-number crate, so temp names follow
+   `INGEST_LOCK` (`.ingest.lock`), `JOB_LOCK` (`.job.lock`, inside `ocr/`), and `RUN_LOCK`
+   (`.ocr.lock`, in each temp run directory). The actual `ocr/.job.lock` file stays on disk
+   between runs, so it must never be opened with `create_new`. The repo has no random-number crate, so temp names follow
    `library/create.rs`: the process id and the clock's nanoseconds. A run directory is made with
    `create_dir`, which fails if the name exists, and a clash retries with a new directory name.
    Only the fresh run directory's lock is opened with `create_new`, because nothing can exist
@@ -245,13 +245,14 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   non-UTF-8, or schema-invalid `meta.json` is `InvalidPackage`. A permission error on that file
   stays `PermissionDenied`. Each page's `imageSha256` comes from that checked meta. The run id is
   the process id and the clock's nanoseconds, the same source as decision 6. The job passes
-  `[Lang("eng")]` only. Tests start a run with `OcrJobs::start(root)`. Chunk 4 adds `force`.
+  `[Lang("eng")]` only. Tests start a run with `OcrJobs::start(root)`; chunk 4 changes every call
+  to `start(root, false)`.
 - Before any page, the job calls `sweep_stale` on the temp directory with `RUN_ORPHAN_AGE`, then
   the pre-check, then creates `ocr/` with `create_dir` when it is missing. An existing directory
   is success. Any other failure, including a file already at that path, is `OcrStorage`. Ingest
-  creates `ocr/` only inside a new package, so this is not the same call. This runs before
-  `try_lock_dir` in chunk 4, so a job that holds the lock always has `ocr/`; the status's
-  `Absent` path never creates it. The pre-check is a
+  creates `ocr/` only inside a new package, so this is not the same call. Chunk 4 moves this
+  creation and the job lock into `start`, so setup begins with the sweep and pre-check; the
+  status's `Absent` path never creates anything. The pre-check is a
   method on `OcrEngine` and returns `Result<(), BookError>` (decision 11). `FakeEngine` succeeds.
   This chunk copies `tests/fixtures/ocr/smoke.png` to `src-tauri/resources/ocr-check.png` and maps
   `"resources/ocr-check.png"` to `"ocr-check.png"` in `bundle.resources`. `TesseractEngine`
@@ -395,33 +396,156 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
 
 ### Chunk 4: forced runs and the cross-instance lock
 
-- Chunk 3's `OcrJobs::start(root)` gains `force`. A forced `start` writes `ocr/forced.json`
-  atomically before its first page. A forced `start` during a run writes a new `runId` at once,
-  and the running job adopts it and makes one more pass. Chunk 4 tests call `start(root, force)`.
-  Chunk 5's `run_ocr` calls it too. The command does not exist in this chunk.
-- Add `try_lock_dir(dir, name)`, which opens the lock file like `lock_dir` but takes the lock
-  with `try_lock`, so it never blocks. It returns `Acquired(file)`, `Held`, or `Absent`; `Absent`
-  means `dir` is missing or not a directory, and it creates neither the directory nor the lock
-  file. `lock_dir` is unchanged; the `Absent` check lives in `try_lock_dir`. The job holds
-  `ocr/.job.lock` with it. Update the `JOB_LOCK` comment in `sweep.rs`, which
-  still says chunk 3 takes the lock. An instance that cannot take it reports `busy` and writes
-  nothing. A forced request there is refused with `busy`. `book_status` returns a local job or a
-  held `unavailable` from the registry first, with that read's `seq`. Otherwise it calls
-  `try_lock_dir`. `Absent` is no holder: the status creates nothing and continues with the no-job
-  rebuild. `Held` re-reads the registry under the registry lock; a local job or a held
-  `unavailable` that appeared during the try returns that snapshot. Only a registry still empty
-  after that second read is `busy`, with the pre-try `seq` and no page statuses, and no page file
-  is read. `Acquired` releases the lock at once and continues with the no-job rebuild.
-- The second-instance tests re-run the test binary itself as a child process, with an environment
-  variable that selects a helper mode. The helper takes the job lock and waits. The child gets its
-  own environment, so the parent process's environment is untouched.
-- Tests: a forced run redoes a fresh page and keeps a `skipped` one, resumes after a cancel on
-  exactly the pages without its `runId`, and survives a lost index through `forced.json`. A
-  failure survives a clock skew, because only `afterRunId` decides. While the helper holds the
-  lock, the job writes nothing and reports `busy`. Once the helper exits or is killed, the next
-  `book_status` call leaves `busy`. A `book_status` query that overlaps a local `start` returns
-  `running`, not `busy`, and a no-job query leaves an invalid `forced.json` for the next job.
-  The helper test also checks that the query does not delete a `forced.json` the helper wrote.
+Chunk 3 created `ocr/` in setup. This chunk moves that creation and the job-lock acquisition into
+`start`, because the lock result decides what `start` returns synchronously. Setup keeps the
+stale sweep, engine pre-check, rebuild, and first index write. Commands, start-after-ingest, the
+exit hook, and the reader UI stay in chunk 5.
+
+- **Lock helper.** Change `JOB_LOCK` in `library/sweep.rs` to `.job.lock`, and add
+  `try_lock_dir` beside `lock_dir`:
+
+  ```rust
+  pub(crate) enum TryLock {
+      Acquired(File),
+      Held,
+      Absent,
+  }
+  pub(crate) fn try_lock_dir(dir: &Path, name: &str) -> Result<TryLock, BookError>;
+  ```
+
+  Open `dir.join(name)` with `OpenOptions::new().read(true).write(true).create(true)`, never
+  with truncation, then call `try_lock`. Open errors `NotFound` and `NotADirectory` are `Absent`,
+  which creates neither the directory nor the file. `TryLockError::WouldBlock` is `Held`;
+  `TryLockError::Error` goes through the existing `io_error`. With an existing directory, a
+  missing lock file is created. Update the `JOB_LOCK` comment.
+
+  Unit tests cover a missing directory that is still missing afterwards, a directory with no
+  lock file (acquired, file created), a second separately opened handle while the first holds the
+  lock, and a non-directory path. Same-process `Held` is best effort; the normative cross-process
+  case is the child test below, and correctness relies on the registry re-checks.
+
+- **`start(root, force)`.** Every chunk 3 call site and test changes to `start(root, false)`. A
+  non-forced start keeps chunk 3's behavior except that it adopts a valid marker (below). A fresh
+  start:
+
+  1. canonicalizes and joins a local running/cancelling job before loading anything;
+  2. otherwise calls `load_book` and takes the book's per-book mutex;
+  3. re-checks the registry for a running/cancelling job while holding that mutex, so a second
+     same-process start joins instead of probing the lock;
+  4. calls `ensure_ocr_dir` and `try_lock_dir(&root.join("ocr"), JOB_LOCK)` while holding it.
+
+  - `Held`: return a `busy` snapshot with `jobs.seq(key)` captured before the probe. No
+    `ActiveJob` is registered (the per-book mutex may have created an idle `Book` entry),
+    nothing is written, and a forced request writes no marker.
+  - `Absent`: `ocr/` disappeared or is not a directory after `ensure_ocr_dir`; return
+    `OcrStorage` for `ocr/`.
+  - `Acquired(file)`: read the marker, adopt/delete it as below, then insert the `ActiveJob`
+    holding the file and release the per-book mutex before the worker's setup.
+
+  All work before `ActiveJob` insertion (`load_book`, `ensure_ocr_dir`, lock, marker
+  read/write/delete) returns its `BookError` directly, drops any acquired file, and emits no
+  event. Setup failures after registration stay asynchronous `unavailable` as in chunk 3. Add to
+  chunk 3's setup bullet: chunk 4 moves `ensure_ocr_dir` and the job lock into `start`.
+
+- **Lock lifetime.** `ActiveJob` owns `lock: Option<File>`. `cancel` keeps it. The terminal
+  transition in `finish` (finished or cancelled) and in `unavailable` queues any final progress
+  tick while the job still exists, writes the final index, performs any permitted marker
+  deletion, then clears `book.job` while recording the terminal state, and queues the terminal
+  event in the same registry critical section; dropping the `ActiveJob` releases the file. A terminal `unavailable` record keeps its state, reason,
+  counts, and `seq`, but holds no lock. Shutdown via `Drop for OcrJobs` drops every held file.
+
+- **Busy is query-derived.** `book_status` first returns a live running/cancelling/unavailable
+  snapshot. Otherwise it captures the current `seq`, takes the per-book mutex, re-checks the
+  registry (a local start may have registered), and calls `try_lock_dir`:
+  - `Held`: re-check the registry once more; a local job wins. Only a still-empty registry is
+    `busy`: `state: Busy`, `reason: None`, `root` canonical, `pages` empty,
+    `summary: Summary::default()`, and the captured `seq`. No event, no `seq` bump, no state
+    stored.
+  - `Absent`: no holder. Release the mutex, `load_book`, re-take the mutex, re-check, and do the
+    no-job rebuild; create and delete nothing.
+  - `Acquired(file)`: drop the file at once, release the mutex, then `load_book`, re-take the
+    mutex, re-check, and rebuild as today.
+
+  `book_status` never calls `load_book` on the `Held` path.
+
+- **Forced marker.** `write_forced(book, run_id)` builds `{ "runId": … }`, validates it through
+  the v1 writer, and writes atomically. `delete_forced(book)` removes `ocr/forced.json`, maps
+  `NotFound` to success, and maps other I/O failures to `OcrStorage`; it validates nothing. At a
+  fresh start, while holding the job lock, read the marker: adopt a valid one for a non-forced
+  resume, and delete and log an invalid one before rebuild. A read or deletion failure aborts
+  the start before any page.
+
+- **Starting with force.** A fresh forced start writes the new marker under the per-book mutex,
+  uses that id as `job.run_id`, and registers only after the write succeeds; `rebuild_index` must
+  see it before the first page. A forced request while a local job runs or cancels takes the
+  per-book mutex, re-checks the state, and if the job is no longer active releases the mutex and
+  retries as a fresh forced start. While active it writes the new marker, then under the registry
+  lock sets the job's current/forced id, clears the attempted set, changes each non-skipped `Done`
+  entry whose layer predates the new id to `Pending` (leaving `Failed`, `Pending`, `Skipped`, and
+  `withText` unchanged), queues a forced progress tick when the published counts change, and
+  returns that snapshot. It starts no new pass while `cancelling`; the marker persists for the
+  next start. `finish` and `unavailable` hold the per-book mutex through the final marker
+  re-check, final index write, permitted deletion, and terminal registry transition, so a forced
+  request cannot slip in after completion's deletion without a new `ActiveJob`.
+
+- **Setup publication.** Setup takes the per-book mutex before `rebuild_index` and holds it
+  through the first index write and the registry publication of `book.pages`, `pending`, and
+  `retries`. It re-reads/adopts the marker under that same guard before building the queues, so a
+  forced upgrade happens wholly before or after setup publication and cannot be overwritten. A
+  setup failure transitions to `unavailable` without releasing and reacquiring the mutex.
+
+- **Attempts and passes.** `ActiveJob` carries its current `run_id`, `forced_id: Option<String>`,
+  the set of pages attempted under it, and the lock file. `ActivePage` records the marker id
+  captured when the attempt began. A resumed run seeds the attempted set from `done` entries
+  whose layer already carries the marker id, so a crash or cancel never redoes finished pages.
+  - Before a successful page write, under the same per-book guard, re-read the marker. If it
+    names a different id, adopt it, rebuild the `OcrLayer` with that `run_id`, and clear the
+    attempted set. Charge the attempt to the id used for the write.
+  - Charge a failure only to the id captured when that attempt began; a failure from an older
+    attempt must not satisfy a newer forced request. Record attempted pages in the same per-book
+    critical section as the page or failure index update.
+  - When the pending and retry queues are empty and the state is still `running`, the finish path
+    re-reads the marker under the per-book mutex. This completion pass runs only while a valid
+    marker is active. With no marker, it writes the final index and finishes; it never queues a
+    current `Done` page. Deleting an invalid marker clears `forced_id`.
+  - In forced mode, a different id adopts it, marks every non-skipped page not already on that id
+    `Pending` (`Failed` entries stay `Failed` and go to `retries`), and returns to `Pages`. With
+    the same id, it enqueues each non-skipped page not attempted exactly once: `Failed` entries
+    go to `retries`, all others to the pending queue. Newly queued pages whose layers do not
+    carry the current id are marked `Pending`, and a progress tick is queued if the published
+    counts change. Once every non-skipped page is attempted, it writes the final index and only
+    then deletes the marker. A deletion failure becomes `unavailable` and leaves the marker
+    intact.
+  - `skipped` pages are never queued or attempted and do not prevent deletion. A `cancelling`
+    job keeps the marker for the next start, and `unavailable` also keeps it.
+  - An invalid marker found after setup is deleted and logged under the per-book mutex and the
+    page is treated as unforced; a deletion failure becomes `unavailable`.
+
+- **Tests.** Mechanically converting call sites to `start(root, false)` does not leave every
+  chunk 3 test unchanged. Replace `a_valid_forced_marker_leaves_the_new_layer_pending` with
+  forced-resume semantics: the non-forced start adopts `f1`, writes the page with run id `f1`,
+  reports `Done`, deletes the marker, and a later status query reports `Finished`. Add a
+  non-forced, all-current book test for zero recognition calls, and keep `start(root, false)` for
+  the unaffected tests. A forced run redoes a fresh page and keeps a `skipped` one; a forced
+  request during a run adopts the new id and makes one more pass; a cancel resumes on exactly the
+  pages without the marker id; a separate lost-index scenario resumes without a `skipped` page,
+  since skip state lives only in the index; the marker is deleted only after every non-skipped
+  page is attempted; a failure survives a clock skew because only `afterRunId` decides;
+  `try_lock_dir` unit tests as above.
+
+  The second-instance tests spawn `std::env::current_exe()` with `--exact
+  <fully-qualified-helper-name> --ignored`, passing the book and ready-file paths through
+  child-only environment variables; the parent never calls `set_var`. The `#[ignore]` helper
+  returns at once when the variables are absent, acquires the lock, creates the ready file, and
+  waits for stdin EOF. The parent waits for the ready file with a timeout, keeps stdin open, and
+  uses an RAII guard that kills and waits for the child on every exit path. It tests normal EOF
+  and `kill()` separately with unique temporary paths. While the helper holds the lock, `start`
+  and `book_status` report `busy`, every index/page/marker byte is unchanged, and a forced request
+  writes no marker. After release, the next status leaves `busy`. A query overlapping a local
+  start returns `running`, and a no-job query leaves an invalid marker for the next job.
+
+- **Docs.** Update the `to_do.md` lines that still name chunk 3 as next, and add a
+  developer-changelog entry. Chunk 5 removes the Phase 4 `#[allow(dead_code)]` markers.
 
 ### Chunk 5: commands and the reader
 
