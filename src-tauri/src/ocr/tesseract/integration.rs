@@ -130,10 +130,11 @@ fn the_fetched_sidecar_reads_the_smoke_page_from_a_non_ascii_directory() {
     // `cargo test` runs tests as threads in one process, so changing the process environment
     // here would race every other test that reads one. The child still gets an absolute
     // non-ASCII path, and the image still reaches it as a bare name from its own directory.
-    let engine = TesseractEngine {
-        binary: located.binary,
-        tessdata: dir.path().to_path_buf(),
-    };
+    let engine = TesseractEngine::for_test(
+        located.binary,
+        dir.path().to_path_buf(),
+        located.check_image,
+    );
     eprintln!(
         "note: running {} from {}",
         engine.id().0,
@@ -166,4 +167,8 @@ fn the_fetched_sidecar_reads_the_smoke_page_from_a_non_ascii_directory() {
         page.width,
         page.height
     );
+
+    engine
+        .precheck(&[Lang("eng".into())])
+        .unwrap_or_else(|e| panic!("precheck failed: {e:?}"));
 }

@@ -112,6 +112,7 @@
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
       "../THIRD_PARTY_LICENSES.generated.md": "THIRD_PARTY_LICENSES.generated.md",
       "../LICENSE": "LICENSE",
+      "resources/ocr-check.png": "ocr-check.png",
       "tessdata/eng.traineddata": "tessdata/eng.traineddata"
     },
     "macOS": {

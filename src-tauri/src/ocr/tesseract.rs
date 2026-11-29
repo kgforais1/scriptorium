@@ -46,12 +46,21 @@ const STDERR_TAIL: usize = 2048;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// The bundled image the self-check recognises, and the word its output must contain.
+const CHECK_WORDS: [&str; 1] = ["PRINCESS"];
+/// How long the self-check may take.
+const CHECK_DEADLINE: Duration = Duration::from_secs(60);
+/// The self-check image's name in a fresh run directory.
+const CHECK_IMAGE: &str = "ocr-check.png";
+
 /// The bundled Tesseract binary and the directory holding its language data.
 pub struct TesseractEngine {
     /// The sidecar binary.
     binary: PathBuf,
     /// The directory passed as `--tessdata-dir`.
     tessdata: PathBuf,
+    /// The bundled one-line image the self-check recognises, when it can be found.
+    check_image: Option<PathBuf>,
 }
 
 impl TesseractEngine {
@@ -69,7 +78,26 @@ impl TesseractEngine {
             tessdata_candidates(resource_dir),
             "Tesseract language data",
         )?);
-        Ok(Self { binary, tessdata })
+        Ok(Self {
+            binary,
+            tessdata,
+            check_image: check_image(resource_dir),
+        })
+    }
+
+    /// Build an engine from explicit paths, for tests that do not want `locate`'s candidates
+    /// or the process environment.
+    #[cfg(test)]
+    pub(crate) fn for_test(
+        binary: PathBuf,
+        tessdata: PathBuf,
+        check_image: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            binary,
+            tessdata,
+            check_image,
+        }
     }
 
     /// Run the sidecar once. `files` holds the output names and removes them when dropped.
@@ -155,6 +183,53 @@ impl OcrEngine for TesseractEngine {
         EngineId(format!("tesseract {TESSERACT_VERSION} {TESSDATA_VARIANT}"))
     }
 
+    fn precheck(&self, langs: &[Lang]) -> Result<(), BookError> {
+        let image = self
+            .check_image
+            .as_deref()
+            .ok_or_else(|| BookError::OcrUnavailable {
+                reason: "the bundled OCR check image is missing".into(),
+            })?;
+        let run = super::run_dir::RunDir::new().map_err(|error| match error {
+            BookError::OcrStorage { path, error } => BookError::OcrStorage { path, error },
+            error => BookError::OcrStorage {
+                path: std::env::temp_dir(),
+                error: error.to_string(),
+            },
+        })?;
+        let copy = run.path().join(CHECK_IMAGE);
+        std::fs::copy(image, &copy).map_err(|error| BookError::OcrStorage {
+            path: copy.clone(),
+            error: error.to_string(),
+        })?;
+        let page = self
+            .recognize(
+                &copy,
+                langs,
+                &AtomicBool::new(false),
+                Instant::now() + CHECK_DEADLINE,
+            )
+            .map_err(|error| BookError::OcrUnavailable {
+                reason: format!("the OCR self-check failed: {error:?}"),
+            })?;
+        let found = page
+            .lines
+            .iter()
+            .flat_map(|line| line.words.iter())
+            .any(|word| {
+                CHECK_WORDS
+                    .iter()
+                    .any(|needle| word.text.to_uppercase().contains(needle))
+            });
+        if found {
+            Ok(())
+        } else {
+            Err(BookError::OcrUnavailable {
+                reason: "the OCR self-check did not read its test image".into(),
+            })
+        }
+    }
+
     fn recognize(
         &self,
         image: &Path,
@@ -219,6 +294,27 @@ fn tessdata_candidates(resource_dir: Option<&Path>) -> Vec<PathBuf> {
     #[cfg(debug_assertions)]
     out.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tessdata"));
     out
+}
+
+/// The bundled self-check image, if it exists. A release build with no resource directory has
+/// none; the pre-check then fails the job with `OcrUnavailable` instead of guessing.
+fn check_image(resource_dir: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = resource_dir {
+        let path = dir.join(CHECK_IMAGE);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    #[cfg(debug_assertions)]
+    {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join(CHECK_IMAGE);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    None
 }
 
 /// Make `path` absolute, measured from the current directory when it is relative, so the

@@ -1,0 +1,520 @@
+//! The worker loop: claim one unit of work, run it, and tell the registry.
+
+use super::*;
+use crate::library::now_rfc3339;
+use crate::ocr::engine::OcrError;
+use crate::ocr::input::{prepare, InputError};
+use crate::ocr::run_dir::{sweep_stale, RunDir, RUN_ORPHAN_AGE};
+use crate::ocr::store::{
+    ocr_layer, page_path, published_text, read_forced, read_page, rebuild_index, write_index,
+    write_ocr_layer, Entry, OcrIndex, OcrWrite, PageRead,
+};
+
+/// One worker: take turns over the running books until the pool shuts down.
+pub(super) fn run(shared: Arc<Shared>) {
+    let mut reg = shared.lock();
+    loop {
+        let task = loop {
+            if reg.shutdown {
+                return;
+            }
+            if let Some(task) = reg.pick() {
+                break task;
+            }
+            reg = shared
+                .work
+                .wait(reg)
+                .unwrap_or_else(|poison| poison.into_inner());
+        };
+        drop(reg);
+        match task {
+            Task::Setup(key) => setup(&shared, &key),
+            Task::Page(key, active) => page(&shared, &key, active),
+            Task::Finish(key) => finish(&shared, &key),
+        }
+        reg = shared.lock();
+    }
+}
+
+/// Everything a page attempt needs, copied out so no lock is held across I/O or recognition.
+struct PageContext {
+    root: PathBuf,
+    page_path: PathBuf,
+    sha256: String,
+    engine: Arc<dyn OcrEngine>,
+    stop: Arc<AtomicBool>,
+    run_id: String,
+    page_count: usize,
+    write_lock: Arc<Mutex<()>>,
+}
+
+/// Sweep stale run directories, check the engine, create `ocr/`, rebuild the index, and write
+/// it once. No page is attempted when any of these fails.
+fn setup(shared: &Shared, key: &Path) {
+    let Some((root, meta)) = job_facts(shared, key) else {
+        return;
+    };
+    let engine = match (shared.engine)() {
+        Ok(engine) => engine,
+        Err(error) => return unavailable(shared, key, error.to_string()),
+    };
+    sweep_stale(&std::env::temp_dir(), RUN_ORPHAN_AGE);
+    if let Err(error) = engine.precheck(&langs()) {
+        return unavailable(shared, key, error.to_string());
+    }
+    // A cancel during setup still writes the rebuilt index before finishing.
+    if let Err(error) = ensure_ocr_dir(&root) {
+        return unavailable(shared, key, error.to_string());
+    }
+    let index = match rebuild_index(&root, &meta, &engine.id()) {
+        Ok(index) => index,
+        Err(error) => return unavailable(shared, key, error.to_string()),
+    };
+    let write_lock = shared.write_lock(key);
+    {
+        let _guard = write_lock
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if let Err(error) = write_index(&root, &index) {
+            drop(_guard);
+            return unavailable(shared, key, error.to_string());
+        }
+    }
+    let queue: VecDeque<usize> = index
+        .pages
+        .iter()
+        .filter(|(_, entry)| matches!(entry, Entry::Pending))
+        .map(|(index, _)| *index)
+        .collect();
+    let retries: VecDeque<usize> = index
+        .pages
+        .iter()
+        .filter(|(_, entry)| matches!(entry, Entry::Failed { .. }))
+        .map(|(index, _)| *index)
+        .collect();
+    {
+        let mut reg = shared.lock();
+        {
+            let Some(book) = reg.books.get_mut(key) else {
+                return;
+            };
+            book.pages = index.pages;
+            book.with_text = index.summary.with_text;
+            let cancelled = book.state == JobState::Cancelling;
+            if let Some(job) = book.job.as_mut() {
+                job.engine = Some(engine);
+                // A cancel during setup leaves every page pending and never queues it.
+                if !cancelled {
+                    job.queue = queue;
+                    job.retries = retries;
+                }
+                job.phase = Phase::Pages;
+                job.last_write = Instant::now();
+            }
+        }
+        // Queue the first counts under the same guard that makes the book claimable, so
+        // `Finish` cannot queue `Finished` ahead of this tick.
+        push_progress_locked(&mut reg, key, true);
+    }
+    send(shared, key);
+    // Idle workers can take the first page now instead of waiting for a page to clear.
+    shared.work.notify_all();
+}
+
+/// Create `ocr/` when it is missing. An existing directory is fine; a file at that path is a
+/// storage failure.
+fn ensure_ocr_dir(root: &Path) -> Result<(), BookError> {
+    let path = root.join("ocr");
+    match std::fs::create_dir(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+        Err(error) => Err(BookError::OcrStorage {
+            path,
+            error: error.to_string(),
+        }),
+    }
+}
+
+/// The root and meta of a running job.
+fn job_facts(shared: &Shared, key: &Path) -> Option<(PathBuf, BookMeta)> {
+    let reg = shared.lock();
+    let book = reg.books.get(key)?;
+    let job = book.job.as_ref()?;
+    Some((book.root.clone(), job.meta.clone()))
+}
+
+/// Run one page attempt: the input step, recognition, and the write.
+fn page(shared: &Shared, key: &Path, active: ActivePage) {
+    let context = {
+        let reg = shared.lock();
+        let Some(book) = reg.books.get(key) else {
+            return;
+        };
+        let Some(job) = book.job.as_ref() else {
+            return;
+        };
+        let Some(engine) = job.engine.as_ref().cloned() else {
+            return;
+        };
+        let Some(path) = job.page_paths.get(active.index).cloned() else {
+            return;
+        };
+        let Some(page) = job.meta.pages.get(active.index) else {
+            return;
+        };
+        PageContext {
+            root: book.root.clone(),
+            page_path: path,
+            sha256: page.sha256.clone(),
+            engine,
+            stop: Arc::clone(&job.stop),
+            run_id: job.run_id.clone(),
+            page_count: job.meta.pages.len(),
+            write_lock: Arc::clone(&book.write_lock),
+        }
+    };
+    let deadline = Instant::now() + PAGE_DEADLINE;
+    let run = match RunDir::new() {
+        Ok(run) => run,
+        Err(error) => return unavailable(shared, key, error.to_string()),
+    };
+    let prepared = match prepare(
+        &context.page_path,
+        &run,
+        index_u32(active.index),
+        &context.stop,
+        deadline,
+    ) {
+        Ok(prepared) => prepared,
+        Err(InputError::Cancelled) => return cancel_page(shared, key, active),
+        Err(InputError::Timeout) => {
+            return fail_page(shared, key, active, &context, "the page timed out")
+        }
+        Err(InputError::Failed(error)) => {
+            return fail_page(shared, key, active, &context, &error.to_string())
+        }
+    };
+    let page = match context
+        .engine
+        .recognize(&prepared.path, &langs(), &context.stop, deadline)
+    {
+        Ok(page) => page,
+        Err(OcrError::Cancelled) => return cancel_page(shared, key, active),
+        Err(OcrError::Timeout) => {
+            return fail_page(shared, key, active, &context, "the page timed out")
+        }
+        Err(OcrError::NoLanguage) => {
+            return fail_page(
+                shared,
+                key,
+                active,
+                &context,
+                "no OCR language was requested",
+            )
+        }
+        Err(OcrError::Engine(message)) => {
+            return fail_page(shared, key, active, &context, &message)
+        }
+    };
+    let layer = crate::ocr::store::OcrLayer::new(
+        &page,
+        &context.engine.id(),
+        &context.run_id,
+        &context.sha256,
+    );
+    write_page(shared, key, active, &context, &layer);
+}
+
+fn index_u32(index: usize) -> u32 {
+    u32::try_from(index).unwrap_or(u32::MAX)
+}
+
+/// Write a successful layer and update the in-memory entry and `withText`.
+fn write_page(
+    shared: &Shared,
+    key: &Path,
+    active: ActivePage,
+    context: &PageContext,
+    layer: &crate::ocr::store::OcrLayer,
+) {
+    let path = page_path(&context.root, active.index, context.page_count);
+    let _guard = context
+        .write_lock
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let old_text = read_page(&path).ok().and_then(|read| match read {
+        PageRead::Valid(page) => published_text(&page).map(str::to_string),
+        _ => None,
+    });
+    // Chunk 3 leaves a valid marker in place, but a run that differs from it must not record
+    // the new layer `done`: a rebuild would call that page `pending`, and the reader would
+    // briefly say "Text ready" over a page the forced run still owns.
+    let forced = match read_forced(&context.root) {
+        Ok(forced) => forced,
+        Err(error) => {
+            drop(_guard);
+            return unavailable(shared, key, error.to_string());
+        }
+    };
+    let merged = match write_ocr_layer(&path, layer) {
+        Ok(OcrWrite::Written(merged)) => merged,
+        Ok(OcrWrite::Refused(reason)) => {
+            drop(_guard);
+            return fail_page(
+                shared,
+                key,
+                active,
+                context,
+                &format!("invalid page file: {reason}"),
+            );
+        }
+        Err(error) => {
+            drop(_guard);
+            return unavailable(shared, key, error.to_string());
+        }
+    };
+    let new_text = published_text(&merged).map(str::to_string);
+    let entry = if forced
+        .run_id
+        .as_deref()
+        .is_some_and(|id| id != layer.run_id.as_str())
+    {
+        Entry::Pending
+    } else {
+        Entry::Done {
+            image_sha256: layer.image_sha256.clone(),
+            run_id: layer.run_id.clone(),
+        }
+    };
+    let pending_write = {
+        let mut reg = shared.lock();
+        let Some(book) = reg.books.get_mut(key) else {
+            return;
+        };
+        book.pages.insert(active.index, entry);
+        book.with_text = adjusted(book.with_text, old_text.as_deref(), new_text.as_deref());
+        let due = book.job.as_mut().is_some_and(|job| {
+            let due = job.last_write.elapsed() >= INDEX_INTERVAL;
+            if due {
+                job.last_write = Instant::now();
+            }
+            due
+        });
+        // Cloning every entry for every page, even when no write follows, is O(pages²)
+        // under the registry lock shared by every book.
+        due.then(|| (book.pages.clone(), book.with_text))
+    };
+    if let Some((pages, with_text)) = pending_write {
+        let index = OcrIndex::new(&context.engine.id().0, pages, with_text);
+        if let Err(error) = write_index(&context.root, &index) {
+            drop(_guard);
+            return unavailable(shared, key, error.to_string());
+        }
+    }
+    drop(_guard);
+    // Queue the progress before releasing the slot: another worker may otherwise pick
+    // `Finish`, drop the job, and make this tick disappear before it is queued.
+    push_progress(shared, key, false);
+    clear_active(shared, key);
+    send(shared, key);
+}
+
+/// Record a page failure. The index is written at once, outside the throttle.
+fn fail_page(shared: &Shared, key: &Path, active: ActivePage, context: &PageContext, error: &str) {
+    let path = page_path(&context.root, active.index, context.page_count);
+    let _guard = context
+        .write_lock
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let after = read_page(&path).ok().and_then(|read| match read {
+        PageRead::Valid(page) => ocr_layer(&page).map(|layer| layer.run_id),
+        _ => None,
+    });
+    let (pages, with_text) = {
+        let mut reg = shared.lock();
+        let Some(book) = reg.books.get_mut(key) else {
+            return;
+        };
+        book.pages.insert(
+            active.index,
+            Entry::Failed {
+                error: error.to_string(),
+                failed_at: now_rfc3339(),
+                after_run_id: after,
+            },
+        );
+        if let Some(job) = book.job.as_mut() {
+            job.last_write = Instant::now();
+        }
+        (book.pages.clone(), book.with_text)
+    };
+    let index = OcrIndex::new(&context.engine.id().0, pages, with_text);
+    if let Err(write_error) = write_index(&context.root, &index) {
+        drop(_guard);
+        return unavailable(shared, key, write_error.to_string());
+    }
+    drop(_guard);
+    push_progress(shared, key, false);
+    clear_active(shared, key);
+    send(shared, key);
+}
+
+/// Leave a cancelled page `pending`, except a retry that was already `failed` when the run
+/// started, which keeps its recorded state.
+fn cancel_page(shared: &Shared, key: &Path, active: ActivePage) {
+    let mut reg = shared.lock();
+    if let Some(book) = reg.books.get_mut(key) {
+        if !active.retry {
+            book.pages.insert(active.index, Entry::Pending);
+        }
+        if let Some(job) = book.job.as_mut() {
+            job.active = None;
+        }
+    }
+    drop(reg);
+    shared.work.notify_all();
+}
+
+/// Write the final index, then either `finished` or `unavailable`.
+fn finish(shared: &Shared, key: &Path) {
+    let Some(facts) = finish_facts(shared, key) else {
+        return;
+    };
+    let engine = facts.engine;
+    let index = OcrIndex::new(&engine.id().0, facts.pages, facts.with_text);
+    let root = facts.root;
+    let lock = shared.write_lock(key);
+    {
+        let _guard = lock.lock().unwrap_or_else(|poison| poison.into_inner());
+        if let Err(error) = write_index(&root, &index) {
+            drop(_guard);
+            return unavailable(shared, key, error.to_string());
+        }
+    }
+    // The last page's tick may have been inside the 250 ms window (or the run was
+    // cancelled); send the final counts before `finished` so listeners never end stale.
+    push_progress(shared, key, true);
+    {
+        let mut reg = shared.lock();
+        {
+            let Some(book) = reg.books.get_mut(key) else {
+                return;
+            };
+            book.state = JobState::Finished;
+            book.reason = None;
+            book.job = None;
+        }
+        push_state(&mut reg, key, JobState::Finished, None);
+    }
+    send(shared, key);
+}
+
+struct FinishFacts {
+    root: PathBuf,
+    engine: Arc<dyn OcrEngine>,
+    pages: BTreeMap<usize, Entry>,
+    with_text: usize,
+}
+
+fn finish_facts(shared: &Shared, key: &Path) -> Option<FinishFacts> {
+    let reg = shared.lock();
+    let book = reg.books.get(key)?;
+    let job = book.job.as_ref()?;
+    Some(FinishFacts {
+        root: book.root.clone(),
+        engine: job.engine.as_ref().cloned()?,
+        pages: book.pages.clone(),
+        with_text: book.with_text,
+    })
+}
+
+/// Write the latest in-memory index once more before an error ends the job, so the disk is
+/// never left behind the counts the registry last published. A failed flush keeps the original
+/// reason; the page files remain the truth and the next start rebuilds.
+pub(super) fn flush_final_index(shared: &Shared, key: &Path) {
+    let facts = {
+        let reg = shared.lock();
+        let Some(book) = reg.books.get(key) else {
+            return;
+        };
+        let Some(job) = book.job.as_ref() else {
+            return;
+        };
+        if !matches!(job.phase, Phase::Pages | Phase::Done) {
+            return;
+        }
+        let Some(engine) = job.engine.as_ref().cloned() else {
+            return;
+        };
+        (
+            book.root.clone(),
+            engine,
+            book.pages.clone(),
+            book.with_text,
+        )
+    };
+    let (root, engine, pages, with_text) = facts;
+    let lock = shared.write_lock(key);
+    let _guard = lock.lock().unwrap_or_else(|poison| poison.into_inner());
+    let index = OcrIndex::new(&engine.id().0, pages, with_text);
+    if let Err(error) = write_index(&root, &index) {
+        eprintln!("could not write the final OCR index: {error}");
+    }
+}
+
+/// Stop the book's job with `unavailable` and keep the reason until the next start.
+fn unavailable(shared: &Shared, key: &Path, reason: String) {
+    flush_final_index(shared, key);
+    let mut reg = shared.lock();
+    {
+        let Some(book) = reg.books.get_mut(key) else {
+            return;
+        };
+        book.state = JobState::Unavailable;
+        book.reason = Some(reason.clone());
+        if let Some(job) = book.job.as_mut() {
+            job.active = None;
+            job.queue.clear();
+            job.retries.clear();
+            job.phase = Phase::Done;
+        }
+    }
+    push_state(&mut reg, key, JobState::Unavailable, Some(reason));
+    drop(reg);
+    send(shared, key);
+    shared.work.notify_all();
+}
+
+/// Release the active page, so the next turn may take another.
+fn clear_active(shared: &Shared, key: &Path) {
+    let mut reg = shared.lock();
+    if let Some(book) = reg.books.get_mut(key) {
+        if let Some(job) = book.job.as_mut() {
+            job.active = None;
+        }
+    }
+    drop(reg);
+    shared.work.notify_all();
+}
+
+/// Flush the book's events with its sender lock.
+fn send(shared: &Shared, key: &Path) {
+    let sender = {
+        let reg = shared.lock();
+        reg.books.get(key).map(|book| Arc::clone(&book.sender))
+    };
+    if let Some(sender) = sender {
+        flush(shared, &sender, key);
+    }
+}
+
+/// The `withText` count after a page's published text changes.
+fn adjusted(current: usize, before: Option<&str>, after: Option<&str>) -> usize {
+    let had = before.is_some_and(|text| !text.trim().is_empty());
+    let has = after.is_some_and(|text| !text.trim().is_empty());
+    match (had, has) {
+        (false, true) => current + 1,
+        (true, false) => current.saturating_sub(1),
+        _ => current,
+    }
+}
