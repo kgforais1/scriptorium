@@ -5,6 +5,7 @@ use crate::commands::session::canonical_key;
 use crate::library::load::load_book;
 use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::BookError;
+use crate::ocr::store::{delete_forced, read_forced, write_forced};
 
 impl OcrJobs {
     /// Start the production pool: half the logical cores, at least 1 and at most 4.
@@ -45,7 +46,7 @@ impl OcrJobs {
 
     /// Open `root`, then start a job. A book already running returns its live job, so a second
     /// request joins it instead of starting another.
-    pub(crate) fn start(&self, root: &Path) -> Result<BookStatus, BookError> {
+    pub(crate) fn start(&self, root: &Path, force: bool) -> Result<BookStatus, BookError> {
         let key = canonical_key(root)?;
         // A join needs no verification: the running job already opened and checked the book.
         // Reading every page and original first would be wasted work on a large book.
@@ -53,7 +54,11 @@ impl OcrJobs {
             let reg = self.lock();
             if let Some(book) = reg.books.get(&key) {
                 if matches!(book.state, JobState::Running | JobState::Cancelling) {
-                    return Ok(book.status());
+                    if !force {
+                        return Ok(book.status());
+                    }
+                    drop(reg);
+                    return self.upgrade(&key);
                 }
             }
         }
@@ -66,7 +71,12 @@ impl OcrJobs {
             let reg = self.lock();
             if let Some(book) = reg.books.get(&key) {
                 if matches!(book.state, JobState::Running | JobState::Cancelling) {
-                    return Ok(book.status());
+                    if !force {
+                        return Ok(book.status());
+                    }
+                    drop(reg);
+                    drop(guard);
+                    return self.upgrade(&key);
                 }
             }
         }
@@ -84,6 +94,23 @@ impl OcrJobs {
             TryLock::Acquired(file) => file,
         };
         job.lock = Some(file);
+        let existing = read_forced(&key)?;
+        if existing.invalid {
+            delete_forced(&key)?;
+            eprintln!(
+                "{} is invalid; deleting it",
+                key.join("ocr/forced.json").display()
+            );
+        }
+        if force {
+            let id = run_id();
+            write_forced(&key, &id)?;
+            job.run_id = id.clone();
+            job.forced_id = Some(id);
+        } else if let Some(id) = existing.run_id {
+            job.run_id = id.clone();
+            job.forced_id = Some(id);
+        }
         let mut reg = self.lock();
         if let Some(book) = reg.books.get(&key) {
             if matches!(book.state, JobState::Running | JobState::Cancelling) {
@@ -123,6 +150,61 @@ impl OcrJobs {
         drop(reg);
         drop(guard);
         flush(&self.shared, &sender, &key);
+        self.shared.work.notify_all();
+        Ok(status)
+    }
+
+    /// Write a new forced marker for a running job and reopen its pages.
+    fn upgrade(&self, key: &Path) -> Result<BookStatus, BookError> {
+        let per_book = self.shared.write_lock(key);
+        let guard = per_book.lock().unwrap_or_else(|poison| poison.into_inner());
+        let state = {
+            let reg = self.lock();
+            reg.books.get(key).map(|book| book.state)
+        };
+        if !matches!(state, Some(JobState::Running | JobState::Cancelling)) {
+            drop(guard);
+            return self.start(key, true);
+        }
+        let id = run_id();
+        write_forced(key, &id)?;
+        let (sender, status) = {
+            let mut reg = self.lock();
+            let (sender, published, changed) = {
+                let Some(book) = reg.books.get_mut(key) else {
+                    return Ok(self.busy_status(key, 0));
+                };
+                let published = book
+                    .job
+                    .as_ref()
+                    .is_some_and(|job| matches!(job.phase, Phase::Pages | Phase::Done));
+                let before = Summary::of(&book.pages, book.with_text);
+                if let Some(job) = book.job.as_mut() {
+                    job.run_id = id.clone();
+                    job.forced_id = Some(id.clone());
+                    job.attempted.clear();
+                }
+                for entry in book.pages.values_mut() {
+                    if matches!(entry, Entry::Done { .. }) {
+                        *entry = Entry::Pending;
+                    }
+                }
+                let after = Summary::of(&book.pages, book.with_text);
+                let changed = (before.done, before.failed, before.pages)
+                    != (after.done, after.failed, after.pages);
+                (book.sender.clone(), published, changed)
+            };
+            if published && changed {
+                push_progress_locked(&mut reg, key, true);
+            }
+            let status = reg
+                .books
+                .get(key)
+                .map_or_else(|| self.busy_status(key, 0), |book| book.status());
+            (sender, status)
+        };
+        drop(guard);
+        flush(&self.shared, &sender, key);
         self.shared.work.notify_all();
         Ok(status)
     }

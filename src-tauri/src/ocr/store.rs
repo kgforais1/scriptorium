@@ -350,6 +350,25 @@ pub(crate) struct ForcedRun {
     pub invalid: bool,
 }
 
+/// Write `ocr/forced.json` for a forced run. The v1 writer validates the forced shape and
+/// writes atomically.
+pub(crate) fn write_forced(book: &Path, run_id: &str) -> Result<(), BookError> {
+    write_json(&book.join("ocr/forced.json"), &json!({ "runId": run_id }))
+}
+
+/// Delete `ocr/forced.json`. A missing file is success; other I/O is `OcrStorage`.
+pub(crate) fn delete_forced(book: &Path) -> Result<(), BookError> {
+    let path = book.join("ocr/forced.json");
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(BookError::OcrStorage {
+            path,
+            error: error.to_string(),
+        }),
+    }
+}
+
 /// Read the forced marker. A missing file means no forced run. An invalid file also means no
 /// forced run, because the intent is unknown, but it is left in place: only the job holds the
 /// lock that makes deletion safe (see `docs/book-format.md`).

@@ -9,7 +9,7 @@ fn book_status_is_idle_then_finished_and_reports_the_pages() {
     let idle = book_status(&book.0, &jobs).unwrap();
     assert_eq!(idle.state, JobState::Idle);
     assert_eq!(idle.summary.pending, 2);
-    jobs.start(&book.0).unwrap();
+    jobs.start(&book.0, false).unwrap();
     wait_state(&jobs, &book.key(), JobState::Finished);
     let finished = book_status(&book.0, &jobs).unwrap();
     assert_eq!(finished.state, JobState::Finished);
@@ -22,7 +22,7 @@ fn book_status_returns_a_running_job_instead_of_rebuilding() {
     let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
     fake.wait_for_stop = true;
     let (fake, _events, jobs) = recording(fake, 1);
-    jobs.start(&book.0).unwrap();
+    jobs.start(&book.0, false).unwrap();
     wait_until("the first call", || {
         (!fake.calls().is_empty()).then_some(())
     });
@@ -103,7 +103,7 @@ fn hold_unavailable_does_not_replace_a_running_job() {
     let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
     fake.hold = Some(Arc::clone(&gate));
     let (fake, _events, jobs) = recording(fake, 1);
-    jobs.start(&book.0).unwrap();
+    jobs.start(&book.0, false).unwrap();
     wait_until("the first call", || {
         (!fake.calls().is_empty()).then_some(())
     });
@@ -120,7 +120,7 @@ fn rebuilt_status_does_not_replace_a_running_job() {
     let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
     fake.hold = Some(Arc::clone(&gate));
     let (fake, _events, jobs) = recording(fake, 1);
-    jobs.start(&book.0).unwrap();
+    jobs.start(&book.0, false).unwrap();
     wait_until("the first call", || {
         (!fake.calls().is_empty()).then_some(())
     });
@@ -167,7 +167,7 @@ fn start_reports_busy_without_writing() {
     std::fs::create_dir_all(book.ocr_dir()).unwrap();
     let _held = lock_dir(&book.ocr_dir(), JOB_LOCK).unwrap();
     let (fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
-    let status = jobs.start(&book.0).unwrap();
+    let status = jobs.start(&book.0, false).unwrap();
     assert_eq!(status.state, JobState::Busy);
     assert!(fake.calls().is_empty());
     assert!(!book.page(0).exists());
@@ -181,7 +181,7 @@ fn a_start_holds_the_lock_until_finish() {
     let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
     fake.hold = Some(Arc::clone(&gate));
     let (fake, _events, jobs) = recording(fake, 1);
-    jobs.start(&book.0).unwrap();
+    jobs.start(&book.0, false).unwrap();
     wait_until("the first call", || {
         (!fake.calls().is_empty()).then_some(())
     });
@@ -205,7 +205,7 @@ fn an_unavailable_job_releases_the_lock() {
         reason: "no engine".into(),
     });
     let (_fake, _events, jobs) = recording(fake, 1);
-    jobs.start(&book.0).unwrap();
+    jobs.start(&book.0, false).unwrap();
     wait_state(&jobs, &book.key(), JobState::Unavailable);
     assert!(matches!(
         try_lock_dir(&book.ocr_dir(), JOB_LOCK).unwrap(),

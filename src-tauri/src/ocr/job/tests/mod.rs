@@ -9,10 +9,10 @@ use crate::ocr::engine::{EngineId, Line, OcrEngine, OcrError, PageOcr, PixelBox,
 use crate::ocr::fake::FakeEngine;
 use crate::ocr::status::book_status;
 use crate::ocr::store::{
-    page_path, read_index, read_page, write_index, write_ocr_layer, Entry, OcrIndex, OcrLayer,
-    PageRead, Summary,
+    ocr_layer, page_path, read_index, read_page, write_index, write_ocr_layer, Entry, OcrIndex,
+    OcrLayer, PageRead, Summary,
 };
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
