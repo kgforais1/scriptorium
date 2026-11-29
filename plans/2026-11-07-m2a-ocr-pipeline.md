@@ -262,7 +262,8 @@ checks only one holds it at a time, and the combined peak stays within 600 MB.
 `status` is one of `pending`, `done`, `failed`, or `skipped`. A plate with no text is `done`
 with an empty `text` and no lines. `skipped` is reserved for M2c ("curator says do not OCR").
 `pages` lists every page in the book, not only PDF pages. A `done` entry repeats its page's
-`imageSha256`, so `ocr_status` can spot a stale page without opening page files.
+`imageSha256` for index consumers and diagnostics. `ocr_status` still opens page files when it
+rebuilds status.
 
 `summary.pages` is `meta.json`'s page count. `done`, `failed`, `pending`, and `skipped` count the
 statuses, and add up to `pages`. `withText` counts pages whose published text is not empty.
@@ -310,7 +311,8 @@ in two steps:
 Every move to `failed` records `afterRunId`, and stamps `failedAt` for display only: a live page
 failure, a timeout, and an invalid file found by the rebuild. No rule compares timestamps.
 
-Every run gets a random `runId`, and every `ocr` layer it writes records it. A forced run is recorded
+Every run gets a unique `runId`, made from the process id and the clock's nanoseconds, and
+every `ocr` layer it writes records it. A forced run is recorded
 in its own small file, `ocr/forced.json` (`{ "runId": "…" }`), written atomically. The file exists
 only while a forced run is unfinished. A forced run's progress
 is therefore an exact match, not a clock comparison, so clock changes cannot mark a page done.
@@ -342,10 +344,12 @@ write takes that mutex, so two workers' writes never race.
 registry's live snapshot, including `reason`, and does not parse page files. The summary comes
 from that snapshot, because the index on disk lags. Otherwise it calls `rebuild_index`, which
 reads `index.json` for `skipped` and failures, reads every page file, and treats an invalid
-`forced.json` as no forced run without removing it. A current `ocr` layer is `done`. A
-different engine or checksum, a missing page file, or a `forced.json` whose
-`runId` is not the layer's makes that page `pending`. An invalid page file is `failed` in the
-result. The query does not write the index and does not delete `forced.json`; the next job's
+`forced.json` as no forced run without removing it. It applies `rebuild_entry`'s first-match
+rules: an old `skipped` entry stays `skipped`; an invalid page file is `failed`; an old failure
+whose `afterRunId` matches the on-disk layer, including no layer and no recorded id, stays
+`failed`; otherwise a current `ocr` layer is `done` unless a valid forced id differs, and every
+other page, including a missing file with no carried failure, is `pending`. The query does not
+write the index and does not delete `forced.json`; the next job's
 pre-run write records the index. So the
 reader never says "Text ready" over stale text or text from an older engine, and a crashed run's
 finished pages come back `done` from their layers. `unavailable` stays, with its reason, until
@@ -472,9 +476,10 @@ file leaves the file unchanged and marks the page `failed`.
   job stops at once, because it can no longer record what it did. It reports `OcrStorage` with
   the path and the OS error's text, and the state becomes `unavailable`. Nothing is lost: an unwritten
   page has no fresh layer, so the next rebuild finds it `pending` and the next run retries it. A
-  test makes the `ocr/` folder read-only mid-run and checks this. The job fails as a whole only if the pre-check fails: the binary will not
-  start, or a requested language is missing. That is reported as `OcrUnavailable`, like
-  `PdfiumUnavailable`.
+  test makes the `ocr/` folder read-only mid-run and checks this. A failed pre-check stops the
+  job before any page, with `OcrUnavailable`, like `PdfiumUnavailable`: the binary will not start,
+  or a requested language is missing. A page or index storage error can also stop the job, with
+  `OcrStorage`.
 - There is no per-book write lock today. M2a adds one: a mutex per book in the job
   registry, keyed by the canonical package root like `commands/session.rs`, never by the
   book's self-declared id. It is held for a page file's read-change-write, for an index or
@@ -672,7 +677,7 @@ and the curator's own setting in M2c stay as described above.
 | `OcrStorage` | A page file or the index cannot be written. The job stops. The next run, once the disk is writable, redoes the unrecorded pages. |
 | `OcrError::NoLanguage` | Internal only. An empty `langs` is a caller bug, caught by a unit test, and never reaches the UI. |
 | `OcrAlreadyRunning` | Not added. `run_ocr` returns the running job's state instead. |
-| `InvalidPackage` | `meta.json` cannot be read, so the job cannot list the pages. |
+| `InvalidPackage` | `meta.json` is missing, not a regular file, a symlink, oversized, non-UTF-8, malformed, or schema-invalid, so the job cannot list the pages. Permission errors stay `PermissionDenied`. |
 | (page status) | An `ocr/<NNNN>.json` fails validation. This is not an error. The job leaves the file untouched and marks the page `failed` with the reason. M2c adds the repair action. |
 
 Per-page failures are statuses, not errors.

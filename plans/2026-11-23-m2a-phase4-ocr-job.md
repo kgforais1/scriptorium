@@ -257,8 +257,9 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   debug builds, from `CARGO_MANIFEST_DIR/resources/ocr-check.png` when the argument is `None` or
   the copy is missing. The real-engine tests pass `None` and use that fallback. It copies the
   image into a per-page `RunDir` and recognises the copy, because `recognize` writes its TSV and
-  stderr beside the image and the bundle directory is not writable. A failure is `OcrUnavailable`.
-  No page is attempted, and none is marked `failed`.
+  stderr beside the image and the bundle directory is not writable. A run-directory or image-copy
+  I/O failure is `OcrStorage`; an engine or recognition failure is `OcrUnavailable`. No page is
+  attempted, and none is marked `failed`.
 - The job then calls `rebuild_index`. That function already applies the skip and the forced-run
   exception in `rebuild_entry`, so this chunk does not add a second `is_current` check. It writes
   the rebuilt index atomically before the first page, the first of the once-a-second writes, then
@@ -271,11 +272,14 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   file. Writing, adopting, and deleting a valid `forced.json` is chunk 4. `rebuild_index` must
   also stop deleting an invalid `forced.json`: `read_forced` removes it today, and the no-job
   `book_status` calls `rebuild_index` without `ocr/.job.lock`. Make `read_forced` report an
-  invalid file without removing it (for example, `None` plus an `invalid` flag); the job deletes
-  it under the lock in chunk 4, and the status query ignores the flag.
-  Update `an_invalid_forced_file_is_deleted_and_the_run_is_not_forced` to assert the rebuild
-  leaves the file and the job removes it, and add a no-job `book_status` test that the file
-  survives the query. The store tests cover the rebuild rule.
+  invalid file without removing it (for example, `None` plus an `invalid` flag); the status query
+  ignores the flag. In chunk 3, rename or update
+  `an_invalid_forced_file_is_deleted_and_the_run_is_not_forced` to assert the rebuild treats the
+  run as unforced and leaves the file present, and update
+  `forced_files_follow_the_schemas_run_id_rule` to assert the invalid index-shaped marker also
+  remains. Add a no-job `book_status` test that the file survives the query. In chunk 4, after
+  taking `ocr/.job.lock`, the job deletes and logs an invalid marker before rebuilding; add that
+  deletion test there. The store tests cover the rebuild rule.
 - Each page attempt creates its own `RunDir`, calls `prepare` in it with the stop flag and the
   page deadline (decision 7), then `recognize`, then `OcrLayer::new` and `write_ocr_layer` under
   the per-book mutex. The large-page permit stays inside `prepare`. The job does not add another.
@@ -285,7 +289,9 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   `run_dir.rs` currently describes one directory for a whole run, and leaving every PNG until the
   run ends would hold more than decision 8's 200 MB. The module comment is updated to one
   directory per page attempt. Today `OcrWrite::Written` carries nothing. This chunk changes it to
-  carry the merged page, and a refusal stays `OcrWrite::Refused`. Under the per-book mutex, the
+  carry the merged page, and a refusal stays `OcrWrite::Refused`. Update the `OcrWrite::Written`
+  assertion in `ocr_over_pdf_and_curator_layers_keeps_both` to compare the merged page. Under the
+  per-book mutex, the
   job reads the page before the write and computes its old `published_text`. After
   `write_ocr_layer` returns the merged page, it computes the new one and adjusts
   `summary.withText` by the difference, using the same non-empty trim as `rebuild_index`. An
@@ -301,13 +307,13 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   `failed` with a short error, and the job continues. Those are page failures, not
   `unavailable`. Before it records the failure, under the per-book mutex, the job reads the
   layer already on disk and stores that layer's `runId` as `afterRunId`. A `Pending` entry does
-  not carry one. `None` is only for a page with no layer. A page or index write that cannot be
-  recorded stops the job. The state becomes `unavailable`, and the reason is the error text
+  not carry one. `None` is only for a page with no layer. An `Err` from a page or index write,
+  including `OcrStorage`, stops the job. The state becomes `unavailable`, and the reason is the error text
   (`OcrStorage` for a disk error). A page that was not written is still `pending` on the next
   rebuild.
-- The index is written at most once a second, including the rebuilt index before the first page,
-  at once after a page failure, and once more on
-  every exit (finished, cancelled, or error) before the registry drops the in-flight page list.
+- The index is written at most once a second, including the rebuilt index before the first page.
+  A page failure writes it at once, outside the throttle, and it is written once more on every
+  exit (finished, cancelled, or error) before the registry drops the in-flight page list.
   A terminal record stays: the state, `seq`, `reason`, and the final counts. `seq` is not dropped.
   `unavailable` stays until the next `start` replaces it. So `book_status` never pairs the last
   `seq` with an older index, and a query after an `unavailable` job still returns that reason.
@@ -316,9 +322,9 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   `commands::session` and `commands::throttle` become `pub(crate)`, so the job can use
   `canonical_key` and `EmitThrottle`. Both are private today. Events follow decision 9. `seq` is
   one counter per book, starts at 0, and is not stored on disk. This chunk emits `running`,
-  `cancelling`, `finished`, and `unavailable`. It does not emit `idle` or `busy`: no job reads
-  the index, and `busy` is the other instance's lock in chunk 4. Events are built under the
-  registry lock and sent after it is released, in `seq` order, by one sender per book (decision
+  `cancelling`, `finished`, and `unavailable`. It does not emit `idle` or `busy`: those are
+  query-derived states, and `busy` is the other instance's lock in chunk 4. Events are built
+  under the registry lock and sent after it is released, in `seq` order, by one sender per book (decision
   9). The sender keeps `seq` order, and a `book_status` read reports the state its `seq` belongs
   to, so the reader cannot drop `running` and stay idle with no Stop while OCR runs. Code may
   hold the per-book mutex and then the registry lock, never the reverse.
@@ -327,19 +333,22 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   already inside `prepare` cannot be interrupted. That wait is the bound chunk 2 measured.
 - `book_status(root, jobs)` is what `ocr_status` will call in chunk 5. While a job runs, or while
   `unavailable` is still held, it returns the registry snapshot, including `reason`, and does not
-  parse page files. Otherwise it holds the per-book mutex across `rebuild_index` and, while
-  holding it, reads the state and `seq` under the registry lock, and returns that snapshot
-  instead if a job now exists or `unavailable` is held, then releases both. A completion writes
+  parse page files. Otherwise it calls `load_book(root)` first and propagates its error unchanged;
+  it uses `load_book`'s validated `meta` and canonical root for `rebuild_index`. It then holds the
+  per-book mutex across `rebuild_index` and, while holding it, reads the state and `seq` under the
+  registry lock, and returns that snapshot instead if a job now exists or `unavailable` is held,
+  then releases both. The mutex does not cover `load_book`. A completion writes
   the page, and any index write it triggers, under that mutex before it bumps `seq`, so any
   completion included in the returned `seq` is in the returned counts. `rebuild_index` reads
   `index.json` for `skipped` and failures, re-reads the page files, and leaves an invalid
   `forced.json` in place. The engine id comes from the factory. If that locate fails, the state
   is `unavailable` with the locate error, and pages are not promoted for
-  an engine mismatch. When locate succeeds, a different engine or checksum makes a `done` page
-  `pending`, a missing page file makes it `pending`, and a planted `forced.json` keeps a `done`
-  page unfinished unless its `runId` is the forced id. A missing or v0 index is rebuilt from the
-  page files: a valid page whose `ocr` layer is current is `done`, an invalid page file is
-  `failed`, and every other valid page is `pending`. The query does not write the index or
+  an engine mismatch. When locate succeeds, apply `rebuild_entry`'s first-match rules: an old
+  `skipped` entry stays `skipped`; an invalid page file is `failed`; an old failure whose
+  `afterRunId` matches the on-disk layer, including no layer and no recorded id, stays `failed`;
+  otherwise a current `ocr` layer is `done` unless a valid forced id differs, and every other
+  page, including a missing file with no carried failure, is `pending`. A missing or v0 index is
+  rebuilt by the same rules from the page files. The query does not write the index or
   delete `forced.json`. This corrects the parent's `ocr_status` and "Books with no v1 index"
   paragraphs. When that re-check
   still sees no job and no held `unavailable`, the state is `finished` when `pending` is 0,
@@ -389,7 +398,8 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   and the running job adopts it and makes one more pass. Chunk 4 tests call `start(root, force)`.
   Chunk 5's `run_ocr` calls it too. The command does not exist in this chunk.
 - Add `try_lock_dir(dir, name)`, which opens the lock file like `lock_dir` but takes the lock
-  with `try_lock`, so it never blocks. The job holds `ocr/.job.lock` with it. An instance that
+  with `try_lock`, so it never blocks. The job holds `ocr/.job.lock` with it. Update the
+  `JOB_LOCK` comment in `sweep.rs`, which still says chunk 3 takes the lock. An instance that
   cannot take it reports `busy`
   and writes nothing. A forced request there is refused with `busy`. `book_status` returns a
   local job or a held `unavailable` from the registry first, with that read's `seq`. Otherwise it
