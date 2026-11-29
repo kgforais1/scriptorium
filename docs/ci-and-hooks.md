@@ -1,6 +1,6 @@
 # Scriptorium — CI & hooks
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-11-28
 
 ## Recommendation (what runs where)
 
@@ -113,8 +113,11 @@ the log:
    repo controls.** Bump it in `src-tauri/Cargo.toml`, then update the lockfile. That is a
    manifest change, not a suppression.
 3. **No version you can select contains the fix, because a third-party requirement blocks it.**
-   Add the ID under `advisories.ignore` in `src-tauri/.cargo/audit.toml` and a matching `id` /
-   `expires` / `reason` row in `src-tauri/.cargo/audit-exceptions.toml`. `cargo audit` stays
+   Add the ID under `advisories.ignore` in `src-tauri/.cargo/audit.toml`. In
+   `src-tauri/.cargo/audit-exceptions.toml`, replace `exceptions = []` with the first
+   `[[exceptions]]` row (`id`, `expires` as `YYYY-MM-DD`, and `reason`). Add each later
+   exception as another `[[exceptions]]` row. Do not leave `exceptions = []` beside those
+   rows: TOML rejects that key and a `[[exceptions]]` table together. `cargo audit` stays
    green while the ignore is present; required `Policy (file size, docs, backlog)` fails once
    `today` is after `expires`. Do this only for a vulnerability. An unsound, unmaintained,
    notice, or yanked finding already exits 0, and suppressing it hides the warning.

@@ -1,6 +1,6 @@
 # Plan: M2a OCR engine and pipeline
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-11-28
 Date: 2026-11-07
 Author: planning pass (branch `plan/m2-ocr`)
 Status: in-progress
@@ -369,12 +369,22 @@ file leaves the file unchanged and marks the page `failed`.
   crashes. An instance that cannot take the lock reports the state `busy`, writes nothing, and
   its reader shows "Reading text in another window". A forced request there is refused
   with `busy` and writes no `forced.json`. "Recognise text again" is disabled while `busy`, and
-  the curator asks again once the other window is done. While `busy`, the reader calls `ocr_status`
-  every 5 seconds. `ocr_status` tries the lock without blocking, and releases it at once if it
-  gets it. Getting it means the other instance has finished, failed, or crashed, since the OS
+  the curator asks again once the other window is done. Every `ocr_status` checks this process
+  first: a local job or a held `unavailable` returns the registry snapshot and does not touch
+  the lock. Otherwise it tries `ocr/.job.lock` without blocking. If another instance holds the
+  lock, the state is `busy` and no page file is read. If this process gets the lock, it releases
+  it at once and continues with the no-job rebuild. The reader queries on open, then calls
+  `ocr_status` every 5 seconds while its state is `idle`, `finished`, or `busy`. That interval
+  is what notices a job another instance starts after the reader is already open. A focus check
+  is not the mechanism: both windows can be on screen, and the one without focus would stay
+  `idle`. `running` and `cancelling` are not polled, because this instance emits those events.
+  `unavailable` is not polled; it stays until the next local start. Getting the lock on a later
+  poll means the other instance has finished, failed, or crashed, since the OS
   frees the lock of a dead process. The state then leaves `busy` for `idle` or `finished`, read
-  from the index, and Resume reappears if pages are unfinished. Tests cover the other instance
-  finishing and being killed, and check the reader leaves `busy` within one poll. M2c's editor
+  from the page files, and Resume reappears if pages are unfinished. Tests cover the other instance
+  finishing and being killed, and check the reader leaves `busy` within one poll. They also start
+  from `idle`, advance 5 seconds, and check a `busy` result replaces it, and check `running` does
+  not poll. M2c's editor
   takes the same lock for its writes. Within one instance, a second non-forced request returns
   the running job, and a forced one upgrades it, as described below. A test holds the lock from a
   second process and checks the first writes nothing.
@@ -439,9 +449,12 @@ file leaves the file unchanged and marks the page `failed`.
 reader only ever compares it with events from the same session. The reader subscribes to both events first, then calls `ocr_status`. It applies the
   query result, then applies only events with a higher `seq`. An event that arrives during the
   call is buffered, and dropped if its `seq` is not higher. So a job that starts, finishes, or is
-  cancelled while the reader loads is never missed and never applied twice. A frontend test
+  cancelled while the reader loads is never missed and never applied twice. Events do not cross
+  instances, so that open-time query cannot see a job the other instance starts later. The
+  5-second poll in the job section is that later check. A frontend test
   replays events in each order around the query. A Rust test emits progress before the index
-  flush, and checks `ocr_status` returns the new counts with that event's `seq`.
+  flush, and checks `ocr_status` returns the new counts with that event's `seq`. A frontend test
+  advances 5 seconds from `idle` and checks `busy` replaces it.
 - A page failure (timeout, a crash, unreadable output) marks that page `failed` with a short
   error and moves on. If that failure, or any page file or index write, cannot be written, the
   job stops at once, because it can no longer record what it did. It reports `OcrStorage` with
@@ -475,8 +488,8 @@ M2a adds only status, since showing text is M2b:
   `pending` or `failed`. That covers a stopped run, a finished run with failures, a crashed run, a
   book that was never OCRed, and an engine or disk problem that has since been fixed. It calls `run_ocr` with
   `force: false`, so it does only unfinished pages. A frontend test covers each action, that
-  Resume stays hidden while `cancelling` or `busy`, and that Resume after `unavailable` calls
-  `run_ocr` with `force: false`.
+  Resume stays hidden while `cancelling` or `busy`, that Resume after `unavailable` calls
+  `run_ocr` with `force: false`, and that the 5-second poll replaces `idle` with `busy`.
 - Errors map through `src/lib/errors.ts` like the existing kinds.
 
 ### Bundling Tesseract

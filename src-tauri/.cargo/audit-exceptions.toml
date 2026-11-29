@@ -4,5 +4,10 @@
 #
 # No vulnerability is ignored. RUSTSEC-2024-0429 is an unsound warning, so it
 # is not listed here and not listed in audit.toml.
+#
+# The empty array is the no-ignore form. To ignore one vulnerability, delete
+# `exceptions = []` and write the first `[[exceptions]]` row (id, expires,
+# reason). Add later rows the same way. TOML rejects the array and those rows
+# together.
 
 exceptions = []

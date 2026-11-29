@@ -1,6 +1,6 @@
 # Plan: M2a Phase 4, the OCR job, commands, and UI
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-11-28
 Status: in-progress
 
 This is the implementation plan for Phase 4 of
@@ -384,8 +384,10 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
 - Add `try_lock_dir(dir, name)`, which opens the lock file like `lock_dir` but takes the lock
   with `try_lock`, so it never blocks. The job holds `ocr/.job.lock` with it. An instance that
   cannot take it reports `busy`
-  and writes nothing. A forced request there is refused with `busy`. `book_status` tries the lock
-  without blocking and releases it at once.
+  and writes nothing. A forced request there is refused with `busy`. `book_status` returns a
+  local job or a held `unavailable` from the registry first. Otherwise it tries the lock without
+  blocking. Failure is `busy` and reads no page file. Success releases the lock at once, then
+  continues with the no-job rebuild.
 - The second-instance tests re-run the test binary itself as a child process, with an environment
   variable that selects a helper mode. The helper takes the job lock and waits. The child gets its
   own environment, so the parent process's environment is untouched.
@@ -408,15 +410,18 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
 - Frontend: `api.ts` gains the three calls and the two listeners. `src/lib/ocrStatus.ts` holds the
   event-ordering logic as a pure function, so Vitest's coverage gate on `src/lib/**` covers it. A
   thin `useOcrStatus` hook in `src/features/reader/` subscribes first, then queries, and applies
-  only events with a higher `seq`. The job's per-book sender keeps `seq` order, and a
+  only events with a higher `seq`. While the state is `idle`, `finished`, or `busy`, the hook
+  queries again every 5 seconds, so an open reader notices a job started in another instance.
+  The job's per-book sender keeps `seq` order, and a
   `book_status` read reports the state its `seq` belongs to, so a progress event cannot drop
   `running` and leave the header idle with no Stop. `ReaderHeader` shows "Reading text… 34 of 202", "Text ready",
   "Text ready, 1 page failed", or "Reading text in another window" (decision 10), and the reason
   when OCR is unavailable. `ReaderHeader` gains the Text button with "Recognise text again", Stop,
   and Resume, shown as the parent's UI section says.
 - Frontend tests: each action, Resume hidden while `cancelling` or `busy`, Resume after
-  `unavailable` calling `run_ocr` with `force: false`, the 5-second `busy` poll, and events
-  replayed in each order around the query.
+  `unavailable` calling `run_ocr` with `force: false`, the 5-second poll while the state is
+  `idle`, `finished`, or `busy` (an `idle` result becomes `busy` on the next poll; `running`
+  does not poll), and events replayed in each order around the query.
 - Manual check: the built macOS app OCRs the 202-page Dulac book while the reader stays
   responsive. The PR records total time and peak memory. The app's buffers stay within the 600 MB
   step budget. The Tesseract children add their own working set, which the PR reports apart.
