@@ -249,7 +249,9 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
 - Before any page, the job calls `sweep_stale` on the temp directory with `RUN_ORPHAN_AGE`, then
   the pre-check, then creates `ocr/` with `create_dir` when it is missing. An existing directory
   is success. Any other failure, including a file already at that path, is `OcrStorage`. Ingest
-  creates `ocr/` only inside a new package, so this is not the same call. The pre-check is a
+  creates `ocr/` only inside a new package, so this is not the same call. This runs before
+  `try_lock_dir` in chunk 4, so a job that holds the lock always has `ocr/`; the status's
+  `Absent` path never creates it. The pre-check is a
   method on `OcrEngine` and returns `Result<(), BookError>` (decision 11). `FakeEngine` succeeds.
   This chunk copies `tests/fixtures/ocr/smoke.png` to `src-tauri/resources/ocr-check.png` and maps
   `"resources/ocr-check.png"` to `"ocr-check.png"` in `bundle.resources`. `TesseractEngine`
@@ -398,16 +400,18 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   and the running job adopts it and makes one more pass. Chunk 4 tests call `start(root, force)`.
   Chunk 5's `run_ocr` calls it too. The command does not exist in this chunk.
 - Add `try_lock_dir(dir, name)`, which opens the lock file like `lock_dir` but takes the lock
-  with `try_lock`, so it never blocks. The job holds `ocr/.job.lock` with it. Update the
-  `JOB_LOCK` comment in `sweep.rs`, which still says chunk 3 takes the lock. An instance that
-  cannot take it reports `busy`
-  and writes nothing. A forced request there is refused with `busy`. `book_status` returns a
-  local job or a held `unavailable` from the registry first, with that read's `seq`. Otherwise it
-  tries the lock without blocking. If the lock is taken, it re-reads the registry under the
-  registry lock; a local job or a held `unavailable` that appeared during the try returns that
-  snapshot. Only a registry still empty after that second read is `busy`, with the pre-try `seq`
-  and no page statuses, and no page file is read. Success releases the lock at once, then
-  continues with the no-job rebuild.
+  with `try_lock`, so it never blocks. It returns `Acquired(file)`, `Held`, or `Absent`; `Absent`
+  means `dir` is missing or not a directory, and it creates neither the directory nor the lock
+  file. `lock_dir` is unchanged; the `Absent` check lives in `try_lock_dir`. The job holds
+  `ocr/.job.lock` with it. Update the `JOB_LOCK` comment in `sweep.rs`, which
+  still says chunk 3 takes the lock. An instance that cannot take it reports `busy` and writes
+  nothing. A forced request there is refused with `busy`. `book_status` returns a local job or a
+  held `unavailable` from the registry first, with that read's `seq`. Otherwise it calls
+  `try_lock_dir`. `Absent` is no holder: the status creates nothing and continues with the no-job
+  rebuild. `Held` re-reads the registry under the registry lock; a local job or a held
+  `unavailable` that appeared during the try returns that snapshot. Only a registry still empty
+  after that second read is `busy`, with the pre-try `seq` and no page statuses, and no page file
+  is read. `Acquired` releases the lock at once and continues with the no-job rebuild.
 - The second-instance tests re-run the test binary itself as a child process, with an environment
   variable that selects a helper mode. The helper takes the job lock and waits. The child gets its
   own environment, so the parent process's environment is untouched.

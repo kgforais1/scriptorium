@@ -6,8 +6,9 @@
 # is not listed here and not listed in audit.toml.
 #
 # The empty array is the no-ignore form. To ignore one vulnerability, delete
-# `exceptions = []` and write the first `[[exceptions]]` row (id, expires,
-# reason). Add later rows the same way. Before the rows, TOML rejects the
-# array and the table; after them, the array becomes a field of the last row.
+# `exceptions = []` and write the first `[[exceptions]]` row (id, expires as a
+# quoted `YYYY-MM-DD` string, and reason). Add later rows the same way. Before
+# the rows, TOML rejects the array and the table; after them, the array becomes
+# a field of the last row.
 
 exceptions = []

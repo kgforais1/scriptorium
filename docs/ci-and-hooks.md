@@ -115,7 +115,8 @@ the log:
 3. **No version you can select contains the fix, because a third-party requirement blocks it.**
    Add the ID under `advisories.ignore` in `src-tauri/.cargo/audit.toml`. In
    `src-tauri/.cargo/audit-exceptions.toml`, replace `exceptions = []` with the first
-   `[[exceptions]]` row (`id`, `expires` as `YYYY-MM-DD`, and `reason`). Add each later
+   `[[exceptions]]` row (`id`, `expires` as a quoted `YYYY-MM-DD` string, for example
+   `expires = "2027-01-31"`, and `reason`). Add each later
    exception as another `[[exceptions]]` row. Do not leave `exceptions = []` beside those
    rows: before the rows TOML rejects the key and a `[[exceptions]]` table; after them the
    array becomes a stray field of the last row. `cargo audit` stays

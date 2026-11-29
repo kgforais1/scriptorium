@@ -379,14 +379,17 @@ file leaves the file unchanged and marks the page `failed`.
   with `busy` and writes no `forced.json`. "Recognise text again" is disabled while `busy`, and
   the curator asks again once the other window is done. Every `ocr_status` checks this process
   first: a local job or a held `unavailable` returns the registry snapshot and does not touch
-  the lock. Otherwise it takes that read's `seq`, tries `ocr/.job.lock` without blocking, and,
-  if the lock is taken, re-reads the registry under the registry lock: a local job or a held
-  `unavailable` that appeared during the try returns that snapshot instead. Only a registry
-  still empty after that second read is `busy`; the `busy` snapshot carries the pre-try `seq`
-  and no page statuses, and no page file is read. If this process gets the lock, it releases
-  it at once and continues with the no-job rebuild. The reader queries on open, then calls
-  `ocr_status` every 5 seconds while its state is `idle`, `finished`, or `busy`. That interval
-  is what notices a job another instance starts after the reader is already open. A focus check
+  the lock. Otherwise it takes that read's `seq` and calls `try_lock_dir` on `ocr/`, which
+  returns `Acquired`, `Held`, or `Absent`. `Absent` means `ocr/` is missing or not a directory:
+  the status creates neither the directory nor the lock file and treats it as no holder, so it
+  continues with the no-job rebuild. `Held` means another instance has the lock: it re-reads the
+  registry under the registry lock, and a local job or a held `unavailable` that appeared during
+  the try returns that snapshot instead. Only a registry still empty after that second read is
+  `busy`; the `busy` snapshot carries the pre-try `seq` and no page statuses, and no page file is
+  read. `Acquired` releases the lock at once and continues with the no-job rebuild. The reader
+  queries on open, then calls `ocr_status` every 5 seconds while its state is `idle`, `finished`,
+  or `busy`. That interval is what notices a job another instance starts after the reader is
+  already open. A focus check
   is not the mechanism: both windows can be on screen, and the one without focus would stay
   `idle`. `running` and `cancelling` are not polled, because this instance emits those events.
   `unavailable` is not polled; it stays until the next local start. Getting the lock on a later
