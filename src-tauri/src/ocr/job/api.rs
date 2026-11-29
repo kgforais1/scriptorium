@@ -46,9 +46,21 @@ impl OcrJobs {
     /// request joins it instead of starting another.
     pub(crate) fn start(&self, root: &Path) -> Result<BookStatus, BookError> {
         let key = canonical_key(root)?;
+        // A join needs no verification: the running job already opened and checked the book.
+        // Reading every page and original first would be wasted work on a large book.
+        {
+            let reg = self.lock();
+            if let Some(book) = reg.books.get(&key) {
+                if matches!(book.state, JobState::Running | JobState::Cancelling) {
+                    return Ok(book.status());
+                }
+            }
+        }
         let loaded = load_book(&key)?;
         let job = ActiveJob::new(&loaded);
         let mut reg = self.lock();
+        // Two starts can arrive together. The one that registers first wins; the second
+        // joins it without loading a second copy.
         if let Some(book) = reg.books.get(&key) {
             if matches!(book.state, JobState::Running | JobState::Cancelling) {
                 return Ok(book.status());

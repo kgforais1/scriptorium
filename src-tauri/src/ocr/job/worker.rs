@@ -282,23 +282,25 @@ fn write_page(
             run_id: layer.run_id.clone(),
         }
     };
-    let (pages, with_text, write_now) = {
+    let pending_write = {
         let mut reg = shared.lock();
         let Some(book) = reg.books.get_mut(key) else {
             return;
         };
         book.pages.insert(active.index, entry);
         book.with_text = adjusted(book.with_text, old_text.as_deref(), new_text.as_deref());
-        let mut write_now = false;
-        if let Some(job) = book.job.as_mut() {
-            write_now = job.last_write.elapsed() >= INDEX_INTERVAL;
-            if write_now {
+        let due = book.job.as_mut().is_some_and(|job| {
+            let due = job.last_write.elapsed() >= INDEX_INTERVAL;
+            if due {
                 job.last_write = Instant::now();
             }
-        }
-        (book.pages.clone(), book.with_text, write_now)
+            due
+        });
+        // Cloning every entry for every page, even when no write follows, is O(pages²)
+        // under the registry lock shared by every book.
+        due.then(|| (book.pages.clone(), book.with_text))
     };
-    if write_now {
+    if let Some((pages, with_text)) = pending_write {
         let index = OcrIndex::new(&context.engine.id().0, pages, with_text);
         if let Err(error) = write_index(&context.root, &index) {
             drop(_guard);
@@ -306,8 +308,10 @@ fn write_page(
         }
     }
     drop(_guard);
-    clear_active(shared, key);
+    // Queue the progress before releasing the slot: another worker may otherwise pick
+    // `Finish`, drop the job, and make this tick disappear before it is queued.
     push_progress(shared, key, false);
+    clear_active(shared, key);
     send(shared, key);
 }
 
@@ -346,8 +350,8 @@ fn fail_page(shared: &Shared, key: &Path, active: ActivePage, context: &PageCont
         return unavailable(shared, key, write_error.to_string());
     }
     drop(_guard);
-    clear_active(shared, key);
     push_progress(shared, key, false);
+    clear_active(shared, key);
     send(shared, key);
 }
 
