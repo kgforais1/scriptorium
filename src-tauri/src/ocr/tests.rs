@@ -86,10 +86,7 @@ fn sample_page() -> PageOcr {
 
 /// Run the fake engine and build the layer it would store.
 fn layer(run: &str, sha: &str) -> OcrLayer {
-    let fake = FakeEngine {
-        id: ENGINE.into(),
-        result: Ok(sample_page()),
-    };
+    let fake = FakeEngine::new(ENGINE, Ok(sample_page()));
     let later = Instant::now() + Duration::from_secs(60);
     let page = fake
         .recognize(
@@ -125,11 +122,15 @@ fn ocr_over_pdf_and_curator_layers_keeps_both() {
     let page =
         json!({ "schema": 1, "layers": { "pdf": { "text": "From PDF" }, "curator": curator } });
     std::fs::write(book.page(0), page.to_string()).unwrap();
-    assert_eq!(
-        write_ocr_layer(&book.page(0), &layer("r1", SHA_A)).unwrap(),
-        OcrWrite::Written
-    );
+    let expected_layer = layer("r1", SHA_A);
+    let OcrWrite::Written(merged) = write_ocr_layer(&book.page(0), &expected_layer).unwrap() else {
+        panic!("a valid page is written");
+    };
+    assert_eq!(merged["layers"]["pdf"], page["layers"]["pdf"]);
+    assert_eq!(merged["layers"]["curator"], page["layers"]["curator"]);
+    assert_eq!(published_text(&merged), Some("Fixed by hand"));
     let after = read_json(&book.page(0));
+    assert_eq!(after, merged);
     assert_eq!(after["layers"]["pdf"], page["layers"]["pdf"]);
     assert_eq!(after["layers"]["curator"], page["layers"]["curator"]);
     assert_eq!(after["layers"]["ocr"]["text"], "Once");
@@ -334,11 +335,13 @@ fn a_forced_run_reopens_pages_it_has_not_written() {
     let index = rebuild_index(&book.0, &meta(), &engine()).unwrap();
     assert_eq!(index.pages[&0], Entry::Pending);
     assert_eq!(index.pages[&1], done("f1"));
-    assert_eq!(read_forced(&book.0).unwrap().as_deref(), Some("f1"));
+    let forced = read_forced(&book.0).unwrap();
+    assert_eq!(forced.run_id.as_deref(), Some("f1"));
+    assert!(!forced.invalid);
 }
 
 #[test]
-fn an_invalid_forced_file_is_deleted_and_the_run_is_not_forced() {
+fn an_invalid_forced_file_is_left_in_place_and_the_run_is_not_forced() {
     let book = Book::new("forced-bad");
     write_ocr_layer(&book.page(0), &layer("old", SHA_A)).unwrap();
     for body in [
@@ -350,18 +353,22 @@ fn an_invalid_forced_file_is_deleted_and_the_run_is_not_forced() {
         book.write("ocr/forced.json", body);
         let index = rebuild_index(&book.0, &meta(), &engine()).unwrap();
         assert_eq!(index.pages[&0], done("old"), "{body}");
-        assert!(!book.0.join("ocr/forced.json").exists(), "{body}");
+        let forced = read_forced(&book.0).unwrap();
+        assert_eq!(forced.run_id, None, "{body}");
+        assert!(forced.invalid, "{body}");
+        assert!(
+            book.0.join("ocr/forced.json").exists(),
+            "a read-only rebuild leaves the marker for the job: {body}"
+        );
     }
     // Invalid UTF-8 is a damaged marker too, not a read failure that stops the rebuild.
     std::fs::write(book.0.join("ocr/forced.json"), [0xff, 0xfe, b'{']).unwrap();
     let index = rebuild_index(&book.0, &meta(), &engine()).unwrap();
     assert_eq!(index.pages[&0], done("old"));
-    assert!(!book.0.join("ocr/forced.json").exists());
-    assert_eq!(
-        read_forced(&book.0).unwrap(),
-        None,
-        "missing means not forced"
-    );
+    assert!(book.0.join("ocr/forced.json").exists());
+    let forced = read_forced(&book.0).unwrap();
+    assert_eq!(forced.run_id, None);
+    assert!(forced.invalid, "damaged bytes are an invalid marker");
 }
 
 fn ok(doc: &Value) -> bool {
@@ -521,8 +528,13 @@ fn forced_files_follow_the_schemas_run_id_rule() {
     let book = Book::new("forced-shape");
     // A valid index is valid v1, but it is not a forced file.
     book.write("ocr/forced.json", &valid_index().to_string());
-    assert_eq!(read_forced(&book.0).unwrap(), None);
-    assert!(!book.0.join("ocr/forced.json").exists());
+    let forced = read_forced(&book.0).unwrap();
+    assert_eq!(forced.run_id, None);
+    assert!(forced.invalid);
+    assert!(
+        book.0.join("ocr/forced.json").exists(),
+        "the query does not delete the marker"
+    );
 }
 
 #[test]

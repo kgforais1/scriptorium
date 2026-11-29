@@ -77,6 +77,15 @@ pub enum OcrError {
 pub trait OcrEngine: Send + Sync {
     /// Stable id and version, recorded with every result, e.g. `tesseract 5.5.1 eng-fast`.
     fn id(&self) -> EngineId;
+
+    /// Run the engine's one-shot self-check with every language the job will use.
+    ///
+    /// The job calls this once before its first page, so a missing binary or broken language
+    /// data fails the whole job with `OcrUnavailable` instead of marking every page `failed`.
+    fn precheck(&self, _langs: &[Lang]) -> Result<(), crate::library::BookError> {
+        Ok(())
+    }
+
     /// Returns `OcrError::Cancelled` soon after `stop` is set, and `OcrError::Timeout`
     /// once `deadline` passes.
     fn recognize(

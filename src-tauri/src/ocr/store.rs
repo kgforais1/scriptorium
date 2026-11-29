@@ -174,11 +174,11 @@ pub(crate) fn published_text(page: &Value) -> Option<&str> {
 }
 
 /// What happened to an OCR write.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) enum OcrWrite {
-    /// The `ocr` layer is on disk.
-    Written,
+    /// The `ocr` layer is on disk, and this is the merged page that was written.
+    Written(Value),
     /// The existing file is invalid, so it was left untouched. The page is `failed`.
     Refused(String),
 }
@@ -202,7 +202,7 @@ pub(crate) fn write_ocr_layer(path: &Path, layer: &OcrLayer) -> Result<OcrWrite,
         }
     };
     write_json(path, &page)?;
-    Ok(OcrWrite::Written)
+    Ok(OcrWrite::Written(page))
 }
 
 /// One page's status in `index.json`.
@@ -339,34 +339,49 @@ struct Forced {
     run_id: String,
 }
 
-/// The id of the unfinished forced run named by `ocr/forced.json`, if any. A missing file
-/// means no forced run. An invalid file is deleted and also means no forced run, since the
-/// intent is unknown.
+/// The forced-run marker as read. `run_id` is `None` when there is no forced run, including a
+/// damaged file. `invalid` records that a file was present but unusable, so the job that holds
+/// the lock can delete it and log once; a read-only query never removes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ForcedRun {
+    /// The id of the unfinished forced run, if the marker is valid.
+    pub run_id: Option<String>,
+    /// True when a file exists but is not a valid forced marker.
+    pub invalid: bool,
+}
+
+/// Read the forced marker. A missing file means no forced run. An invalid file also means no
+/// forced run, because the intent is unknown, but it is left in place: only the job holds the
+/// lock that makes deletion safe (see `docs/book-format.md`).
 #[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
-pub(crate) fn read_forced(book: &Path) -> Result<Option<String>, BookError> {
+pub(crate) fn read_forced(book: &Path) -> Result<ForcedRun, BookError> {
     let path = book.join("ocr/forced.json");
     let bytes = match std::fs::read(&path) {
         Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(ForcedRun {
+                run_id: None,
+                invalid: false,
+            })
+        }
         Err(e) => return Err(io_error(&path, &e)),
     };
-    // Damaged bytes, including invalid UTF-8, take the same delete-and-continue path as bad
-    // JSON, so one broken marker cannot block every later rebuild. The v1 schema's `forced`
-    // shape checks the id; the struct rejects a page or an index.
+    // Damaged bytes, including invalid UTF-8, take the same path as bad JSON: treat the run
+    // as unforced rather than block every later rebuild. The v1 schema's `forced` shape
+    // checks the id; the struct rejects a page or an index.
     let parsed = serde_json::from_slice::<Value>(&bytes)
         .ok()
         .filter(|v| validate_v1(v).is_ok())
         .and_then(|v| serde_json::from_value::<Forced>(v).ok());
     match parsed {
-        Some(f) => Ok(Some(f.run_id)),
-        _ => {
-            eprintln!(
-                "{} is invalid; treating the run as not forced",
-                path.display()
-            );
-            std::fs::remove_file(&path).map_err(|e| io_error(&path, &e))?;
-            Ok(None)
-        }
+        Some(f) => Ok(ForcedRun {
+            run_id: Some(f.run_id),
+            invalid: false,
+        }),
+        None => Ok(ForcedRun {
+            run_id: None,
+            invalid: true,
+        }),
     }
 }
 
@@ -444,7 +459,7 @@ pub(crate) fn rebuild_index(
         };
         pages.insert(
             i,
-            rebuild_entry(old.get(&i), &state, engine, forced.as_deref()),
+            rebuild_entry(old.get(&i), &state, engine, forced.run_id.as_deref()),
         );
     }
     Ok(OcrIndex::new(&engine.0, pages, with_text))

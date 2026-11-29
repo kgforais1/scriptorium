@@ -1,8 +1,9 @@
-//! The OCR job's per-run temp directory, and removal of ones left by a crash.
+//! The OCR job's per-page temp directory, and removal of ones left by a crash.
 //!
-//! A run directory holds the page inputs, TSV, and stderr files for the pages in flight. It is
-//! removed when its guard drops. A crashed run leaves its directory and lock behind, so
-//! [`sweep_stale`] removes old ones whose lock is free.
+//! Each page attempt gets its own directory for its input, TSV, and stderr files. It is
+//! removed when its guard drops, including after a cancel or a failure, so a run never holds
+//! more than one page's files per worker. A crashed run leaves its directory and lock behind,
+//! so [`sweep_stale`] removes old ones whose lock is free.
 
 use crate::library::sweep::RUN_LOCK;
 use crate::library::{io_error, BookError};

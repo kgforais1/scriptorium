@@ -39,10 +39,8 @@ fn id_matches_the_fetch_script_and_the_trait() {
         TESSERACT_RELEASE.starts_with(&format!("tesseract-{TESSERACT_VERSION}-r")),
         "the id version must come from the pinned release"
     );
-    let engine = TesseractEngine {
-        binary: PathBuf::from("tesseract"),
-        tessdata: PathBuf::from("tessdata"),
-    };
+    let engine =
+        TesseractEngine::for_test(PathBuf::from("tesseract"), PathBuf::from("tessdata"), None);
     assert_eq!(engine.id().0, "tesseract 5.5.4 eng-fast");
 }
 
@@ -234,10 +232,7 @@ fn stand_in() -> PathBuf {
 }
 
 fn stand_in_engine(tessdata: &Path) -> TesseractEngine {
-    TesseractEngine {
-        binary: stand_in(),
-        tessdata: tessdata.to_path_buf(),
-    }
+    TesseractEngine::for_test(stand_in(), tessdata.to_path_buf(), None)
 }
 
 /// Create the empty image the stand-in is told to recognise.
@@ -380,4 +375,105 @@ fn tail_keeps_only_the_last_bytes() {
     let kept = tail(&path, 10);
     assert_eq!(kept, "xxxxxxxend");
     assert_eq!(tail(&dir.path().join("missing"), 10), "");
+}
+
+/// The bundled self-check image, which the job's pre-check recognises.
+fn check_image() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/ocr-check.png")
+}
+
+/// The bundled copy must stay the smoke fixture the rest of the tests know.
+#[test]
+fn the_bundled_check_image_is_the_smoke_fixture() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/ocr/smoke.png");
+    assert_eq!(
+        std::fs::read(check_image()).unwrap(),
+        std::fs::read(fixture).unwrap()
+    );
+}
+
+#[test]
+fn a_missing_binary_fails_the_precheck_before_any_page() {
+    let dir = TempDir::new("check-missing-binary");
+    let engine = TesseractEngine::for_test(
+        dir.path().join("no-such-tesseract"),
+        dir.path().to_path_buf(),
+        Some(check_image()),
+    );
+    let error = engine.precheck(&eng()).unwrap_err();
+    assert!(
+        matches!(error, BookError::OcrUnavailable { .. }),
+        "{error:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_non_executable_binary_fails_the_precheck() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new("check-non-executable");
+    let binary = dir.path().join("tesseract");
+    std::fs::write(&binary, b"#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let engine = TesseractEngine::for_test(binary, dir.path().to_path_buf(), Some(check_image()));
+    let error = engine.precheck(&eng()).unwrap_err();
+    assert!(
+        matches!(error, BookError::OcrUnavailable { .. }),
+        "{error:?}"
+    );
+}
+
+/// A real engine with `tessdata`, or `None` when the sidecar is not installed. The tests print
+/// a note and pass, like the integration tests.
+fn real_engine(tessdata: PathBuf) -> Option<TesseractEngine> {
+    let located = match TesseractEngine::locate(None) {
+        Ok(engine) => engine,
+        Err(error) => {
+            eprintln!("note: skipping the Tesseract pre-check test: {error}");
+            return None;
+        }
+    };
+    Some(TesseractEngine::for_test(
+        located.binary,
+        tessdata,
+        Some(check_image()),
+    ))
+}
+
+#[test]
+fn missing_language_data_fails_the_precheck() {
+    let dir = TempDir::new("check-missing-data");
+    let Some(engine) = real_engine(dir.path().to_path_buf()) else {
+        return;
+    };
+    let error = engine.precheck(&eng()).unwrap_err();
+    assert!(
+        matches!(error, BookError::OcrUnavailable { .. }),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn truncated_language_data_fails_the_precheck() {
+    let located = match TesseractEngine::locate(None) {
+        Ok(engine) => engine,
+        Err(error) => {
+            eprintln!("note: skipping the Tesseract pre-check test: {error}");
+            return;
+        }
+    };
+    let dir = TempDir::new("check-truncated-data");
+    let full = std::fs::read(located.tessdata.join("eng.traineddata")).unwrap();
+    let truncated = &full[..full.len().min(1024)];
+    std::fs::write(dir.path().join("eng.traineddata"), truncated).unwrap();
+    let engine = TesseractEngine::for_test(
+        located.binary,
+        dir.path().to_path_buf(),
+        Some(check_image()),
+    );
+    let error = engine.precheck(&eng()).unwrap_err();
+    assert!(
+        matches!(error, BookError::OcrUnavailable { .. }),
+        "{error:?}"
+    );
 }

@@ -5,9 +5,9 @@
 //! (progress events) and [`view`] (what the webview receives). Each command runs its file
 //! work in `spawn_blocking`, and the session lock is never held across an `.await`.
 
-mod session;
+pub(crate) mod session;
 mod state_file;
-mod throttle;
+pub(crate) mod throttle;
 mod view;
 
 #[cfg(test)]
