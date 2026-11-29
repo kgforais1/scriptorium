@@ -251,26 +251,7 @@ fn write_page(
             return unavailable(shared, key, error.to_string());
         }
     };
-    let current = {
-        let reg = shared.lock();
-        reg.books
-            .get(key)
-            .and_then(|book| book.job.as_ref())
-            .map(|job| (job.run_id.clone(), job.forced_id.clone()))
-    };
-    let (run_id, adopted) = match current {
-        Some((run_id, forced_id)) => {
-            if marker_id == forced_id {
-                (run_id, false)
-            } else {
-                (marker_id.clone().unwrap_or(run_id), true)
-            }
-        }
-        None => (
-            marker_id.clone().unwrap_or_else(|| context.run_id.clone()),
-            false,
-        ),
-    };
+    let (run_id, adopted) = resolve_run_id(shared, key, &context.run_id, &marker_id);
     let mut layer = layer.clone();
     layer.run_id = run_id.clone();
     let merged = match write_ocr_layer(&path, &layer) {
@@ -291,41 +272,17 @@ fn write_page(
         }
     };
     let new_text = published_text(&merged).map(str::to_string);
-    let entry = Entry::Done {
-        image_sha256: layer.image_sha256.clone(),
-        run_id: layer.run_id.clone(),
-    };
-    let pending_write = {
-        let mut reg = shared.lock();
-        let Some(book) = reg.books.get_mut(key) else {
-            return;
-        };
-        if adopted {
-            if let Some(job) = book.job.as_mut() {
-                job.run_id = run_id;
-                job.forced_id = marker_id.clone();
-                job.attempted.clear();
-            }
-        }
-        book.pages.insert(active.index, entry);
-        book.with_text = adjusted(book.with_text, old_text.as_deref(), new_text.as_deref());
-        let due = {
-            let attempted = marker_id.is_some();
-            book.job.as_mut().is_some_and(|job| {
-                if attempted {
-                    job.attempted.insert(active.index);
-                }
-                let due = job.last_write.elapsed() >= INDEX_INTERVAL;
-                if due {
-                    job.last_write = Instant::now();
-                }
-                due
-            })
-        };
-        // Cloning every entry for every page, even when no write follows, is O(pages²)
-        // under the registry lock shared by every book.
-        due.then(|| (book.pages.clone(), book.with_text))
-    };
+    let pending_write = record_success(
+        shared,
+        key,
+        active.index,
+        adopted,
+        &run_id,
+        &marker_id,
+        &layer,
+        old_text.as_deref(),
+        new_text.as_deref(),
+    );
     if let Some((pages, with_text)) = pending_write {
         let index = OcrIndex::new(&context.engine.id().0, pages, with_text);
         if let Err(error) = write_index(&context.root, &index) {
@@ -339,6 +296,80 @@ fn write_page(
     push_progress(shared, key, false);
     clear_active(shared, key);
     send(shared, key);
+}
+
+/// Choose the run id for this write, adopting a marker that changed under the job.
+fn resolve_run_id(
+    shared: &Shared,
+    key: &Path,
+    fallback: &str,
+    marker_id: &Option<String>,
+) -> (String, bool) {
+    let current = {
+        let reg = shared.lock();
+        reg.books
+            .get(key)
+            .and_then(|book| book.job.as_ref())
+            .map(|job| (job.run_id.clone(), job.forced_id.clone()))
+    };
+    match current {
+        Some((run_id, forced_id)) => {
+            if marker_id == &forced_id {
+                (run_id, false)
+            } else {
+                (marker_id.clone().unwrap_or(run_id), true)
+            }
+        }
+        None => (
+            marker_id.clone().unwrap_or_else(|| fallback.to_string()),
+            false,
+        ),
+    }
+}
+
+/// Update the registry after a successful write and say whether the index is due.
+#[allow(clippy::too_many_arguments)] // The inputs are the page facts the write just produced.
+fn record_success(
+    shared: &Shared,
+    key: &Path,
+    index: usize,
+    adopted: bool,
+    run_id: &str,
+    marker_id: &Option<String>,
+    layer: &crate::ocr::store::OcrLayer,
+    old_text: Option<&str>,
+    new_text: Option<&str>,
+) -> Option<(BTreeMap<usize, Entry>, usize)> {
+    let mut reg = shared.lock();
+    let book = reg.books.get_mut(key)?;
+    if adopted {
+        if let Some(job) = book.job.as_mut() {
+            job.run_id = run_id.to_string();
+            job.forced_id = marker_id.clone();
+            job.attempted.clear();
+        }
+    }
+    book.pages.insert(
+        index,
+        Entry::Done {
+            image_sha256: layer.image_sha256.clone(),
+            run_id: layer.run_id.clone(),
+        },
+    );
+    book.with_text = adjusted(book.with_text, old_text, new_text);
+    let attempted = marker_id.is_some();
+    let due = book.job.as_mut().is_some_and(|job| {
+        if attempted {
+            job.attempted.insert(index);
+        }
+        let due = job.last_write.elapsed() >= INDEX_INTERVAL;
+        if due {
+            job.last_write = Instant::now();
+        }
+        due
+    });
+    // Clone only when an index write follows: the map is O(pages) under a shared lock.
+    due.then(|| (book.pages.clone(), book.with_text))
 }
 
 /// Record a page failure. The index is written at once, outside the throttle.
@@ -469,49 +500,51 @@ fn finish(shared: &Shared, key: &Path) {
 /// least one page is claimable. The caller holds the per-book mutex.
 pub(super) fn schedule_forced_pass(shared: &Shared, key: &Path, id: &str) -> bool {
     let mut reg = shared.lock();
-    let scheduled = {
-        let Some(book) = reg.books.get_mut(key) else {
-            return false;
-        };
-        if book.state != JobState::Running {
-            return false;
-        }
-        let Some(job) = book.job.as_mut() else {
-            return false;
-        };
-        if job.forced_id.as_deref() != Some(id) {
-            job.run_id = id.to_string();
-            job.forced_id = Some(id.to_string());
-            job.attempted.clear();
-        }
-        let mut queue = VecDeque::new();
-        let mut retries = VecDeque::new();
-        for (index, entry) in book.pages.iter_mut() {
-            if matches!(entry, Entry::Skipped) || job.attempted.contains(index) {
-                continue;
-            }
-            if matches!(entry, Entry::Failed { .. }) {
-                retries.push_back(*index);
-            } else {
-                if !matches!(entry, Entry::Pending) {
-                    *entry = Entry::Pending;
-                }
-                queue.push_back(*index);
-            }
-        }
-        if queue.is_empty() && retries.is_empty() {
-            false
-        } else {
-            job.queue = queue;
-            job.retries = retries;
-            job.phase = Phase::Pages;
-            true
-        }
-    };
+    let scheduled = reg
+        .books
+        .get_mut(key)
+        .is_some_and(|book| plan_forced_pass(book, id));
     if scheduled {
         push_progress_locked(&mut reg, key, true);
     }
     scheduled
+}
+
+/// Queue one pass for `book` if it is running and has unattempted pages.
+fn plan_forced_pass(book: &mut Book, id: &str) -> bool {
+    if book.state != JobState::Running {
+        return false;
+    }
+    let Some(job) = book.job.as_mut() else {
+        return false;
+    };
+    if job.forced_id.as_deref() != Some(id) {
+        job.run_id = id.to_string();
+        job.forced_id = Some(id.to_string());
+        job.attempted.clear();
+    }
+    let mut queue = VecDeque::new();
+    let mut retries = VecDeque::new();
+    for (index, entry) in book.pages.iter_mut() {
+        if matches!(entry, Entry::Skipped) || job.attempted.contains(index) {
+            continue;
+        }
+        if matches!(entry, Entry::Failed { .. }) {
+            retries.push_back(*index);
+        } else {
+            if !matches!(entry, Entry::Pending) {
+                *entry = Entry::Pending;
+            }
+            queue.push_back(*index);
+        }
+    }
+    if queue.is_empty() && retries.is_empty() {
+        return false;
+    }
+    job.queue = queue;
+    job.retries = retries;
+    job.phase = Phase::Pages;
+    true
 }
 
 /// The book root recorded in the registry.

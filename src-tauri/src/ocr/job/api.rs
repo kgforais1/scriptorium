@@ -7,6 +7,12 @@ use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::BookError;
 use crate::ocr::store::{delete_forced, read_forced, write_forced};
 
+/// A job-lock probe that either found the lock free or found another holder.
+enum Locked {
+    Busy(BookStatus),
+    File(std::fs::File),
+}
+
 impl OcrJobs {
     /// Start the production pool: half the logical cores, at least 1 and at most 4.
     pub(crate) fn new(engine: EngineFactory, sink: EventSink) -> Self {
@@ -48,19 +54,8 @@ impl OcrJobs {
     /// request joins it instead of starting another.
     pub(crate) fn start(&self, root: &Path, force: bool) -> Result<BookStatus, BookError> {
         let key = canonical_key(root)?;
-        // A join needs no verification: the running job already opened and checked the book.
-        // Reading every page and original first would be wasted work on a large book.
-        {
-            let reg = self.lock();
-            if let Some(book) = reg.books.get(&key) {
-                if matches!(book.state, JobState::Running | JobState::Cancelling) {
-                    if !force {
-                        return Ok(book.status());
-                    }
-                    drop(reg);
-                    return self.upgrade(&key);
-                }
-            }
+        if let Some(result) = self.join_or_upgrade(&key, force) {
+            return result;
         }
         let loaded = load_book(&key)?;
         let mut job = ActiveJob::new(&loaded);
@@ -81,22 +76,54 @@ impl OcrJobs {
             }
         }
         ensure_ocr_dir(&key)?;
-        let seq = self.seq(&key);
+        job.lock = Some(match self.take_lock(&key)? {
+            Locked::Busy(status) => return Ok(status),
+            Locked::File(file) => file,
+        });
+        self.prepare_marker(&key, force, &mut job)?;
+        let status = self.register_job(&key, job);
+        drop(guard);
+        self.finish_start(&key, status)
+    }
+
+    /// Return a running snapshot, start an upgrade, or `None` for a fresh run.
+    fn join_or_upgrade(&self, key: &Path, force: bool) -> Option<Result<BookStatus, BookError>> {
+        let reg = self.lock();
+        let book = reg.books.get(key)?;
+        if !matches!(book.state, JobState::Running | JobState::Cancelling) {
+            return None;
+        }
+        if force {
+            drop(reg);
+            return Some(self.upgrade(key));
+        }
+        Some(Ok(book.status()))
+    }
+
+    /// Probe `ocr/.job.lock`; `Busy` carries the pre-probe `seq`.
+    fn take_lock(&self, key: &Path) -> Result<Locked, BookError> {
+        let seq = self.seq(key);
         let ocr = key.join("ocr");
-        let file = match try_lock_dir(&ocr, JOB_LOCK)? {
-            TryLock::Held => return Ok(self.busy_status(&key, seq)),
-            TryLock::Absent => {
-                return Err(BookError::OcrStorage {
-                    path: ocr,
-                    error: "the ocr directory disappeared".into(),
-                })
-            }
-            TryLock::Acquired(file) => file,
-        };
-        job.lock = Some(file);
-        let existing = read_forced(&key)?;
+        match try_lock_dir(&ocr, JOB_LOCK)? {
+            TryLock::Held => Ok(Locked::Busy(self.busy_status(key, seq))),
+            TryLock::Absent => Err(BookError::OcrStorage {
+                path: ocr,
+                error: "the ocr directory disappeared".into(),
+            }),
+            TryLock::Acquired(file) => Ok(Locked::File(file)),
+        }
+    }
+
+    /// Adopt or delete the existing marker, then write a new one for a forced start.
+    fn prepare_marker(
+        &self,
+        key: &Path,
+        force: bool,
+        job: &mut ActiveJob,
+    ) -> Result<(), BookError> {
+        let existing = read_forced(key)?;
         if existing.invalid {
-            delete_forced(&key)?;
+            delete_forced(key)?;
             eprintln!(
                 "{} is invalid; deleting it",
                 key.join("ocr/forced.json").display()
@@ -104,25 +131,23 @@ impl OcrJobs {
         }
         if force {
             let id = run_id();
-            write_forced(&key, &id)?;
+            write_forced(key, &id)?;
             job.run_id = id.clone();
             job.forced_id = Some(id);
         } else if let Some(id) = existing.run_id {
             job.run_id = id.clone();
             job.forced_id = Some(id);
         }
+        Ok(())
+    }
+
+    /// Insert the job as `Running`, preserving its seq, sender, and queued events.
+    fn register_job(&self, key: &Path, job: ActiveJob) -> BookStatus {
         let mut reg = self.lock();
-        if let Some(book) = reg.books.get(&key) {
-            if matches!(book.state, JobState::Running | JobState::Cancelling) {
-                return Ok(book.status());
-            }
-        }
-        let root_text = simplified(&key);
+        let root_text = simplified(key);
         {
-            // Keep the seq, mutex, sender, and any events a previous run has not flushed yet.
-            // Replacing them would lose a terminal event and let two senders race.
-            let book = reg.books.entry(key.clone()).or_insert_with(|| Book {
-                root: key.clone(),
+            let book = reg.books.entry(key.to_path_buf()).or_insert_with(|| Book {
+                root: key.to_path_buf(),
                 root_text,
                 seq: 0,
                 state: JobState::Idle,
@@ -134,22 +159,27 @@ impl OcrJobs {
                 sender: Arc::new(Mutex::new(())),
                 outbox: VecDeque::new(),
             });
-            book.root = key.clone();
+            book.root = key.to_path_buf();
             book.state = JobState::Running;
             book.reason = None;
             book.pages = BTreeMap::new();
             book.with_text = 0;
             book.job = Some(job);
         }
-        if !reg.order.contains(&key) {
-            reg.order.push(key.clone());
+        if !reg.order.contains(&key.to_path_buf()) {
+            reg.order.push(key.to_path_buf());
         }
-        push_state(&mut reg, &key, JobState::Running, None);
-        let sender = reg.books[&key].sender.clone();
-        let status = reg.books[&key].status();
-        drop(reg);
-        drop(guard);
-        flush(&self.shared, &sender, &key);
+        push_state(&mut reg, key, JobState::Running, None);
+        reg.books[key].status()
+    }
+
+    /// Flush the running event and wake the workers.
+    fn finish_start(&self, key: &Path, status: BookStatus) -> Result<BookStatus, BookError> {
+        let sender = {
+            let reg = self.lock();
+            reg.books[key].sender.clone()
+        };
+        flush(&self.shared, &sender, key);
         self.shared.work.notify_all();
         Ok(status)
     }
