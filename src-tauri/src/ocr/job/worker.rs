@@ -51,7 +51,7 @@ struct PageContext {
 /// Sweep stale run directories, check the engine, create `ocr/`, rebuild the index, and write
 /// it once. No page is attempted when any of these fails.
 fn setup(shared: &Shared, key: &Path) {
-    let Some((root, meta, stop)) = job_facts(shared, key) else {
+    let Some((root, meta)) = job_facts(shared, key) else {
         return;
     };
     let engine = match (shared.engine)() {
@@ -62,9 +62,7 @@ fn setup(shared: &Shared, key: &Path) {
     if let Err(error) = engine.precheck(&langs()) {
         return unavailable(shared, key, error.to_string());
     }
-    if stop.load(Ordering::SeqCst) {
-        // A cancel during setup still writes the rebuilt index before finishing.
-    }
+    // A cancel during setup still writes the rebuilt index before finishing.
     if let Err(error) = ensure_ocr_dir(&root) {
         return unavailable(shared, key, error.to_string());
     }
@@ -119,6 +117,8 @@ fn setup(shared: &Shared, key: &Path) {
         push_progress_locked(&mut reg, key, true);
     }
     send(shared, key);
+    // Idle workers can take the first page now instead of waiting for a page to clear.
+    shared.work.notify_all();
 }
 
 /// Create `ocr/` when it is missing. An existing directory is fine; a file at that path is a
@@ -135,12 +135,12 @@ fn ensure_ocr_dir(root: &Path) -> Result<(), BookError> {
     }
 }
 
-/// The root, meta, and stop flag of a running job.
-fn job_facts(shared: &Shared, key: &Path) -> Option<(PathBuf, BookMeta, Arc<AtomicBool>)> {
+/// The root and meta of a running job.
+fn job_facts(shared: &Shared, key: &Path) -> Option<(PathBuf, BookMeta)> {
     let reg = shared.lock();
     let book = reg.books.get(key)?;
     let job = book.job.as_ref()?;
-    Some((book.root.clone(), job.meta.clone(), Arc::clone(&job.stop)))
+    Some((book.root.clone(), job.meta.clone()))
 }
 
 /// Run one page attempt: the input step, recognition, and the write.

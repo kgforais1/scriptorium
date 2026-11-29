@@ -165,6 +165,10 @@ impl OcrJobs {
     }
 
     /// Hold `unavailable` with `reason`, as a failed status locate does, and return it.
+    ///
+    /// This is a query-derived state, like `idle` and `busy`: the plan keeps `ocr-state`
+    /// events job-driven, so no event is emitted here. The reader that asked receives the
+    /// snapshot; any other reader sees it on its next `ocr_status`.
     pub(crate) fn hold_unavailable(&self, key: &Path, reason: String) -> BookStatus {
         let mut reg = self.lock();
         // A job may have started after the query's last check. Its state wins; overwriting it

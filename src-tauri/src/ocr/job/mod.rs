@@ -199,6 +199,8 @@ struct ActiveJob {
     active: Option<ActivePage>,
     last_write: Instant,
     throttle: EmitThrottle,
+    /// The counts of the last progress event queued, so a forced final tick can skip a repeat.
+    last_progress: Option<(usize, usize, usize)>,
 }
 
 #[derive(Clone, Copy)]
@@ -246,6 +248,7 @@ impl ActiveJob {
             active: None,
             last_write: Instant::now(),
             throttle: EmitThrottle::new(PROGRESS_INTERVAL),
+            last_progress: None,
         }
     }
 }
@@ -372,15 +375,28 @@ fn push_progress_locked(reg: &mut Registry, key: &Path, always: bool) {
     let summary = Summary::of(&book.pages, book.with_text);
     let total = summary.pages;
     let settled = summary.done + summary.failed;
+    let counts = (summary.done, summary.failed, total);
     // A skipped page is not work, so it must not keep the throttle from sending the last
     // tick. The event's `total` still counts every page.
     let actionable_total = total.saturating_sub(summary.skipped);
-    // Ask the throttle even when `always` is set, so its clock starts at this event and the
-    // next tick is measured from here.
-    let allowed = book.job.as_mut().is_some_and(|job| {
-        job.throttle
-            .should_emit(settled as u32, actionable_total as u32, Instant::now())
-    });
+    let allowed = {
+        let Some(job) = book.job.as_mut() else {
+            return;
+        };
+        // The final page's tick and the forced tick in `finish` can carry the same counts.
+        if job.last_progress == Some(counts) {
+            return;
+        }
+        // Ask the throttle even when `always` is set, so its clock starts at this event and
+        // the next tick is measured from here.
+        let allowed =
+            job.throttle
+                .should_emit(settled as u32, actionable_total as u32, Instant::now());
+        if allowed || always {
+            job.last_progress = Some(counts);
+        }
+        allowed
+    };
     if !allowed && !always {
         return;
     }

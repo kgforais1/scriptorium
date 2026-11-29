@@ -155,5 +155,17 @@ fn the_final_progress_tick_survives_a_racing_finish() {
             (3, 0, 3),
             "round {round}: the final counts were lost"
         );
+        let mut previous = None;
+        for event in &seen {
+            if let OcrEvent::Progress(progress) = event {
+                let counts = (progress.done, progress.failed, progress.total);
+                assert_ne!(
+                    previous,
+                    Some(counts),
+                    "round {round}: duplicate progress counts {counts:?}"
+                );
+                previous = Some(counts);
+            }
+        }
     }
 }
