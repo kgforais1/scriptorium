@@ -200,6 +200,7 @@ fn progress(events: &Arc<Mutex<Vec<OcrEvent>>>) -> Vec<ProgressEvent> {
 
 mod events;
 mod job;
+mod second_instance;
 mod status;
 
 fn huge_bmp() -> Vec<u8> {
