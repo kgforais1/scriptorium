@@ -265,11 +265,17 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   runs `pending` pages in order, then retries the pages that were `failed` when the run started,
   once each. A page that fails during this run is not retried until the next run. A recorded
   failure whose `afterRunId` still matches the layer stays `failed` through the rebuild, so the
-  retry pass runs it even though the older layer is current. A planted `forced.json` still makes
-  a current page `pending` through `rebuild_index`, so the job re-runs it as an ordinary
+  retry pass runs it even though the older layer is current. A planted valid `forced.json` still
+  makes a current page `pending` through `rebuild_index`, so the job re-runs it as an ordinary
   `pending` page and leaves it `pending` again, because this chunk does not adopt or delete the
-  file. Writing, adopting, and deleting `forced.json` is chunk 4. The store tests cover the
-  rebuild rule.
+  file. Writing, adopting, and deleting a valid `forced.json` is chunk 4. `rebuild_index` must
+  also stop deleting an invalid `forced.json`: `read_forced` removes it today, and the no-job
+  `book_status` calls `rebuild_index` without `ocr/.job.lock`. Make `read_forced` report an
+  invalid file without removing it (for example, `None` plus an `invalid` flag); the job deletes
+  it under the lock in chunk 4, and the status query ignores the flag.
+  Update `an_invalid_forced_file_is_deleted_and_the_run_is_not_forced` to assert the rebuild
+  leaves the file and the job removes it, and add a no-job `book_status` test that the file
+  survives the query. The store tests cover the rebuild rule.
 - Each page attempt creates its own `RunDir`, calls `prepare` in it with the stop flag and the
   page deadline (decision 7), then `recognize`, then `OcrLayer::new` and `write_ocr_layer` under
   the per-book mutex. The large-page permit stays inside `prepare`. The job does not add another.
@@ -326,15 +332,16 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   instead if a job now exists or `unavailable` is held, then releases both. A completion writes
   the page, and any index write it triggers, under that mutex before it bumps `seq`, so any
   completion included in the returned `seq` is in the returned counts. `rebuild_index` reads
-  `index.json` for `skipped`
-  and failures and then re-reads the page files. The engine id comes from the factory. If that
-  locate fails, the state is `unavailable` with the locate error, and pages are not promoted for
+  `index.json` for `skipped` and failures, re-reads the page files, and leaves an invalid
+  `forced.json` in place. The engine id comes from the factory. If that locate fails, the state
+  is `unavailable` with the locate error, and pages are not promoted for
   an engine mismatch. When locate succeeds, a different engine or checksum makes a `done` page
   `pending`, a missing page file makes it `pending`, and a planted `forced.json` keeps a `done`
   page unfinished unless its `runId` is the forced id. A missing or v0 index is rebuilt from the
   page files: a valid page whose `ocr` layer is current is `done`, an invalid page file is
-  `failed`, and every other valid page is `pending`. The query does not write the index. This
-  corrects the parent's `ocr_status` and "Books with no v1 index" paragraphs. When that re-check
+  `failed`, and every other valid page is `pending`. The query does not write the index or
+  delete `forced.json`. This corrects the parent's `ocr_status` and "Books with no v1 index"
+  paragraphs. When that re-check
   still sees no job and no held `unavailable`, the state is `finished` when `pending` is 0,
   including a book whose only unfinished pages are `failed`, and `idle` when any page is
   `pending`. `seq` is the last value this process issued for the book, or 0.
@@ -385,8 +392,11 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   with `try_lock`, so it never blocks. The job holds `ocr/.job.lock` with it. An instance that
   cannot take it reports `busy`
   and writes nothing. A forced request there is refused with `busy`. `book_status` returns a
-  local job or a held `unavailable` from the registry first. Otherwise it tries the lock without
-  blocking. Failure is `busy` and reads no page file. Success releases the lock at once, then
+  local job or a held `unavailable` from the registry first, with that read's `seq`. Otherwise it
+  tries the lock without blocking. If the lock is taken, it re-reads the registry under the
+  registry lock; a local job or a held `unavailable` that appeared during the try returns that
+  snapshot. Only a registry still empty after that second read is `busy`, with the pre-try `seq`
+  and no page statuses, and no page file is read. Success releases the lock at once, then
   continues with the no-job rebuild.
 - The second-instance tests re-run the test binary itself as a child process, with an environment
   variable that selects a helper mode. The helper takes the job lock and waits. The child gets its
@@ -395,7 +405,9 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   exactly the pages without its `runId`, and survives a lost index through `forced.json`. A
   failure survives a clock skew, because only `afterRunId` decides. While the helper holds the
   lock, the job writes nothing and reports `busy`. Once the helper exits or is killed, the next
-  `book_status` call leaves `busy`.
+  `book_status` call leaves `busy`. A `book_status` query that overlaps a local `start` returns
+  `running`, not `busy`, and a no-job query leaves an invalid `forced.json` for the next job.
+  The helper test also checks that the query does not delete a `forced.json` the helper wrote.
 
 ### Chunk 5: commands and the reader
 
@@ -409,19 +421,24 @@ with `#[allow(dead_code)]` and a comment that chunk 5 is the caller (decision 12
   shows the item is still unused, with a comment saying why.
 - Frontend: `api.ts` gains the three calls and the two listeners. `src/lib/ocrStatus.ts` holds the
   event-ordering logic as a pure function, so Vitest's coverage gate on `src/lib/**` covers it. A
-  thin `useOcrStatus` hook in `src/features/reader/` subscribes first, then queries, and applies
+  thin `useOcrStatus` hook in `src/features/reader/` subscribes first, then queries, applies a
+  query result only when its `seq` is not lower than the last applied `seq`, and then applies
   only events with a higher `seq`. While the state is `idle`, `finished`, or `busy`, the hook
   queries again every 5 seconds, so an open reader notices a job started in another instance.
+  A `busy` result never replaces a local `running` or `cancelling` state: it carries the pre-try
+  `seq` and the local event has a higher one.
   The job's per-book sender keeps `seq` order, and a
-  `book_status` read reports the state its `seq` belongs to, so a progress event cannot drop
-  `running` and leave the header idle with no Stop. `ReaderHeader` shows "Reading text… 34 of 202", "Text ready",
+  `book_status` read that returns a local state reports the state its `seq` belongs to, so a
+  progress event cannot drop `running` and leave the header idle with no Stop. `ReaderHeader` shows "Reading text… 34 of 202", "Text ready",
   "Text ready, 1 page failed", or "Reading text in another window" (decision 10), and the reason
   when OCR is unavailable. `ReaderHeader` gains the Text button with "Recognise text again", Stop,
   and Resume, shown as the parent's UI section says.
 - Frontend tests: each action, Resume hidden while `cancelling` or `busy`, Resume after
   `unavailable` calling `run_ocr` with `force: false`, the 5-second poll while the state is
   `idle`, `finished`, or `busy` (an `idle` result becomes `busy` on the next poll; `running`
-  does not poll), and events replayed in each order around the query.
+  does not poll), a poll that overlaps a local start leaving `running` in place, a lower-`seq`
+  query result not replacing a higher-`seq` local state, and events replayed in each order
+  around the query.
 - Manual check: the built macOS app OCRs the 202-page Dulac book while the reader stays
   responsive. The PR records total time and peak memory. The app's buffers stay within the 600 MB
   step budget. The Tesseract children add their own working set, which the PR reports apart.

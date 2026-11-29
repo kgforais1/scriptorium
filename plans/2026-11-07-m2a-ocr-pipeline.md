@@ -319,10 +319,11 @@ is therefore an exact match, not a clock comparison, so clock changes cannot mar
 page files, so it lives apart from the index, and losing the index never loses it. A missing
 `forced.json` simply means no forced run, so a first run on an M1 book, which has no index and
 no `forced.json`, needs no special case and shows no warning. An invalid `forced.json` is the
-one case where intent is unknown. The job then deletes it, treats the run as not forced, and
-logs it. It shows no message, because no re-run is known to have happened. Tests cover a lost
-index during a forced run, which still resumes the forced pages, a first run with no files, and
-an invalid `forced.json`.
+one case where intent is unknown. A status read treats it as no forced run and leaves it in
+place; the job, under `ocr/.job.lock`, deletes it before its first page and logs it. It shows no
+message, because no re-run is known to have happened. Tests cover a lost index during a forced
+run, which still resumes the forced pages, a first run with no files, an invalid `forced.json`
+that a status read leaves alone, and the job deleting it under the lock.
 
 Then it writes the rebuilt index atomically. The job runs `pending` pages, then retries each page that was
 `failed` when the run started, once per run. A recorded failure wins over a current layer, so a
@@ -340,10 +341,12 @@ write takes that mutex, so two workers' writes never race.
 **`ocr_status`.** While a job runs, or while `unavailable` is still held, it returns the
 registry's live snapshot, including `reason`, and does not parse page files. The summary comes
 from that snapshot, because the index on disk lags. Otherwise it calls `rebuild_index`, which
-reads `index.json` for `skipped` and failures and then reads every page file. A current `ocr`
-layer is `done`. A different engine or checksum, a missing page file, or a `forced.json` whose
+reads `index.json` for `skipped` and failures, reads every page file, and treats an invalid
+`forced.json` as no forced run without removing it. A current `ocr` layer is `done`. A
+different engine or checksum, a missing page file, or a `forced.json` whose
 `runId` is not the layer's makes that page `pending`. An invalid page file is `failed` in the
-result. The query does not write the index; the next job's pre-run write records it. So the
+result. The query does not write the index and does not delete `forced.json`; the next job's
+pre-run write records the index. So the
 reader never says "Text ready" over stale text or text from an older engine, and a crashed run's
 finished pages come back `done` from their layers. `unavailable` stays, with its reason, until
 the next start.
@@ -364,15 +367,19 @@ file leaves the file unchanged and marks the page `failed`.
 - One job runs per book at a time, across app instances too. The app does not stop a second
   instance from opening, so a job takes an exclusive lock on `ocr/.job.lock`, with
   `try_lock_dir`, which never blocks, before it rebuilds the index. Only the lock holder writes the index, the
-  `ocr` layers, or `ocr/forced.json`, so two instances cannot overwrite each other's index or erase a failure. The lock
-  is released when the job finishes, fails, or is cancelled, and the OS releases it if the app
-  crashes. An instance that cannot take the lock reports the state `busy`, writes nothing, and
-  its reader shows "Reading text in another window". A forced request there is refused
+  `ocr` layers, or `ocr/forced.json`, so two instances cannot overwrite each other's index or
+  erase a failure. The no-job `ocr_status` rebuild is read-only for all three, including
+  `forced.json`. The lock is released when the job finishes, fails, or is cancelled, and the OS
+  releases it if the app crashes. An instance that cannot take the lock reports the state `busy`,
+  writes nothing, and its reader shows "Reading text in another window". A forced request there is refused
   with `busy` and writes no `forced.json`. "Recognise text again" is disabled while `busy`, and
   the curator asks again once the other window is done. Every `ocr_status` checks this process
   first: a local job or a held `unavailable` returns the registry snapshot and does not touch
-  the lock. Otherwise it tries `ocr/.job.lock` without blocking. If another instance holds the
-  lock, the state is `busy` and no page file is read. If this process gets the lock, it releases
+  the lock. Otherwise it takes that read's `seq`, tries `ocr/.job.lock` without blocking, and,
+  if the lock is taken, re-reads the registry under the registry lock: a local job or a held
+  `unavailable` that appeared during the try returns that snapshot instead. Only a registry
+  still empty after that second read is `busy`; the `busy` snapshot carries the pre-try `seq`
+  and no page statuses, and no page file is read. If this process gets the lock, it releases
   it at once and continues with the no-job rebuild. The reader queries on open, then calls
   `ocr_status` every 5 seconds while its state is `idle`, `finished`, or `busy`. That interval
   is what notices a job another instance starts after the reader is already open. A focus check
@@ -380,14 +387,14 @@ file leaves the file unchanged and marks the page `failed`.
   `idle`. `running` and `cancelling` are not polled, because this instance emits those events.
   `unavailable` is not polled; it stays until the next local start. Getting the lock on a later
   poll means the other instance has finished, failed, or crashed, since the OS
-  frees the lock of a dead process. The state then leaves `busy` for `idle` or `finished`, read
-  from the page files, and Resume reappears if pages are unfinished. Tests cover the other instance
-  finishing and being killed, and check the reader leaves `busy` within one poll. They also start
-  from `idle`, advance 5 seconds, and check a `busy` result replaces it, and check `running` does
-  not poll. M2c's editor
-  takes the same lock for its writes. Within one instance, a second non-forced request returns
-  the running job, and a forced one upgrades it, as described below. A test holds the lock from a
-  second process and checks the first writes nothing.
+  frees the lock of a dead process. The state then leaves `busy` for `idle`, `finished`, or
+  `unavailable`, from `rebuild_index`, and Resume reappears if pages are unfinished. Tests cover
+  the other instance finishing and being killed, and check the reader leaves `busy` within one
+  poll. They also start from `idle`, advance 5 seconds, and check a `busy` result replaces it,
+  check `running` does not poll, and check a poll that overlaps a local start returns `running`,
+  not `busy`. M2c's editor takes the same lock for its writes. Within one instance, a second
+  non-forced request returns the running job, and a forced one upgrades it, as described below.
+  A test holds the lock from a second process and checks the first writes nothing.
 - All jobs share one global pool, sized to half the logical cores, at least 1 and at most 4. So
   two books OCR at once never use more than that. Each worker runs one page at a time. Books take
   turns page by page. [ocrs: same pool.]
@@ -430,11 +437,15 @@ file leaves the file unchanged and marks the page `failed`.
     existing throttle.
   - `ocr-state` is `{ root, seq, state, reason }`, sent on every change, never throttled.
     `reason` is set only for `unavailable`. `state` is
-    `idle`, `running`, `cancelling`, `finished`, `unavailable`, or `busy`.
+    `idle`, `running`, `cancelling`, `finished`, `unavailable`, or `busy`, but the job emits only
+    `running`, `cancelling`, `finished`, and `unavailable`; `idle` and `busy` come only from
+    `ocr_status`.
   - `seq` is one counter per book that rises with every event. Events for one book are queued
     under the registry lock and sent in `seq` order after that lock is released. The sender
-    keeps `seq` order, and an `ocr_status` read reports the state its `seq` belongs to, so the
-    reader cannot drop `running` and stay idle with no Stop.
+    keeps `seq` order, and an `ocr_status` read that returns a local state reports the state its
+    `seq` belongs to, so the reader cannot drop `running` and stay idle with no Stop. A `busy`
+    read is not a local state: it carries the `seq` from before the lock attempt and never
+    advances it.
 - `ocr_status(root)` returns the book's job `state`, the current `seq`, and the page statuses, as
   one snapshot. While a job runs, the registry holds the live statuses and counts in memory, and
   every event is built from that state. `ocr_status` reads the state and `seq` together under the
@@ -444,11 +455,12 @@ file leaves the file unchanged and marks the page `failed`.
   and returns that snapshot instead if a job now exists or `unavailable` is held, then
   releases both. A completion writes the page, and any index write it triggers, under that
   mutex before it bumps `seq`, so a `seq` that includes a completion is never returned with
-  older counts. `seq` is the last value this
-  process issued for that book in this app session. `seq` is not stored on disk. It starts at 0 each launch, and a
-reader only ever compares it with events from the same session. The reader subscribes to both events first, then calls `ocr_status`. It applies the
-  query result, then applies only events with a higher `seq`. An event that arrives during the
-  call is buffered, and dropped if its `seq` is not higher. So a job that starts, finishes, or is
+  older counts. `seq` is the last value this process issued for that book in this app session.
+  `seq` is not stored on disk. It starts at 0 each launch, and a reader only ever compares it
+  with events from the same session. The reader subscribes to both events first, then calls
+  `ocr_status`. It applies a query result only when its `seq` is not lower than the last applied
+  `seq`, then applies only events with a higher `seq`. An event that arrives during the call is
+  buffered, and dropped if its `seq` is not higher. So a job that starts, finishes, or is
   cancelled while the reader loads is never missed and never applied twice. Events do not cross
   instances, so that open-time query cannot see a job the other instance starts later. The
   5-second poll in the job section is that later check. A frontend test
@@ -472,7 +484,7 @@ reader only ever compares it with events from the same session. The reader subsc
   separate `ocr_status` command. While a job runs, or while `unavailable` is held, that command
   returns the registry snapshot. Otherwise it calls `rebuild_index` under that mutex and, while
   still holding it, returns the registry snapshot instead if a job or `unavailable` is now held.
-  It does not write the index.
+  It does not write the index or delete `forced.json`.
 
 ### UI
 
@@ -781,7 +793,9 @@ The order of work and the details are in the
       lost index keeps the forced run through `forced.json`, and that a failure survives a
       successful-looking clock skew because only `afterRunId` decides. Test that a page
       failure is in the index on disk at once. Test that `ocr_status` reports a `done` page from
-      an older engine as `pending`.
+      an older engine as `pending`. Test that a no-job `ocr_status` leaves an invalid
+      `forced.json` in place, and that it reports `running` when a local job starts during the
+      query.
 - [ ] Test the stale run-directory sweep in the temp folder, including that it leaves alone a
       directory without the `scriptorium-ocr-run-` prefix and a symlink to one with it. Test `recognize` with an empty `langs`.
 - [ ] Test the Tesseract engine's kill path with a stub binary that sleeps: both `stop` and the

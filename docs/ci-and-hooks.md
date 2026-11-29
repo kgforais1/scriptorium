@@ -117,7 +117,8 @@ the log:
    `src-tauri/.cargo/audit-exceptions.toml`, replace `exceptions = []` with the first
    `[[exceptions]]` row (`id`, `expires` as `YYYY-MM-DD`, and `reason`). Add each later
    exception as another `[[exceptions]]` row. Do not leave `exceptions = []` beside those
-   rows: TOML rejects that key and a `[[exceptions]]` table together. `cargo audit` stays
+   rows: before the rows TOML rejects the key and a `[[exceptions]]` table; after them the
+   array becomes a stray field of the last row. `cargo audit` stays
    green while the ignore is present; required `Policy (file size, docs, backlog)` fails once
    `today` is after `expires`. Do this only for a vulnerability. An unsound, unmaintained,
    notice, or yanked finding already exits 0, and suppressing it hides the warning.

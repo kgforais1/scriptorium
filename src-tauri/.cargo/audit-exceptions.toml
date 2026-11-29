@@ -1,13 +1,13 @@
 # Machine-readable cargo-audit ignore expirations.
 # Kept in sync with advisories.ignore in audit.toml.
-# Enforced by ci/scripts/check_audit_exceptions.py (CI audit job).
+# Enforced by ci/scripts/check_audit_exceptions.py (the Policy CI job).
 #
 # No vulnerability is ignored. RUSTSEC-2024-0429 is an unsound warning, so it
 # is not listed here and not listed in audit.toml.
 #
 # The empty array is the no-ignore form. To ignore one vulnerability, delete
 # `exceptions = []` and write the first `[[exceptions]]` row (id, expires,
-# reason). Add later rows the same way. TOML rejects the array and those rows
-# together.
+# reason). Add later rows the same way. Before the rows, TOML rejects the
+# array and the table; after them, the array becomes a field of the last row.
 
 exceptions = []
