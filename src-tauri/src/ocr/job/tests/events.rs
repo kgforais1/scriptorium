@@ -84,8 +84,19 @@ fn a_restart_keeps_the_sender_and_queued_events() {
         started.join().unwrap().unwrap()
     });
     assert_eq!(second.state, JobState::Running);
-    wait_state(&jobs, &book.key(), JobState::Finished);
-    let events = seen.lock().unwrap().clone();
+    // `finish` updates the registry before its event reaches the sink, so wait for the
+    // delivered event, not the state.
+    let events = wait_until("the second finished event", || {
+        let seen = seen.lock().unwrap();
+        (seen
+            .iter()
+            .filter(
+                |event| matches!(event, OcrEvent::State(state) if state.state == JobState::Finished),
+            )
+            .count()
+            >= 2)
+            .then(|| seen.clone())
+    });
     let mut last = 0;
     for event in &events {
         let seq = match event {

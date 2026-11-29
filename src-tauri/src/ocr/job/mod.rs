@@ -361,6 +361,11 @@ fn push_state(reg: &mut Registry, key: &Path, state: JobState, reason: Option<St
 /// Append a progress event if the throttle allows it, or when `always` is set.
 fn push_progress(shared: &Shared, key: &Path, always: bool) {
     let mut reg = shared.lock();
+    push_progress_locked(&mut reg, key, always);
+}
+
+/// Append a progress event to a registry the caller already holds.
+fn push_progress_locked(reg: &mut Registry, key: &Path, always: bool) {
     let Some(book) = reg.books.get_mut(key) else {
         return;
     };

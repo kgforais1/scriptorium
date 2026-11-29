@@ -290,9 +290,9 @@ fn status_during_start(name: &str, locate: Result<(), BookError>) -> BookStatus 
     };
     let jobs = OcrJobs::with_workers(factory, Arc::new(|_| {}), 1);
     let status = std::thread::scope(|scope| {
+        let _release = ReleaseOnDrop(Arc::clone(&gate));
         let query = scope.spawn(|| book_status(&book.0, &jobs));
         gate.wait_entered();
-        let _release = ReleaseOnDrop(Arc::clone(&gate));
         jobs.start(&book.0).unwrap();
         gate.release();
         query.join().unwrap().unwrap()

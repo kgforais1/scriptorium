@@ -96,24 +96,28 @@ fn setup(shared: &Shared, key: &Path) {
         .collect();
     {
         let mut reg = shared.lock();
-        let Some(book) = reg.books.get_mut(key) else {
-            return;
-        };
-        book.pages = index.pages;
-        book.with_text = index.summary.with_text;
-        let cancelled = book.state == JobState::Cancelling;
-        if let Some(job) = book.job.as_mut() {
-            job.engine = Some(engine);
-            // A cancel during setup leaves every page pending and never queues it.
-            if !cancelled {
-                job.queue = queue;
-                job.retries = retries;
+        {
+            let Some(book) = reg.books.get_mut(key) else {
+                return;
+            };
+            book.pages = index.pages;
+            book.with_text = index.summary.with_text;
+            let cancelled = book.state == JobState::Cancelling;
+            if let Some(job) = book.job.as_mut() {
+                job.engine = Some(engine);
+                // A cancel during setup leaves every page pending and never queues it.
+                if !cancelled {
+                    job.queue = queue;
+                    job.retries = retries;
+                }
+                job.phase = Phase::Pages;
+                job.last_write = Instant::now();
             }
-            job.phase = Phase::Pages;
-            job.last_write = Instant::now();
         }
+        // Queue the first counts under the same guard that makes the book claimable, so
+        // `Finish` cannot queue `Finished` ahead of this tick.
+        push_progress_locked(&mut reg, key, true);
     }
-    push_progress(shared, key, true);
     send(shared, key);
 }
 
@@ -387,6 +391,9 @@ fn finish(shared: &Shared, key: &Path) {
             return unavailable(shared, key, error.to_string());
         }
     }
+    // The last page's tick may have been inside the 250 ms window (or the run was
+    // cancelled); send the final counts before `finished` so listeners never end stale.
+    push_progress(shared, key, true);
     {
         let mut reg = shared.lock();
         {

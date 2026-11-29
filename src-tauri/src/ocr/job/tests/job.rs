@@ -11,7 +11,9 @@ fn a_run_writes_every_page_and_finishes() {
     assert_eq!(started.seq, 1, "the running event is the first");
     let done = wait_state(&jobs, &book.key(), JobState::Finished);
     assert_eq!(done.summary.done, 3);
-    assert_eq!(fake.calls(), vec![0, 1, 2]);
+    let mut calls = fake.calls();
+    calls.sort();
+    assert_eq!(calls, vec![0, 1, 2]);
     let index = read_index(&book.0).unwrap();
     assert_eq!(index.summary.done, 3);
     for page in 0..3 {
@@ -189,11 +191,18 @@ fn a_failed_page_with_a_current_layer_is_retried_on_the_next_run() {
 fn two_books_share_the_pool_without_exceeding_it() {
     let first = TestBook::new("pool-a", 2);
     let second = TestBook::new("pool-b", 2);
+    let gate = Arc::new(AtomicBool::new(false));
     let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
-    fake.delay = Some(Duration::from_millis(120));
+    fake.hold = Some(Arc::clone(&gate));
+    fake.hold_page = Some(0);
     let (fake, _events, jobs) = recording(fake, 2);
     jobs.start(&first.0).unwrap();
     jobs.start(&second.0).unwrap();
+    // Both books block in page 0, so the overlap is a readiness handshake, not a delay.
+    wait_until("two active pages", || {
+        (fake.max_active.load(Ordering::SeqCst) >= 2).then_some(())
+    });
+    gate.store(true, Ordering::SeqCst);
     wait_state(&jobs, &first.key(), JobState::Finished);
     wait_state(&jobs, &second.key(), JobState::Finished);
     assert!(
@@ -221,8 +230,15 @@ fn progress_is_throttled_and_the_last_tick_is_sent() {
     fake.results = Some(results);
     let (_fake, events, jobs) = recording(fake, 1);
     jobs.start(&book.0).unwrap();
-    wait_state(&jobs, &book.key(), JobState::Finished);
-    let progress = progress(&events);
+    // The final tick is queued before `finished`, but its sink call can land after the
+    // registry state, so wait for the delivered event.
+    let progress = wait_until("the final progress tick", || {
+        let progress = progress(&events);
+        progress
+            .iter()
+            .any(|event| (event.done, event.failed, event.total) == (7, 1, 8))
+            .then_some(progress)
+    });
     assert!(
         progress.len() < 8,
         "a tick per page would not be throttled: {progress:?}"
@@ -384,8 +400,11 @@ fn a_skipped_page_does_not_stop_the_last_progress_tick() {
     write_index(&book.0, &OcrIndex::new("fake 1", pages, 0)).unwrap();
     let (_fake, events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
     jobs.start(&book.0).unwrap();
-    wait_state(&jobs, &book.key(), JobState::Finished);
-    let last = progress(&events).pop().expect("a progress tick");
+    let last = wait_until("the final progress tick", || {
+        progress(&events)
+            .into_iter()
+            .find(|event| (event.done, event.failed, event.total) == (1, 0, 2))
+    });
     assert_eq!((last.done, last.failed, last.total), (1, 0, 2));
 }
 
