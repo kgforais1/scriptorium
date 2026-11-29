@@ -3,6 +3,7 @@
 use super::*;
 use crate::commands::session::canonical_key;
 use crate::library::load::load_book;
+use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::BookError;
 
 impl OcrJobs {
@@ -57,10 +58,33 @@ impl OcrJobs {
             }
         }
         let loaded = load_book(&key)?;
-        let job = ActiveJob::new(&loaded);
+        let mut job = ActiveJob::new(&loaded);
+        let per_book = self.shared.write_lock(&key);
+        let guard = per_book.lock().unwrap_or_else(|poison| poison.into_inner());
+        // Another start may have registered while this one loaded the book.
+        {
+            let reg = self.lock();
+            if let Some(book) = reg.books.get(&key) {
+                if matches!(book.state, JobState::Running | JobState::Cancelling) {
+                    return Ok(book.status());
+                }
+            }
+        }
+        ensure_ocr_dir(&key)?;
+        let seq = self.seq(&key);
+        let ocr = key.join("ocr");
+        let file = match try_lock_dir(&ocr, JOB_LOCK)? {
+            TryLock::Held => return Ok(self.busy_status(&key, seq)),
+            TryLock::Absent => {
+                return Err(BookError::OcrStorage {
+                    path: ocr,
+                    error: "the ocr directory disappeared".into(),
+                })
+            }
+            TryLock::Acquired(file) => file,
+        };
+        job.lock = Some(file);
         let mut reg = self.lock();
-        // Two starts can arrive together. The one that registers first wins; the second
-        // joins it without loading a second copy.
         if let Some(book) = reg.books.get(&key) {
             if matches!(book.state, JobState::Running | JobState::Cancelling) {
                 return Ok(book.status());
@@ -97,6 +121,7 @@ impl OcrJobs {
         let sender = reg.books[&key].sender.clone();
         let status = reg.books[&key].status();
         drop(reg);
+        drop(guard);
         flush(&self.shared, &sender, &key);
         self.shared.work.notify_all();
         Ok(status)
@@ -199,6 +224,18 @@ impl OcrJobs {
         book.status()
     }
 
+    /// A query-derived `busy` snapshot: no pages, no reason, and the pre-probe `seq`.
+    pub(crate) fn busy_status(&self, key: &Path, seq: u64) -> BookStatus {
+        BookStatus {
+            root: key.to_path_buf(),
+            seq,
+            state: JobState::Busy,
+            reason: None,
+            pages: BTreeMap::new(),
+            summary: Summary::default(),
+        }
+    }
+
     /// The last `seq` this process issued for `key`, or 0.
     pub(crate) fn seq(&self, key: &Path) -> u64 {
         self.lock().books.get(key).map_or(0, |b| b.seq)
@@ -213,9 +250,8 @@ impl OcrJobs {
         with_text: usize,
     ) -> BookStatus {
         let reg = self.lock();
-        // `start` does not take the per-book mutex, so a job can appear while the rebuild
-        // runs. Returning the rebuilt state then would pair the new `seq` with a stale
-        // `idle`/`finished` and the reader would drop `running`.
+        // Belt and braces: a job registered before this rebuild is caught by the earlier
+        // checks. Re-check anyway so a snapshot can never pair a new `seq` with `idle`.
         if let Some(book) = reg.books.get(key) {
             if matches!(
                 book.state,
@@ -239,6 +275,20 @@ impl OcrJobs {
             .registry
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
+    }
+}
+
+/// Create `ocr/` when it is missing. An existing directory is fine; a file at that path is a
+/// storage failure.
+fn ensure_ocr_dir(root: &Path) -> Result<(), BookError> {
+    let path = root.join("ocr");
+    match std::fs::create_dir(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+        Err(error) => Err(BookError::OcrStorage {
+            path,
+            error: error.to_string(),
+        }),
     }
 }
 

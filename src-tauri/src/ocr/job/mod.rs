@@ -17,6 +17,7 @@ use crate::library::load::LoadedBook;
 use crate::library::BookError;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -201,6 +202,8 @@ struct ActiveJob {
     throttle: EmitThrottle,
     /// The counts of the last progress event queued, so a forced final tick can skip a repeat.
     last_progress: Option<(usize, usize, usize)>,
+    /// The cross-instance job lock. It is dropped when the job ends.
+    lock: Option<File>,
 }
 
 #[derive(Clone, Copy)]
@@ -249,6 +252,7 @@ impl ActiveJob {
             last_write: Instant::now(),
             throttle: EmitThrottle::new(PROGRESS_INTERVAL),
             last_progress: None,
+            lock: None,
         }
     }
 }

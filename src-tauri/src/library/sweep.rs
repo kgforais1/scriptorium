@@ -13,7 +13,6 @@ pub const ORPHAN_AGE: Duration = Duration::from_secs(60 * 60);
 /// Name of the lock file an ingest holds inside its temp directory while it runs.
 pub const INGEST_LOCK: &str = ".ingest.lock";
 /// Name of the lock file a running OCR job holds inside the book's `ocr/` folder.
-#[allow(dead_code)] // Phase 4 Chunk 4's job takes this lock.
 pub const JOB_LOCK: &str = ".job.lock";
 /// Name of the lock file a temp OCR run directory holds while it is live.
 pub const RUN_LOCK: &str = ".ocr.lock";
@@ -29,7 +28,6 @@ pub(crate) fn lock_dir(dir: &Path, name: &str) -> Result<std::fs::File, super::B
 }
 
 /// A non-blocking attempt at [`lock_dir`].
-#[allow(dead_code)] // Phase 4 Chunk 4's `start` and `book_status` are the consumers.
 pub(crate) enum TryLock {
     /// The file is open and this process holds the lock.
     Acquired(std::fs::File),
@@ -43,7 +41,6 @@ pub(crate) enum TryLock {
 /// created when its parent directory exists; it is never truncated, so a probe cannot erase a
 /// marker another process is about to read. `Absent` means the parent directory itself is
 /// missing or is not a directory.
-#[allow(dead_code)] // Phase 4 Chunk 4's `start` and `book_status` are the consumers.
 pub(crate) fn try_lock_dir(dir: &Path, name: &str) -> Result<TryLock, super::BookError> {
     use std::fs::OpenOptions;
     use std::io::ErrorKind;

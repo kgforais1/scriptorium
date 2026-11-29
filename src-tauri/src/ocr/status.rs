@@ -8,6 +8,7 @@ use super::job::{BookStatus, JobState, OcrJobs};
 use super::store::rebuild_index;
 use crate::commands::session::canonical_key;
 use crate::library::load::load_book;
+use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::BookError;
 use std::path::Path;
 
@@ -22,13 +23,31 @@ pub(crate) fn book_status(root: &Path, jobs: &OcrJobs) -> Result<BookStatus, Boo
     if let Some(status) = jobs.live_status(&key) {
         return Ok(status);
     }
-    let loaded = load_book(&key)?;
+    let seq = jobs.seq(&key);
     let write_lock = jobs.write_lock(&key);
+    let guard = write_lock
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    // A local start may have registered while the lock was taken.
+    if let Some(status) = jobs.live_status(&key) {
+        return Ok(status);
+    }
+    let ocr = key.join("ocr");
+    match try_lock_dir(&ocr, JOB_LOCK)? {
+        TryLock::Held => {
+            let status = jobs
+                .live_status(&key)
+                .unwrap_or_else(|| jobs.busy_status(&key, seq));
+            return Ok(status);
+        }
+        TryLock::Absent => {}
+        TryLock::Acquired(file) => drop(file),
+    }
+    drop(guard);
+    let loaded = load_book(&key)?;
     let _guard = write_lock
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
-    // A job may have started while the book was loaded. Its snapshot wins, as it does for a
-    // query that arrived after the job began.
     if let Some(status) = jobs.live_status(&key) {
         return Ok(status);
     }

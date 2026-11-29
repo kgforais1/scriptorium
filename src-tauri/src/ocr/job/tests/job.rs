@@ -311,9 +311,19 @@ fn a_precheck_failure_attempts_no_page() {
     fake.precheck = Err(BookError::OcrUnavailable {
         reason: "the language data is missing".into(),
     });
-    let (fake, _events, jobs) = recording(fake, 1);
+    let (fake, events, jobs) = recording(fake, 1);
     jobs.start(&book.0).unwrap();
     let ended = wait_state(&jobs, &book.key(), JobState::Unavailable);
+    // `unavailable` publishes the state before its sender drains the outbox; wait for the
+    // delivered event before inspecting the list.
+    wait_until("the unavailable event", || {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, OcrEvent::State(state) if state.state == JobState::Unavailable))
+            .then_some(())
+    });
     assert!(
         ended
             .reason
@@ -324,6 +334,20 @@ fn a_precheck_failure_attempts_no_page() {
     );
     assert!(fake.calls().is_empty(), "no page was attempted");
     assert!(!book.page(0).exists(), "no page was marked failed");
+    assert!(
+        progress(&events).is_empty(),
+        "a setup failure must not emit page counts"
+    );
+    let states = events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|event| match event {
+            OcrEvent::State(state) => Some(state.state),
+            OcrEvent::Progress(_) => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(states, vec![JobState::Running, JobState::Unavailable]);
 }
 
 #[test]

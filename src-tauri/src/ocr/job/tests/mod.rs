@@ -4,6 +4,7 @@ use super::api::worker_count;
 use super::*;
 use crate::book_format::{BookMeta, PageEntry, StorageMode};
 use crate::library::sha256_file;
+use crate::library::sweep::{lock_dir, try_lock_dir, TryLock, JOB_LOCK};
 use crate::ocr::engine::{EngineId, Line, OcrEngine, OcrError, PageOcr, PixelBox, Word};
 use crate::ocr::fake::FakeEngine;
 use crate::ocr::status::book_status;
@@ -11,7 +12,7 @@ use crate::ocr::store::{
     page_path, read_index, read_page, write_index, write_ocr_layer, Entry, OcrIndex, OcrLayer,
     PageRead, Summary,
 };
-use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -219,86 +220,6 @@ fn huge_bmp() -> Vec<u8> {
     bytes.extend_from_slice(&0u32.to_le_bytes());
     bytes.extend_from_slice(&0u32.to_le_bytes());
     bytes
-}
-
-struct Gate {
-    open: Mutex<bool>,
-    cv: Condvar,
-    entered: AtomicBool,
-    calls: AtomicUsize,
-}
-
-/// Releases the gate when dropped, so a failed assertion cannot leave the query thread blocked.
-struct ReleaseOnDrop(Arc<Gate>);
-
-impl Drop for ReleaseOnDrop {
-    fn drop(&mut self) {
-        self.0.release();
-    }
-}
-
-impl Gate {
-    fn new() -> Self {
-        Self {
-            open: Mutex::new(false),
-            cv: Condvar::new(),
-            entered: AtomicBool::new(false),
-            calls: AtomicUsize::new(0),
-        }
-    }
-
-    fn block_first(&self) -> bool {
-        if self.calls.fetch_add(1, Ordering::SeqCst) != 0 {
-            return false;
-        }
-        self.entered.store(true, Ordering::SeqCst);
-        let mut open = self.open.lock().unwrap();
-        while !*open {
-            open = self.cv.wait(open).unwrap();
-        }
-        true
-    }
-
-    fn wait_entered(&self) {
-        wait_until("the status factory call", || {
-            self.entered.load(Ordering::SeqCst).then_some(())
-        });
-    }
-
-    fn release(&self) {
-        *self.open.lock().unwrap() = true;
-        self.cv.notify_all();
-    }
-}
-
-/// Run `book_status` while a `start` lands after its second registry check. The factory blocks
-/// the query, so `start` is assured to insert `running` before the rebuild result exists.
-fn status_during_start(name: &str, locate: Result<(), BookError>) -> BookStatus {
-    let book = TestBook::new(name, 1);
-    let gate = Arc::new(Gate::new());
-    let factory: EngineFactory = {
-        let gate = Arc::clone(&gate);
-        let locate = locate.clone();
-        Box::new(move || {
-            if gate.block_first() {
-                if let Err(error) = &locate {
-                    return Err(error.clone());
-                }
-            }
-            Ok(Arc::new(FakeEngine::new("fake 1", Ok(sample_page("ok")))) as Arc<dyn OcrEngine>)
-        })
-    };
-    let jobs = OcrJobs::with_workers(factory, Arc::new(|_| {}), 1);
-    let status = std::thread::scope(|scope| {
-        let _release = ReleaseOnDrop(Arc::clone(&gate));
-        let query = scope.spawn(|| book_status(&book.0, &jobs));
-        gate.wait_entered();
-        jobs.start(&book.0).unwrap();
-        gate.release();
-        query.join().unwrap().unwrap()
-    });
-    wait_state(&jobs, &book.key(), JobState::Finished);
-    status
 }
 
 /// Opens the sink gate when dropped, so a failed assertion cannot hang the restarted job.
