@@ -34,6 +34,8 @@ impl OcrJobs {
             work: Condvar::new(),
             engine,
             sink,
+            live: Mutex::new(workers.max(1)),
+            exited: Condvar::new(),
         });
         let mut handles = Vec::with_capacity(workers.max(1));
         for n in 0..workers.max(1) {
@@ -404,8 +406,52 @@ fn ensure_ocr_dir(root: &Path) -> Result<(), BookError> {
     }
 }
 
-impl Drop for OcrJobs {
-    fn drop(&mut self) {
+impl OcrJobs {
+    /// Stop every job and wait up to `timeout` for the workers to exit.
+    ///
+    /// Once the pool is idle, any remaining job is dropped so its cross-instance lock is
+    /// released in this process. A timeout leaves the holders alone: process exit releases
+    /// them, and the next instance takes over.
+    pub(crate) fn stop_all(&self, timeout: Duration) {
+        self.request_stop();
+        let deadline = Instant::now() + timeout;
+        let mut live = self
+            .shared
+            .live
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        while *live > 0 {
+            let now = Instant::now();
+            if now >= deadline {
+                return;
+            }
+            let (guard, result) = self
+                .shared
+                .exited
+                .wait_timeout(live, deadline - now)
+                .unwrap_or_else(|poison| poison.into_inner());
+            live = guard;
+            // The last worker can exit exactly as the deadline passes; check before giving up
+            // so its job is still cleared and its lock released.
+            if result.timed_out() && *live > 0 {
+                return;
+            }
+        }
+        drop(live);
+        let mut reg = self.lock();
+        for book in reg.books.values_mut() {
+            let pending = Summary::of(&book.pages, book.with_text).pending;
+            book.state = if pending == 0 {
+                JobState::Finished
+            } else {
+                JobState::Idle
+            };
+            book.reason = None;
+            book.job = None;
+        }
+    }
+
+    fn request_stop(&self) {
         {
             let mut reg = self.lock();
             reg.shutdown = true;
@@ -416,8 +462,24 @@ impl Drop for OcrJobs {
             }
         }
         self.shared.work.notify_all();
-        for handle in self.workers.drain(..) {
-            let _ = handle.join();
+    }
+}
+
+impl Drop for OcrJobs {
+    fn drop(&mut self) {
+        self.request_stop();
+        let live = *self
+            .shared
+            .live
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if live == 0 {
+            for handle in self.workers.drain(..) {
+                let _ = handle.join();
+            }
+        } else {
+            // The process is going away; detaching must not block on a decode.
+            self.workers.clear();
         }
     }
 }

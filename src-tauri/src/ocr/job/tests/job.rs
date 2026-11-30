@@ -732,3 +732,33 @@ fn a_forced_upgrade_during_setup_emits_no_zero_tick_and_returns_latest_seq() {
     );
     assert!(!book.ocr_dir().join("forced.json").exists());
 }
+
+#[test]
+fn stop_all_times_out_then_releases_the_lock() {
+    let book = TestBook::new("stop-all", 1);
+    let gate = Arc::new(AtomicBool::new(false));
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.ignore_stop_gate = Some(Arc::clone(&gate));
+    let (fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_until("the first call", || {
+        (!fake.calls().is_empty()).then_some(())
+    });
+    let started = Instant::now();
+    jobs.stop_all(Duration::from_millis(50));
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "stop_all took {:?}",
+        started.elapsed()
+    );
+    assert!(matches!(
+        try_lock_dir(&book.ocr_dir(), JOB_LOCK).unwrap(),
+        TryLock::Held
+    ));
+    gate.store(true, Ordering::SeqCst);
+    jobs.stop_all(Duration::from_secs(2));
+    assert!(matches!(
+        try_lock_dir(&book.ocr_dir(), JOB_LOCK).unwrap(),
+        TryLock::Acquired(_)
+    ));
+}

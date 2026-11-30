@@ -26,6 +26,8 @@ pub struct FakeEngine {
     pub hold: Option<Arc<AtomicBool>>,
     /// Restrict `hold` to this page index; `None` holds every page.
     pub hold_page: Option<u32>,
+    /// Spin until this flag is true, ignoring the stop flag and deadline (shutdown tests).
+    pub ignore_stop_gate: Option<Arc<AtomicBool>>,
     /// Sleep this long before answering.
     pub delay: Option<Duration>,
     /// The page index of each call, in call order.
@@ -48,6 +50,7 @@ impl FakeEngine {
             wait_for_stop: false,
             hold: None,
             hold_page: None,
+            ignore_stop_gate: None,
             delay: None,
             calls: Mutex::new(Vec::new()),
             precheck: Ok(()),
@@ -130,6 +133,11 @@ impl OcrEngine for FakeEngine {
         self.enter();
         if let Some(delay) = self.delay {
             std::thread::sleep(delay);
+        }
+        if let Some(gate) = &self.ignore_stop_gate {
+            while !gate.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
         }
         if self.wait_for_stop {
             let waited = loop {

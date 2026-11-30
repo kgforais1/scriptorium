@@ -12,6 +12,7 @@ use crate::ocr::store::{
 
 /// One worker: take turns over the running books until the pool shuts down.
 pub(super) fn run(shared: Arc<Shared>) {
+    let _live = LiveGuard(Arc::clone(&shared));
     let mut reg = shared.lock();
     loop {
         let task = loop {
@@ -33,6 +34,21 @@ pub(super) fn run(shared: Arc<Shared>) {
             Task::Finish(key) => finish(&shared, &key),
         }
         reg = shared.lock();
+    }
+}
+
+/// Decrement the live-worker count on every exit path, including a panic.
+struct LiveGuard(Arc<Shared>);
+
+impl Drop for LiveGuard {
+    fn drop(&mut self) {
+        let mut live = self
+            .0
+            .live
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *live = live.saturating_sub(1);
+        self.0.exited.notify_all();
     }
 }
 

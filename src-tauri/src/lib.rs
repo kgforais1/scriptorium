@@ -79,10 +79,15 @@ pub fn run() {
     builder
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+        .run(|app, event| match event {
+            RunEvent::ExitRequested { .. } => commands::flush_all(app),
+            RunEvent::Exit => {
                 commands::flush_all(app);
+                if let Some(jobs) = app.try_state::<crate::ocr::job::OcrJobs>() {
+                    jobs.stop_all(std::time::Duration::from_secs(2));
+                }
             }
+            _ => {}
         });
 }
 

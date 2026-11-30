@@ -129,6 +129,9 @@ struct Shared {
     work: Condvar,
     engine: EngineFactory,
     sink: EventSink,
+    /// Workers still running, and the condvar `stop_all` waits on.
+    live: Mutex<usize>,
+    exited: Condvar,
 }
 
 impl Shared {
