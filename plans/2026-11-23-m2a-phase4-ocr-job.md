@@ -552,37 +552,123 @@ exit hook, and the reader UI stay in chunk 5.
 
 ### Chunk 5: commands and the reader
 
-- Add `run_ocr(root, force)`, `cancel_ocr(root)`, and `ocr_status(root)` in a new
-  `commands/ocr.rs`, and register them in `lib.rs`. Start a job after `create_and_open`
-  (decision 1). On `RunEvent::Exit`, set every stop flag and wait up to 2 seconds.
-- Remove every `#[allow(dead_code)]` added for Phase 4. `ocr/mod.rs` has four module markers
-  today (`engine`, `input`, `tesseract`, `run_dir`); `job` and `status` make six, and chunk 5
-  removes all six. Also remove the 11 `cfg_attr(not(test), allow(dead_code))` markers in
-  `ocr/store.rs`, whose items now have callers (decision 12). Keep a marker only where clippy
-  shows the item is still unused, with a comment saying why.
-- Frontend: `api.ts` gains the three calls and the two listeners. `src/lib/ocrStatus.ts` holds the
-  event-ordering logic as a pure function, so Vitest's coverage gate on `src/lib/**` covers it. A
-  thin `useOcrStatus` hook in `src/features/reader/` subscribes first, then queries, applies a
-  query result only when its `seq` is not lower than the last applied `seq`, and then applies
-  only events with a higher `seq`. While the state is `idle`, `finished`, or `busy`, the hook
-  queries again every 5 seconds, so an open reader notices a job started in another instance.
-  A `busy` result never replaces a local `running` or `cancelling` state: it carries the pre-try
-  `seq` and the local event has a higher one.
-  The job's per-book sender keeps `seq` order, and a
-  `book_status` read that returns a local state reports the state its `seq` belongs to, so a
-  progress event cannot drop `running` and leave the header idle with no Stop. `ReaderHeader` shows "Reading text… 34 of 202", "Text ready",
-  "Text ready, 1 page failed", or "Reading text in another window" (decision 10), and the reason
-  when OCR is unavailable. `ReaderHeader` gains the Text button with "Recognise text again", Stop,
-  and Resume, shown as the parent's UI section says.
-- Frontend tests: each action, Resume hidden while `cancelling` or `busy`, Resume after
-  `unavailable` calling `run_ocr` with `force: false`, the 5-second poll while the state is
-  `idle`, `finished`, or `busy` (an `idle` result becomes `busy` on the next poll; `running`
-  does not poll), a poll that overlaps a local start leaving `running` in place, a lower-`seq`
-  query result not replacing a higher-`seq` local state, and events replayed in each order
-  around the query.
-- Manual check: the built macOS app OCRs the 202-page Dulac book while the reader stays
-  responsive. The PR records total time and peak memory. The app's buffers stay within the 600 MB
-  step budget. The Tesseract children add their own working set, which the PR reports apart.
+This is the user-facing chunk. It exposes the job through commands, starts it after ingest, stops
+it at exit, removes the Phase 4 dead-code allowances, and adds the reader status and actions.
+
+- **Managed state.** In `commands::setup`, build `OcrJobs` with an engine factory
+  (`TesseractEngine::locate(resource_dir)`) and a sink that emits `ocr-progress` and `ocr-state`
+  through `app.handle()`, then `app.manage` it beside the session. `OcrJobs` is already
+  `Send + Sync + 'static` because `JoinHandle` is; keep it that way if the worker storage
+  changes. `resource_dir` comes from `app.path().resource_dir().ok()`, and no `AppHandle`
+  enters `ocr/`. The sink's handle owns the state manager, so treat `OcrJobs` as
+  process-lifetime: teardown is the explicit Exit stop below, and `Drop` is not the production
+  shutdown path.
+
+- **Commands.** Add `commands/ocr.rs` with `run_ocr(root, force)`, `cancel_ocr(root)`, and
+  `ocr_status(root)`, registered in `lib.rs`. `run_ocr` and `ocr_status` run on the blocking pool;
+  `cancel_ocr` is a short registry call. They return one view:
+
+  ```rust
+  #[derive(Serialize)]
+  #[serde(rename_all = "camelCase")]
+  struct OcrStatusView {
+      root: String,          // dunce-simplified
+      seq: u64,
+      state: JobState,       // serializes lowercase
+      reason: Option<String>,
+      pages: BTreeMap<usize, Entry>,
+      summary: Summary,
+  }
+  ```
+
+  `TryFrom<BookStatus> for OcrStatusView` has `Error = BookError`, simplifies the root with
+  `dunce`, and returns `InvalidPackage` when the root is not UTF-8, matching `book_view`. Every
+  `BookError` goes through `CommandError`. A repeated non-forced `run_ocr` joins the running
+  job; `force` upgrades it as chunk 4 defines. Numeric page keys serialize as strings.
+
+- **Start after ingest.** Keep destination removal around `open_and_register` only. After it
+  succeeds, call a small `start_after_open(root, start)` helper that invokes
+  `start(root, false)`, logs an `Err`, and returns normally. `open_book` never calls it, so
+  opening an old book waits for Resume. The automatic run is not forced. The test injects a
+  failing start closure and proves the helper returns normally without removing the opened
+  book.
+
+- **Exit.** Call `flush_all` on `ExitRequested` if desired, but call `OcrJobs::stop_all(2s)`
+  only from `RunEvent::Exit`; `ExitRequested` can be prevented and must not set permanent
+  shutdown. `stop_all` sets shutdown and every stop flag under the registry lock, notifies the
+  pool, and waits on a worker-liveness condvar until all workers exit or the deadline passes.
+  A RAII guard decrements liveness and notifies on unwind as well as normal return. `Drop`
+  requests shutdown, joins only when no worker is live, and otherwise drops the handles to
+  detach for process teardown; detaching is not claimed to release locks in-process. The
+  held-fake test first proves `stop_all` times out while the lock remains held, then releases
+  the fake, waits for worker exit, and proves the lock becomes acquirable. OS cleanup after a
+  timeout is only tested in a child process that is terminated.
+
+- **Dead code.** Remove the six module `#[allow(dead_code)]` markers in `ocr/mod.rs` (`engine`,
+  `input`, `tesseract`, `run_dir`, `job`, `status`) and the 11
+  `cfg_attr(not(test), allow(dead_code))` markers in `ocr/store.rs`. With the commands and tests
+  as callers, both clippy runs prove nothing is left unused; any remaining marker needs a
+  comment naming why. Refresh `ocr/job/mod.rs`'s header, which still says forced runs and the
+  cross-instance lock land later.
+
+- **API and types.** `bookTypes.ts` gains `OcrState` (`idle | running | cancelling | finished |
+  unavailable | busy`), `OcrPageStatus` (the four `Entry` shapes), `OcrSummary`, `OcrStatus`,
+  `OcrProgress`, and `OcrStateEvent`. `pages` is `Record<string, OcrPageStatus>`.
+  `OcrStatus.reason` is `string | null`, while `OcrStateEvent.reason` is optional. `api.ts`
+  gains `runOcr(root, force)`, `cancelOcr(root)`, `ocrStatus(root)`, and
+  `onOcrProgress`/`onOcrState`, following the existing listener pattern (a promise for the
+  unlisten function).
+
+- **Pure status reducer.** `src/lib/ocrStatus.ts` holds `OcrView { root, seq, state, reason,
+  done, failed, total, pending, skipped }` and the ordering logic, so Vitest's `src/lib/**`
+  coverage gate covers it:
+  - `viewFromStatus` maps all five summary counts.
+  - `applyQuery` ignores another root and a lower `seq`; equal `seq` is accepted, and a `busy`
+    result never replaces `running` or `cancelling`.
+  - `applyProgress` updates `done`, `failed`, and `total`, then recomputes
+    `pending = total.saturating_sub(done + failed + skipped)`. `applyState` ignores another
+    root and a non-higher `seq`, sets `reason = event.reason ?? null` so `running` clears an old
+    reason, and sets `pending` to zero on `finished`.
+  - `statusText` returns `Reading text… {done + failed} of {total}` while `running`,
+    `Stopping…` while `cancelling`, `Text ready` plus the failure count when `finished`,
+    `Reading text in another window` while `busy`, the reason when `unavailable`, and no text
+    while `idle`. `canResume` and `menuAvailability` are pure.
+  Tests replay a query and events in every order, equal and lower `seq`, busy-versus-local
+  running, failures, skipped pages, and the action matrix.
+
+- **Hook.** `useOcrStatus(root)` subscribes to both events first, then calls `ocr_status`; it
+  applies results through the reducer, polls every 5 seconds only while `idle`, `finished`, or
+  `busy`, and cleans up listeners and the interval. `rerun`/`stop`/`resume` call the commands and
+  apply the returned snapshot. The hook returns `error: CommandError | null`; query, listener,
+  poll, and action failures all use `toCommandError` for the header alert. A local
+  `running`/`cancelling` is never replaced by a `busy` poll.
+
+- **Header.** `ReaderHeader` takes the OCR view, the hook's `error: CommandError | null`, and the three actions. It shows
+  "Reading text… 34 of 202", "Stopping…", "Text ready" (plus "1 page failed"), "Reading text in
+  another window", or the unavailable reason. The Text button opens an accessible menu
+  (`aria-expanded`, Escape and click-outside close, focus returns to the button) with
+  Recognise text again (disabled while `busy`), Stop (running/cancelling), and Resume
+  (idle/finished/unavailable with a pending or failed page). Styles go in `reader.css`.
+
+- **Tests.** Rust: the view conversion (including a non-UTF-8 root), `start_after_open` with an
+  injected failure, and `stop_all` timeout then lock release. TypeScript: the api
+  calls/listeners and reducer matrix, plus DOM tests. Add `jsdom` as a dev dependency and use
+  per-file `// @vitest-environment jsdom` with React `act` and `createRoot`; no testing-library
+  dependency is needed. Adding `jsdom` also updates `pnpm-lock.yaml` and the regenerated licence
+  notices. The hook test mocks `api.ts` and proves both listener promises resolve
+  before `ocr_status` runs, events arriving during the query are ordered by `seq`, fake timers
+  poll exactly every five seconds only in `idle`/`finished`/`busy`, and listeners and the
+  interval are cleaned up. Mount `ReaderHeader` and test `aria-expanded`, Escape, click-outside,
+  focus return, the error alert, and the Recognise/Stop/Resume disabled matrix.
+  Manual check: the built macOS app OCRs the 202-page Dulac book while the reader stays
+  responsive; the PR records total time, peak app memory, and the Tesseract children's working
+  set only.
+
+- **Docs.** Update `to_do.md` in this PR (chunk 4 merged in #104; chunk 5 is this work), add a
+  public `CHANGELOG.md` `Unreleased → Added` entry for automatic OCR after import and the
+  reader status/actions, and remove "No screen uses them yet" from the existing bundled-Tesseract
+  bullet. Use `CHANGELOG.dev.md` for internal detail only, do not bump `VERSION`, and correct
+  the parent's UI and `ocr_status` paragraphs where this chunk settles them.
 
 ### Chunk 6: the `ocr_page` dev binary and the book scorer
 
@@ -625,7 +711,8 @@ exit hook, and the reader UI stay in chunk 5.
 - Rust coverage stays at or above 80% lines. Frontend tests pass.
 - The local Sonar scan reports no new issues before every commit and push.
 - The built macOS app OCRs the 202-page Dulac book in the background while the reader stays
-  responsive. The PR records total time, peak memory, and CER on the 12 ground-truth pages.
+  responsive. The PR records total time, peak memory, and the Tesseract children's working set.
+  Chunk 6 scores this preserved run and records CER/WER.
 - Cancelling mid-run and starting again finishes the book without redoing finished pages.
 - `pnpm licenses:check` passes, and the bundle carries the new notices.
 
