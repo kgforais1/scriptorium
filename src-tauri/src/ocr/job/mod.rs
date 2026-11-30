@@ -1,9 +1,7 @@
-//! The OCR job: a shared worker pool, one job per book, and its progress events.
+//! The OCR job: a shared worker pool, one job per book, its cross-instance lock, and events.
 //!
-//! Chunk 3 adds the core. Commands, the start after ingest, the exit hook, the cross-instance
-//! lock, and forced runs land in later chunks; `#[allow(dead_code)]` in `ocr/mod.rs` names
-//! Chunk 5 as the production caller. Decisions 4, 5, 7, 8, 9, and 12 in
-//! `plans/2026-11-23-m2a-phase4-ocr-job.md` hold the design this module implements.
+//! Commands start, stop, and query jobs, and the reader consumes the events. Decisions 4 to 9
+//! and 12 in `plans/2026-11-23-m2a-phase4-ocr-job.md` hold the design this module implements.
 
 #[cfg(test)]
 mod tests;

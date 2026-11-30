@@ -585,7 +585,6 @@ fn current_marker(root: &Path) -> Result<Option<String>, BookError> {
 }
 
 struct FinishFacts {
-    root: PathBuf,
     engine: Arc<dyn OcrEngine>,
     pages: BTreeMap<usize, Entry>,
     with_text: usize,
@@ -596,7 +595,6 @@ fn finish_facts(shared: &Shared, key: &Path) -> Option<FinishFacts> {
     let book = reg.books.get(key)?;
     let job = book.job.as_ref()?;
     Some(FinishFacts {
-        root: book.root.clone(),
         engine: job.engine.as_ref().cloned()?,
         pages: book.pages.clone(),
         with_text: book.with_text,
@@ -606,6 +604,7 @@ fn finish_facts(shared: &Shared, key: &Path) -> Option<FinishFacts> {
 /// Write the latest in-memory index once more before an error ends the job, so the disk is
 /// never left behind the counts the registry last published. A failed flush keeps the original
 /// reason; the page files remain the truth and the next start rebuilds.
+#[cfg(test)]
 pub(super) fn flush_final_index(shared: &Shared, key: &Path) {
     let lock = shared.write_lock(key);
     let _guard = lock.lock().unwrap_or_else(|poison| poison.into_inner());

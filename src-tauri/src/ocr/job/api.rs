@@ -289,6 +289,7 @@ impl OcrJobs {
 
     /// Any recorded state, for a test that waits out a run. A production query uses
     /// [`book_status`](super::status::book_status) instead.
+    #[cfg(test)]
     pub(crate) fn snapshot(&self, key: &Path) -> Option<BookStatus> {
         self.lock().books.get(key).map(Book::status)
     }
@@ -485,6 +486,7 @@ impl Drop for OcrJobs {
 }
 
 /// The pool size an `OcrJobs` was built with, for a test that checks its bound.
+#[cfg(test)]
 pub(crate) fn worker_count(jobs: &OcrJobs) -> usize {
     jobs.workers.len()
 }
