@@ -58,8 +58,8 @@ export function useOcrStatus(root: string): OcrStatusHandle {
       const status = await ocrStatus(root);
       setView((current) => applyQuery(current, status));
       setError(null);
-    } catch (failure) {
-      setError(toCommandError(failure));
+    } catch (error_) {
+      setError(toCommandError(error_));
     }
   }, [root]);
 
@@ -83,13 +83,13 @@ export function useOcrStatus(root: string): OcrStatusHandle {
         unlisten.push(stop);
       }
     };
-    const fail = (failure: unknown) => {
+    const fail = (error_: unknown) => {
       failed = true;
       querying = false;
       unlisten.forEach((stop) => stop());
       unlisten = [];
       if (!cancelled) {
-        setError(toCommandError(failure));
+        setError(toCommandError(error_));
       }
     };
     const progress = onOcrProgress((event) =>
@@ -128,10 +128,10 @@ export function useOcrStatus(root: string): OcrStatusHandle {
             return next;
           });
           setError(null);
-        } catch (failure) {
+        } catch (error_) {
           querying = false;
           if (!cancelled) {
-            setError(toCommandError(failure));
+            setError(toCommandError(error_));
           }
         }
       });
@@ -161,8 +161,8 @@ export function useOcrStatus(root: string): OcrStatusHandle {
         const status = await action;
         setView((current) => applyQuery(current, status));
         setError(null);
-      } catch (failure) {
-        setError(toCommandError(failure));
+      } catch (error_) {
+        setError(toCommandError(error_));
       }
     },
     [],

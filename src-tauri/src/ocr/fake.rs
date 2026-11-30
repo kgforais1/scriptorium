@@ -119,6 +119,26 @@ impl OcrEngine for FakeEngine {
         stop: &AtomicBool,
         deadline: Instant,
     ) -> Result<PageOcr, OcrError> {
+        Self::check_input(langs, stop, deadline)?;
+        let page = Self::page_index(image);
+        self.calls.lock().unwrap().push(page);
+        self.enter();
+        let waited = self.await_input(page, stop, deadline);
+        self.leave();
+        waited?;
+        match &self.results {
+            Some(results) => results
+                .get(page as usize)
+                .cloned()
+                .unwrap_or_else(|| self.result.clone()),
+            None => self.result.clone(),
+        }
+    }
+}
+
+impl FakeEngine {
+    /// The checks every engine makes before reading a page.
+    fn check_input(langs: &[Lang], stop: &AtomicBool, deadline: Instant) -> Result<(), OcrError> {
         if langs.is_empty() {
             return Err(OcrError::NoLanguage);
         }
@@ -128,9 +148,11 @@ impl OcrEngine for FakeEngine {
         if Instant::now() >= deadline {
             return Err(OcrError::Timeout);
         }
-        let page = Self::page_index(image);
-        self.calls.lock().unwrap().push(page);
-        self.enter();
+        Ok(())
+    }
+
+    /// The optional delay, test gate, stop wait, and hold wait for one call.
+    fn await_input(&self, page: u32, stop: &AtomicBool, deadline: Instant) -> Result<(), OcrError> {
         if let Some(delay) = self.delay {
             std::thread::sleep(delay);
         }
@@ -140,7 +162,7 @@ impl OcrEngine for FakeEngine {
             }
         }
         if self.wait_for_stop {
-            let waited = loop {
+            return loop {
                 if stop.load(Ordering::Relaxed) {
                     break Err(OcrError::Cancelled);
                 }
@@ -149,21 +171,8 @@ impl OcrEngine for FakeEngine {
                 }
                 std::thread::sleep(Duration::from_millis(10));
             };
-            self.leave();
-            return waited;
         }
-        if let Err(ended) = self.wait(page, stop, deadline) {
-            self.leave();
-            return Err(ended);
-        }
-        self.leave();
-        match &self.results {
-            Some(results) => results
-                .get(page as usize)
-                .cloned()
-                .unwrap_or_else(|| self.result.clone()),
-            None => self.result.clone(),
-        }
+        self.wait(page, stop, deadline)
     }
 }
 

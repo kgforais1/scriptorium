@@ -68,7 +68,10 @@ export function applyProgress(
   current: OcrView | null,
   event: { root: string; seq: number; done: number; failed: number; total: number },
 ): OcrView | null {
-  if (current === null || event.root !== current.root || event.seq <= current.seq) {
+  if (current === null) {
+    return current;
+  }
+  if (event.root !== current.root || event.seq <= current.seq) {
     return current;
   }
   return {
@@ -89,7 +92,10 @@ export function applyState(
   current: OcrView | null,
   event: { root: string; seq: number; state: OcrState; reason?: string },
 ): OcrView | null {
-  if (current === null || event.root !== current.root || event.seq <= current.seq) {
+  if (current === null) {
+    return current;
+  }
+  if (event.root !== current.root || event.seq <= current.seq) {
     return current;
   }
   return {
@@ -148,16 +154,20 @@ export function statusText(view: OcrView | null): string | null {
       return `Reading text… ${view.done + view.failed} of ${view.total}`;
     case "cancelling":
       return "Stopping…";
-    case "finished":
-      return view.failed > 0
-        ? `Text ready, ${view.failed} page${view.failed === 1 ? "" : "s"} failed`
-        : "Text ready";
+    case "finished": {
+      if (view.failed === 0) {
+        return "Text ready";
+      }
+      const suffix = view.failed === 1 ? "" : "s";
+      return `Text ready, ${view.failed} page${suffix} failed`;
+    }
     case "busy":
       return "Reading text in another window";
     case "unavailable":
-      return view.reason === null
-        ? "Text recognition unavailable"
-        : `Text recognition unavailable: ${view.reason}`;
+      if (view.reason === null) {
+        return "Text recognition unavailable";
+      }
+      return `Text recognition unavailable: ${view.reason}`;
     case "idle":
       return null;
   }

@@ -47,7 +47,7 @@ function textButton(): HTMLButtonElement {
     (candidate) => candidate.textContent === "Text",
   );
   if (!(button instanceof HTMLButtonElement)) {
-    throw new Error("Text button missing");
+    throw new TypeError("Text button missing");
   }
   return button;
 }
