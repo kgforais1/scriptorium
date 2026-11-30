@@ -236,6 +236,34 @@ describe("useOcrStatus", () => {
     expect(api.ocrStatus).toHaveBeenCalledTimes(calls);
   });
 
+  it("wires rerun, stop, and resume to their commands", async () => {
+    api.onOcrProgress.mockResolvedValue(vi.fn());
+    api.onOcrState.mockResolvedValue(vi.fn());
+    api.ocrStatus.mockResolvedValue(
+      status({
+        state: "unavailable",
+        reason: "fixed",
+        summary: { pages: 2, done: 0, failed: 0, pending: 2, skipped: 0, withText: 0 },
+      }),
+    );
+    api.runOcr.mockResolvedValue(status({ state: "running" }));
+    api.cancelOcr.mockResolvedValue(status({ state: "cancelling" }));
+    mount();
+    await flush();
+
+    latest.value?.resume();
+    await flush();
+    expect(api.runOcr).toHaveBeenLastCalledWith("/r", false);
+
+    latest.value?.rerun();
+    await flush();
+    expect(api.runOcr).toHaveBeenLastCalledWith("/r", true);
+
+    latest.value?.stop();
+    await flush();
+    expect(api.cancelOcr).toHaveBeenCalledWith("/r");
+  });
+
   it("surfaces a query failure for the header", async () => {
     api.onOcrProgress.mockResolvedValue(vi.fn());
     api.onOcrState.mockResolvedValue(vi.fn());

@@ -136,13 +136,27 @@ describe("ReaderHeader OCR menu", () => {
     expect((rerun as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("calls the matching action and closes the menu", () => {
-    mount({ ...base, state: "finished", failed: 1, pending: 0 });
+  it("calls Recognise text again, Stop, and Resume from their items", () => {
+    mount(base);
     const button = textButton();
     act(() => button.click());
-    const resume = [...container.querySelectorAll('[role="menuitem"]')][2];
-    act(() => (resume as HTMLButtonElement).click());
-    expect(handlers.resume).toHaveBeenCalledTimes(1);
+    let items = [...container.querySelectorAll('[role="menuitem"]')];
+    act(() => (items[0] as HTMLButtonElement).click());
+    expect(handlers.rerun).toHaveBeenCalledTimes(1);
     expect(button.getAttribute("aria-expanded")).toBe("false");
+
+    act(() => button.click());
+    items = [...container.querySelectorAll('[role="menuitem"]')];
+    act(() => (items[1] as HTMLButtonElement).click());
+    expect(handlers.stop).toHaveBeenCalledTimes(1);
+
+    act(() => root.unmount());
+    mount({ ...base, state: "finished", failed: 1, pending: 0 });
+    const resumeButton = textButton();
+    act(() => resumeButton.click());
+    items = [...container.querySelectorAll('[role="menuitem"]')];
+    act(() => (items[2] as HTMLButtonElement).click());
+    expect(handlers.resume).toHaveBeenCalledTimes(1);
+    expect(resumeButton.getAttribute("aria-expanded")).toBe("false");
   });
 });

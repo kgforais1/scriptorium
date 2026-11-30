@@ -654,8 +654,8 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   injected failure, and `stop_all` timeout then lock release. TypeScript: the api
   calls/listeners and reducer matrix, plus DOM tests. Add `jsdom` as a dev dependency and use
   per-file `// @vitest-environment jsdom` with React `act` and `createRoot`; no testing-library
-  dependency is needed. Adding `jsdom` also updates `pnpm-lock.yaml` and the regenerated licence
-  notices. The hook test mocks `api.ts` and proves both listener promises resolve
+  dependency is needed. Adding `jsdom` updates `pnpm-lock.yaml`; it is a dev dependency, so the
+  production licence notices do not change. The hook test mocks `api.ts` and proves both listener promises resolve
   before `ocr_status` runs, events arriving during the query are ordered by `seq`, fake timers
   poll exactly every five seconds only in `idle`/`finished`/`busy`, and listeners and the
   interval are cleaned up. Mount `ReaderHeader` and test `aria-expanded`, Escape, click-outside,
