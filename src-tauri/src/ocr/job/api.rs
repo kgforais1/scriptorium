@@ -3,7 +3,15 @@
 use super::*;
 use crate::commands::session::canonical_key;
 use crate::library::load::load_book;
+use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::BookError;
+use crate::ocr::store::{delete_forced, read_forced, write_forced};
+
+/// A job-lock probe that either found the lock free or found another holder.
+enum Locked {
+    Busy(BookStatus),
+    File(std::fs::File),
+}
 
 impl OcrJobs {
     /// Start the production pool: half the logical cores, at least 1 and at most 4.
@@ -44,34 +52,102 @@ impl OcrJobs {
 
     /// Open `root`, then start a job. A book already running returns its live job, so a second
     /// request joins it instead of starting another.
-    pub(crate) fn start(&self, root: &Path) -> Result<BookStatus, BookError> {
+    pub(crate) fn start(&self, root: &Path, force: bool) -> Result<BookStatus, BookError> {
         let key = canonical_key(root)?;
-        // A join needs no verification: the running job already opened and checked the book.
-        // Reading every page and original first would be wasted work on a large book.
+        if let Some(result) = self.join_or_upgrade(&key, force) {
+            return result;
+        }
+        let loaded = load_book(&key)?;
+        let mut job = ActiveJob::new(&loaded);
+        let per_book = self.shared.write_lock(&key);
+        let guard = per_book.lock().unwrap_or_else(|poison| poison.into_inner());
+        // Another start may have registered while this one loaded the book.
         {
             let reg = self.lock();
             if let Some(book) = reg.books.get(&key) {
                 if matches!(book.state, JobState::Running | JobState::Cancelling) {
-                    return Ok(book.status());
+                    if !force {
+                        return Ok(book.status());
+                    }
+                    drop(reg);
+                    drop(guard);
+                    return self.upgrade(&key);
                 }
             }
         }
-        let loaded = load_book(&key)?;
-        let job = ActiveJob::new(&loaded);
-        let mut reg = self.lock();
-        // Two starts can arrive together. The one that registers first wins; the second
-        // joins it without loading a second copy.
-        if let Some(book) = reg.books.get(&key) {
-            if matches!(book.state, JobState::Running | JobState::Cancelling) {
-                return Ok(book.status());
-            }
+        ensure_ocr_dir(&key)?;
+        job.lock = Some(match self.take_lock(&key)? {
+            Locked::Busy(status) => return Ok(status),
+            Locked::File(file) => file,
+        });
+        self.prepare_marker(&key, force, &mut job)?;
+        let status = self.register_job(&key, job);
+        drop(guard);
+        self.finish_start(&key, status)
+    }
+
+    /// Return a running snapshot, start an upgrade, or `None` for a fresh run.
+    fn join_or_upgrade(&self, key: &Path, force: bool) -> Option<Result<BookStatus, BookError>> {
+        let reg = self.lock();
+        let book = reg.books.get(key)?;
+        if !matches!(book.state, JobState::Running | JobState::Cancelling) {
+            return None;
         }
-        let root_text = simplified(&key);
+        if force {
+            drop(reg);
+            return Some(self.upgrade(key));
+        }
+        Some(Ok(book.status()))
+    }
+
+    /// Probe `ocr/.job.lock`; `Busy` carries the pre-probe `seq`.
+    fn take_lock(&self, key: &Path) -> Result<Locked, BookError> {
+        let seq = self.seq(key);
+        let ocr = key.join("ocr");
+        match try_lock_dir(&ocr, JOB_LOCK)? {
+            TryLock::Held => Ok(Locked::Busy(self.busy_status(key, seq))),
+            TryLock::Absent => Err(BookError::OcrStorage {
+                path: ocr,
+                error: "the ocr directory disappeared".into(),
+            }),
+            TryLock::Acquired(file) => Ok(Locked::File(file)),
+        }
+    }
+
+    /// Adopt or delete the existing marker, then write a new one for a forced start.
+    fn prepare_marker(
+        &self,
+        key: &Path,
+        force: bool,
+        job: &mut ActiveJob,
+    ) -> Result<(), BookError> {
+        let existing = read_forced(key)?;
+        if existing.invalid {
+            delete_forced(key)?;
+            eprintln!(
+                "{} is invalid; deleting it",
+                key.join("ocr/forced.json").display()
+            );
+        }
+        if force {
+            let id = run_id();
+            write_forced(key, &id)?;
+            job.run_id = id.clone();
+            job.forced_id = Some(id);
+        } else if let Some(id) = existing.run_id {
+            job.run_id = id.clone();
+            job.forced_id = Some(id);
+        }
+        Ok(())
+    }
+
+    /// Insert the job as `Running`, preserving its seq, sender, and queued events.
+    fn register_job(&self, key: &Path, job: ActiveJob) -> BookStatus {
+        let mut reg = self.lock();
+        let root_text = simplified(key);
         {
-            // Keep the seq, mutex, sender, and any events a previous run has not flushed yet.
-            // Replacing them would lose a terminal event and let two senders race.
-            let book = reg.books.entry(key.clone()).or_insert_with(|| Book {
-                root: key.clone(),
+            let book = reg.books.entry(key.to_path_buf()).or_insert_with(|| Book {
+                root: key.to_path_buf(),
                 root_text,
                 seq: 0,
                 state: JobState::Idle,
@@ -83,21 +159,82 @@ impl OcrJobs {
                 sender: Arc::new(Mutex::new(())),
                 outbox: VecDeque::new(),
             });
-            book.root = key.clone();
+            book.root = key.to_path_buf();
             book.state = JobState::Running;
             book.reason = None;
             book.pages = BTreeMap::new();
             book.with_text = 0;
             book.job = Some(job);
         }
-        if !reg.order.contains(&key) {
-            reg.order.push(key.clone());
+        if !reg.order.contains(&key.to_path_buf()) {
+            reg.order.push(key.to_path_buf());
         }
-        push_state(&mut reg, &key, JobState::Running, None);
-        let sender = reg.books[&key].sender.clone();
-        let status = reg.books[&key].status();
-        drop(reg);
-        flush(&self.shared, &sender, &key);
+        push_state(&mut reg, key, JobState::Running, None);
+        reg.books[key].status()
+    }
+
+    /// Flush the running event and wake the workers.
+    fn finish_start(&self, key: &Path, status: BookStatus) -> Result<BookStatus, BookError> {
+        let sender = {
+            let reg = self.lock();
+            reg.books[key].sender.clone()
+        };
+        flush(&self.shared, &sender, key);
+        self.shared.work.notify_all();
+        Ok(status)
+    }
+
+    /// Write a new forced marker for a running job and reopen its pages.
+    fn upgrade(&self, key: &Path) -> Result<BookStatus, BookError> {
+        let per_book = self.shared.write_lock(key);
+        let guard = per_book.lock().unwrap_or_else(|poison| poison.into_inner());
+        let state = {
+            let reg = self.lock();
+            reg.books.get(key).map(|book| book.state)
+        };
+        if !matches!(state, Some(JobState::Running | JobState::Cancelling)) {
+            drop(guard);
+            return self.start(key, true);
+        }
+        let id = run_id();
+        write_forced(key, &id)?;
+        let (sender, status) = {
+            let mut reg = self.lock();
+            let (sender, published, changed) = {
+                let Some(book) = reg.books.get_mut(key) else {
+                    return Ok(self.busy_status(key, 0));
+                };
+                let published = book
+                    .job
+                    .as_ref()
+                    .is_some_and(|job| matches!(job.phase, Phase::Pages | Phase::Done));
+                let before = Summary::of(&book.pages, book.with_text);
+                if let Some(job) = book.job.as_mut() {
+                    job.run_id = id.clone();
+                    job.forced_id = Some(id.clone());
+                    job.attempted.clear();
+                }
+                for entry in book.pages.values_mut() {
+                    if matches!(entry, Entry::Done { .. }) {
+                        *entry = Entry::Pending;
+                    }
+                }
+                let after = Summary::of(&book.pages, book.with_text);
+                let changed = (before.done, before.failed, before.pages)
+                    != (after.done, after.failed, after.pages);
+                (book.sender.clone(), published, changed)
+            };
+            if published && changed {
+                push_progress_locked(&mut reg, key, true);
+            }
+            let status = reg
+                .books
+                .get(key)
+                .map_or_else(|| self.busy_status(key, 0), |book| book.status());
+            (sender, status)
+        };
+        drop(guard);
+        flush(&self.shared, &sender, key);
         self.shared.work.notify_all();
         Ok(status)
     }
@@ -199,6 +336,18 @@ impl OcrJobs {
         book.status()
     }
 
+    /// A query-derived `busy` snapshot: no pages, no reason, and the pre-probe `seq`.
+    pub(crate) fn busy_status(&self, key: &Path, seq: u64) -> BookStatus {
+        BookStatus {
+            root: key.to_path_buf(),
+            seq,
+            state: JobState::Busy,
+            reason: None,
+            pages: BTreeMap::new(),
+            summary: Summary::default(),
+        }
+    }
+
     /// The last `seq` this process issued for `key`, or 0.
     pub(crate) fn seq(&self, key: &Path) -> u64 {
         self.lock().books.get(key).map_or(0, |b| b.seq)
@@ -213,9 +362,8 @@ impl OcrJobs {
         with_text: usize,
     ) -> BookStatus {
         let reg = self.lock();
-        // `start` does not take the per-book mutex, so a job can appear while the rebuild
-        // runs. Returning the rebuilt state then would pair the new `seq` with a stale
-        // `idle`/`finished` and the reader would drop `running`.
+        // Belt and braces: a job registered before this rebuild is caught by the earlier
+        // checks. Re-check anyway so a snapshot can never pair a new `seq` with `idle`.
         if let Some(book) = reg.books.get(key) {
             if matches!(
                 book.state,
@@ -239,6 +387,20 @@ impl OcrJobs {
             .registry
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
+    }
+}
+
+/// Create `ocr/` when it is missing. An existing directory is fine; a file at that path is a
+/// storage failure.
+fn ensure_ocr_dir(root: &Path) -> Result<(), BookError> {
+    let path = root.join("ocr");
+    match std::fs::create_dir(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+        Err(error) => Err(BookError::OcrStorage {
+            path,
+            error: error.to_string(),
+        }),
     }
 }
 

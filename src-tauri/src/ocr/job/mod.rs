@@ -16,7 +16,8 @@ use crate::commands::throttle::EmitThrottle;
 use crate::library::load::LoadedBook;
 use crate::library::BookError;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -191,6 +192,10 @@ struct ActiveJob {
     meta: BookMeta,
     page_paths: Vec<PathBuf>,
     run_id: String,
+    /// The forced marker id this job has adopted, if any.
+    forced_id: Option<String>,
+    /// Pages attempted under `forced_id`.
+    attempted: HashSet<usize>,
     stop: Arc<AtomicBool>,
     phase: Phase,
     engine: Option<Arc<dyn OcrEngine>>,
@@ -201,13 +206,17 @@ struct ActiveJob {
     throttle: EmitThrottle,
     /// The counts of the last progress event queued, so a forced final tick can skip a repeat.
     last_progress: Option<(usize, usize, usize)>,
+    /// The cross-instance job lock. It is dropped when the job ends.
+    lock: Option<File>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct ActivePage {
     index: usize,
     /// True for the retry pass over pages that were `failed` when the run started.
     retry: bool,
+    /// The forced id current when the worker claimed this attempt.
+    attempt_run_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +249,8 @@ impl ActiveJob {
             meta: loaded.meta.clone(),
             page_paths,
             run_id: run_id(),
+            forced_id: None,
+            attempted: HashSet::new(),
             stop: Arc::new(AtomicBool::new(false)),
             phase: Phase::Setup,
             engine: None,
@@ -249,6 +260,7 @@ impl ActiveJob {
             last_write: Instant::now(),
             throttle: EmitThrottle::new(PROGRESS_INTERVAL),
             last_progress: None,
+            lock: None,
         }
     }
 }
@@ -318,14 +330,16 @@ fn take_page(job: &mut ActiveJob) -> Option<ActivePage> {
         ActivePage {
             index,
             retry: false,
+            attempt_run_id: job.forced_id.clone(),
         }
     } else {
         ActivePage {
             index: job.retries.pop_front()?,
             retry: true,
+            attempt_run_id: job.forced_id.clone(),
         }
     };
-    job.active = Some(page);
+    job.active = Some(page.clone());
     Some(page)
 }
 

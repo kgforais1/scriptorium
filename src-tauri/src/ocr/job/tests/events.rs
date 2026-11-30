@@ -11,7 +11,7 @@ fn a_progress_event_and_the_status_agree_on_counts_and_seq() {
     fake.hold_page = Some(1);
     fake.delay = Some(Duration::from_millis(300));
     let (_fake, events, jobs) = recording(fake, 1);
-    jobs.start(&book.0).unwrap();
+    jobs.start(&book.0, false).unwrap();
     let event = wait_until("a progress tick past page 0", || {
         progress(&events)
             .into_iter()
@@ -55,13 +55,13 @@ fn a_restart_keeps_the_sender_and_queued_events() {
         Ok(Arc::new(FakeEngine::new("fake 1", Ok(sample_page("ok")))) as Arc<dyn OcrEngine>)
     });
     let jobs = OcrJobs::with_workers(factory, sink, 1);
-    jobs.start(&book.0).unwrap();
+    jobs.start(&book.0, false).unwrap();
     wait_until("the first finished event", || {
         entered.load(Ordering::SeqCst).then_some(())
     });
 
     let second = std::thread::scope(|scope| {
-        let started = scope.spawn(|| jobs.start(&book.0));
+        let started = scope.spawn(|| jobs.start(&book.0, false));
         let release = OpenOnDrop(Arc::clone(&gate));
         wait_until("the restarted state", || {
             jobs.snapshot(&book.key())
@@ -126,7 +126,7 @@ fn the_final_progress_tick_survives_a_racing_finish() {
     for round in 0..10 {
         let book = TestBook::new(&format!("final-tick-{round}"), 3);
         let (_fake, events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 2);
-        jobs.start(&book.0).unwrap();
+        jobs.start(&book.0, false).unwrap();
         // Wait for the event itself, not just the registry state: the state changes before
         // the sender has necessarily drained the outbox.
         let seen = wait_until("the finished event", || {
