@@ -110,7 +110,7 @@ describe("applyState", () => {
     expect(running?.state).toBe("running");
   });
 
-  it("keeps an unavailable reason and zeroes pending on finished", () => {
+  it("keeps an unavailable reason and pending pages on finished", () => {
     const current = viewFromStatus(status({ state: "running" }));
     const unavailable = applyState(current, {
       root: "/r",
@@ -120,7 +120,8 @@ describe("applyState", () => {
     });
     expect(unavailable?.reason).toBe("disk");
     const finished = applyState(current, { root: "/r", seq: 5, state: "finished" });
-    expect(finished?.pending).toBe(0);
+    expect(finished?.pending).toBe(1);
+    expect(canResume(finished)).toBe(true);
   });
 
   it("ignores a lower seq or another root", () => {

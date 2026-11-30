@@ -628,7 +628,8 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   - `applyProgress` updates `done`, `failed`, and `total`, then recomputes
     `pending = total.saturating_sub(done + failed + skipped)`. `applyState` ignores another
     root and a non-higher `seq`, sets `reason = event.reason ?? null` so `running` clears an old
-    reason, and sets `pending` to zero on `finished`.
+    reason, and keeps `pending` (the final progress event already reports the true count; a stop
+    that finishes with unfinished pages must keep Resume available until the next poll).
   - `statusText` returns `Reading text… {done + failed} of {total}` while `running`,
     `Stopping…` while `cancelling`, `Text ready` plus the failure count when `finished`,
     `Reading text in another window` while `busy`, the reason when `unavailable`, and no text
@@ -638,7 +639,8 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
 
 - **Hook.** `useOcrStatus(root)` subscribes to both events first, then calls `ocr_status`; it
   applies results through the reducer, polls every 5 seconds only while `idle`, `finished`, or
-  `busy`, and cleans up listeners and the interval. `rerun`/`stop`/`resume` call the commands and
+  `busy` (in every state if listener setup failed, since polling is then the only update path),
+  and cleans up listeners and the interval. `rerun`/`stop`/`resume` call the commands and
   apply the returned snapshot. The hook returns `error: CommandError | null`; query, listener,
   poll, and action failures all use `toCommandError` for the header alert. A local
   `running`/`cancelling` is never replaced by a `busy` poll.
@@ -657,8 +659,8 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   dependency is needed. Adding `jsdom` updates `pnpm-lock.yaml`; it is a dev dependency, so the
   production licence notices do not change. The hook test mocks `api.ts` and proves both listener promises resolve
   before `ocr_status` runs, events arriving during the query are ordered by `seq`, fake timers
-  poll exactly every five seconds only in `idle`/`finished`/`busy`, and listeners and the
-  interval are cleaned up. Mount `ReaderHeader` and test `aria-expanded`, Escape, click-outside,
+  poll exactly every five seconds only in `idle`/`finished`/`busy` (and continue after a
+  listener failure), and listeners and the interval are cleaned up. Mount `ReaderHeader` and test `aria-expanded`, Escape, click-outside,
   focus return, the error alert, and the Recognise/Stop/Resume disabled matrix.
   Manual check: the built macOS app OCRs the 202-page Dulac book while the reader stays
   responsive; the PR records total time, peak app memory, and the Tesseract children's working

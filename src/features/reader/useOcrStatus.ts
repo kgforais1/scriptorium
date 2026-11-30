@@ -52,6 +52,8 @@ function applyIncoming(view: OcrView | null, incoming: Incoming): OcrView | null
 export function useOcrStatus(root: string): OcrStatusHandle {
   const [view, setView] = useState<OcrView | null>(null);
   const [error, setError] = useState<CommandError | null>(null);
+  // The root whose listener setup failed, if any; polling is then the only update path.
+  const [degradedRoot, setDegradedRoot] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -89,6 +91,7 @@ export function useOcrStatus(root: string): OcrStatusHandle {
       unlisten.forEach((stop) => stop());
       unlisten = [];
       if (!cancelled) {
+        setDegradedRoot(root);
         setError(toCommandError(error_));
       }
     };
@@ -134,7 +137,8 @@ export function useOcrStatus(root: string): OcrStatusHandle {
             setError(toCommandError(error_));
           }
         }
-      });
+      })
+      .catch(fail);
     return () => {
       cancelled = true;
       unlisten.forEach((stop) => stop());
@@ -143,8 +147,11 @@ export function useOcrStatus(root: string): OcrStatusHandle {
   }, [root]);
 
   // Poll only after the first result (view or error); before that the subscribe/query
-  // sequence is still in flight.
-  const poll = (view !== null || error !== null) && shouldPoll(view);
+  // sequence is still in flight. Without listeners, poll in every state, or an update to
+  // running/cancelling would never be seen to end.
+  const poll =
+    degradedRoot === root ||
+    ((view !== null || error !== null) && shouldPoll(view));
   useEffect(() => {
     if (!poll) {
       return;

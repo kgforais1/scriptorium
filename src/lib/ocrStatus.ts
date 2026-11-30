@@ -103,7 +103,10 @@ export function applyState(
     seq: event.seq,
     state: event.state,
     reason: event.reason ?? null,
-    pending: event.state === "finished" ? 0 : current.pending,
+    // Keep the count: a stop can finish with pages still pending, and the final progress
+    // event already reports the true count for a complete run. Zeroing here would disable
+    // Resume until the next poll.
+    pending: current.pending,
   };
 }
 

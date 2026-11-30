@@ -164,6 +164,32 @@ describe("useOcrStatus", () => {
     expect(lateStop).toHaveBeenCalled();
   });
 
+  it("keeps polling after a listener failure", async () => {
+    vi.useFakeTimers();
+    api.onOcrProgress.mockRejectedValue(new Error("no bridge"));
+    api.onOcrState.mockResolvedValue(vi.fn());
+    api.ocrStatus
+      .mockResolvedValueOnce(status({ seq: 1, state: "running" }))
+      .mockResolvedValueOnce(status({ seq: 2, state: "finished" }));
+    mount();
+    await flush();
+    expect(latest.value?.error?.message).toContain("no bridge");
+
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    await flush();
+    expect(latest.value?.view?.state).toBe("running");
+    expect(latest.value?.error).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    await flush();
+    expect(latest.value?.view?.state).toBe("finished");
+    expect(api.ocrStatus).toHaveBeenCalledTimes(2);
+  });
+
   it("does not poll before both listeners and the query finish", async () => {
     vi.useFakeTimers();
     const progress = deferred<() => void>();

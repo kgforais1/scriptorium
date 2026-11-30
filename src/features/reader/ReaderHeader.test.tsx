@@ -104,6 +104,22 @@ describe("ReaderHeader OCR menu", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("keeps handled menu keys from reaching the page handler", () => {
+    mount(base);
+    act(() => textButton().click());
+    const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    const pageHandler = vi.fn();
+    window.addEventListener("keydown", pageHandler);
+    act(() => {
+      items[0].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+      );
+    });
+    window.removeEventListener("keydown", pageHandler);
+    expect(pageHandler).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(items[1]);
+  });
+
   it("closes on Escape and returns focus to the Text button", () => {
     mount(base);
     const button = textButton();

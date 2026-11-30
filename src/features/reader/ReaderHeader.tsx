@@ -97,6 +97,9 @@ export function ReaderHeader({
         return;
     }
     event.preventDefault();
+    // The reader turns pages from a window-level key handler; do not let a menu key
+    // also jump the reading position.
+    event.stopPropagation();
     enabled[next].focus();
   };
 
