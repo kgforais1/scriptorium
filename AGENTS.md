@@ -58,8 +58,10 @@ Do not load everything. Start here, then open only what the task needs.
    [`plans/README.md`](plans/README.md), and [`prompts/cleanup-completed-work.md`](prompts/cleanup-completed-work.md).
 9. **Backlog discipline.** [`to_do.md`](to_do.md) is the agent-visible queue: start at **Next Up**
    (3–5 plan pointers, not checklists). Every active `plans/*.md` file has an **Active plans**
-   row; completing or archiving a plan updates `to_do.md` in the same change. Detail stays in
-   plans; Icebox holds deferred/someday pointers.
+   row; completing or archiving a plan updates `to_do.md` in the same change. Put every
+   `to_do.md` update for work in a pull request — including a merged chunk of an in-progress
+   plan — in that pull request itself, never in a separate backlog-only follow-up PR or an
+   unrelated later one. Detail stays in plans; Icebox holds deferred/someday pointers.
 10. **Recommendations stand on their own.** A reader without access to any external source
    should still be able to act on what a file says. Referencing private or personal repos is
    encouraged — cite them by `repo → path` and mark them private; an agent that *does* have
