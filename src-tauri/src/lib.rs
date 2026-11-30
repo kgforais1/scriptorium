@@ -72,6 +72,9 @@ pub fn run() {
         commands::save_progress,
         commands::close_book,
         commands::last_book,
+        commands::ocr::run_ocr,
+        commands::ocr::cancel_ocr,
+        commands::ocr::ocr_status,
     ]);
     builder
         .build(tauri::generate_context!())
