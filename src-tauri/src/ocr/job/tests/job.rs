@@ -678,8 +678,11 @@ fn a_cancelling_job_does_not_schedule_a_forced_pass() {
     ));
     {
         let reg = jobs.shared.lock();
-        let job = reg.books[&book.key()].job.as_ref().unwrap();
-        assert!(job.queue.is_empty() && job.retries.is_empty());
+        // `finish` may already have cleared the job; when it remains, cancel emptied both
+        // queues and scheduling must not have refilled them.
+        if let Some(job) = reg.books[&book.key()].job.as_ref() {
+            assert!(job.queue.is_empty() && job.retries.is_empty());
+        }
     }
     gate.store(true, Ordering::SeqCst);
     wait_state(&jobs, &book.key(), JobState::Finished);

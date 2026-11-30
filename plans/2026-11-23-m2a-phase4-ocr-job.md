@@ -465,6 +465,9 @@ exit hook, and the reader UI stay in chunk 5.
     no-job rebuild; create and delete nothing.
   - `Acquired(file)`: drop the file at once, release the mutex, then `load_book`, re-take the
     mutex, re-check, and rebuild as today.
+  - A permission error with no `ocr/.job.lock` entry (a read-only package that never had a
+    lock) falls through to the read-only rebuild. An existing lock that cannot be probed, and
+    every non-permission probe error, propagate; `start` still returns the error.
 
   `book_status` never calls `load_book` on the `Held` path.
 

@@ -33,15 +33,25 @@ pub(crate) fn book_status(root: &Path, jobs: &OcrJobs) -> Result<BookStatus, Boo
         return Ok(status);
     }
     let ocr = key.join("ocr");
-    match try_lock_dir(&ocr, JOB_LOCK)? {
-        TryLock::Held => {
+    let lock_path = ocr.join(JOB_LOCK);
+    match try_lock_dir(&ocr, JOB_LOCK) {
+        Ok(TryLock::Held) => {
             let status = jobs
                 .live_status(&key)
                 .unwrap_or_else(|| jobs.busy_status(&key, seq));
             return Ok(status);
         }
-        TryLock::Absent => {}
-        TryLock::Acquired(file) => drop(file),
+        Ok(TryLock::Absent) => {}
+        Ok(TryLock::Acquired(file)) => drop(file),
+        // A read-only package with no lock file cannot have a live holder there. Any
+        // existing lock that cannot be probed is not proof of no holder, so that error and
+        // every non-permission error propagate.
+        Err(BookError::PermissionDenied { .. })
+            if matches!(
+                std::fs::symlink_metadata(&lock_path),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound
+            ) => {}
+        Err(error) => return Err(error),
     }
     drop(guard);
     let loaded = load_book(&key)?;

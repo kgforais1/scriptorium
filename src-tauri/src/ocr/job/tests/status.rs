@@ -221,3 +221,52 @@ fn book_status_does_not_create_the_ocr_folder() {
     assert_eq!(status.state, JobState::Idle);
     assert!(!book.ocr_dir().exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn book_status_reads_a_read_only_ocr_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let book = TestBook::new("status-read-only", 1);
+    std::fs::create_dir_all(book.ocr_dir()).unwrap();
+    let layer = OcrLayer::new(
+        &sample_page("old"),
+        &EngineId("fake 1".into()),
+        "r1",
+        &book.sha(0),
+    );
+    write_ocr_layer(&book.page(0), &layer).unwrap();
+    std::fs::set_permissions(book.ocr_dir(), std::fs::Permissions::from_mode(0o500)).unwrap();
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    let status = book_status(&book.0, &jobs).unwrap();
+    assert_eq!(status.state, JobState::Finished);
+    assert_eq!(
+        status.pages[&0],
+        Entry::Done {
+            image_sha256: book.sha(0),
+            run_id: "r1".into(),
+        }
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn book_status_does_not_hide_an_unreadable_existing_lock() {
+    use std::os::unix::fs::PermissionsExt;
+    // Root bypasses file permissions, so the probe would succeed and the scenario vanish.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let book = TestBook::new("status-lock-unreadable", 1);
+    std::fs::create_dir_all(book.ocr_dir()).unwrap();
+    let lock_path = book.ocr_dir().join(JOB_LOCK);
+    let held = lock_dir(&book.ocr_dir(), JOB_LOCK).unwrap();
+    std::fs::set_permissions(&lock_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    let result = book_status(&book.0, &jobs);
+    std::fs::set_permissions(&lock_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    drop(held);
+    assert!(
+        matches!(result, Err(BookError::PermissionDenied { .. })),
+        "{result:?}"
+    );
+}
