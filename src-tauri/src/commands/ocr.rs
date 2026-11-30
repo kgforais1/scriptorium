@@ -123,10 +123,26 @@ mod tests {
             pages: BTreeMap::new(),
             summary: Summary::default(),
         };
-        let view = OcrStatusView::try_from(status).unwrap();
+        let view = OcrStatusView::try_from(status.clone()).unwrap();
         assert_eq!(view.root, "/books/one");
         assert_eq!(view.seq, 4);
         assert_eq!(view.state, JobState::Finished);
         assert!(view.reason.is_none());
+
+        #[cfg(unix)]
+        {
+            use std::ffi::OsString;
+            use std::os::unix::ffi::OsStringExt;
+
+            let non_utf8 = BookStatus {
+                root: PathBuf::from(OsString::from_vec(vec![b'/', 0xff])),
+                ..status
+            };
+            assert!(matches!(
+                OcrStatusView::try_from(non_utf8),
+                Err(BookError::InvalidPackage { reason })
+                    if reason == "the book path is not UTF-8"
+            ));
+        }
     }
 }
