@@ -5,7 +5,8 @@ use crate::commands::session::canonical_key;
 use crate::library::load::load_book;
 use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::BookError;
-use crate::ocr::store::{delete_forced, read_forced, write_forced};
+use crate::ocr::store::{delete_forced, read_forced, read_index, write_forced};
+use std::sync::TryLockError;
 
 /// A job-lock probe that either found the lock free or found another holder.
 enum Locked {
@@ -83,7 +84,8 @@ impl OcrJobs {
             Locked::File(file) => file,
         });
         self.prepare_marker(&key, force, &mut job)?;
-        let status = self.register_job(&key, job);
+        let (pages, with_text) = self.initial_counts(&key, &job, force);
+        let status = self.register_job(&key, job, pages, with_text);
         drop(guard);
         self.finish_start(&key, status)
     }
@@ -143,8 +145,49 @@ impl OcrJobs {
         Ok(())
     }
 
+    /// The page counts a job starts with. Keeping them until the rebuild means an engine
+    /// pre-check failure still reports a valid total and leaves Resume available.
+    fn initial_counts(
+        &self,
+        key: &Path,
+        job: &ActiveJob,
+        force: bool,
+    ) -> (BTreeMap<usize, Entry>, usize) {
+        let (mut pages, with_text) = self.existing_counts(key);
+        let count = job.meta.pages.len();
+        for index in 0..count {
+            pages.entry(index).or_insert(Entry::Pending);
+        }
+        pages.retain(|index, _| *index < count);
+        let with_text = adjust_for_run(&mut pages, job, force, with_text);
+        (pages, with_text)
+    }
+
+    /// The counts already known for `key`, from the registry or the saved index.
+    fn existing_counts(&self, key: &Path) -> (BTreeMap<usize, Entry>, usize) {
+        let existing = {
+            let reg = self.lock();
+            reg.books
+                .get(key)
+                .map(|book| (book.pages.clone(), book.with_text))
+                .filter(|(pages, _)| !pages.is_empty())
+        };
+        existing.unwrap_or_else(|| {
+            read_index(key).map_or_else(
+                || (BTreeMap::new(), 0),
+                |index| (index.pages, index.summary.with_text),
+            )
+        })
+    }
+
     /// Insert the job as `Running`, preserving its seq, sender, and queued events.
-    fn register_job(&self, key: &Path, job: ActiveJob) -> BookStatus {
+    fn register_job(
+        &self,
+        key: &Path,
+        job: ActiveJob,
+        pages: BTreeMap<usize, Entry>,
+        with_text: usize,
+    ) -> BookStatus {
         let mut reg = self.lock();
         let root_text = simplified(key);
         {
@@ -164,8 +207,8 @@ impl OcrJobs {
             book.root = key.to_path_buf();
             book.state = JobState::Running;
             book.reason = None;
-            book.pages = BTreeMap::new();
-            book.with_text = 0;
+            book.pages = pages;
+            book.with_text = with_text;
             book.job = Some(job);
         }
         if !reg.order.contains(&key.to_path_buf()) {
@@ -391,6 +434,66 @@ impl OcrJobs {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
     }
+
+    /// Try the registry once, without waiting.
+    fn try_lock(&self) -> Option<MutexGuard<'_, Registry>> {
+        match self.shared.registry.try_lock() {
+            Ok(guard) => Some(guard),
+            Err(TryLockError::Poisoned(poison)) => Some(poison.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    }
+
+    /// Try the registry until `deadline`; `None` means the deadline passed first.
+    fn lock_until(&self, deadline: Instant) -> Option<MutexGuard<'_, Registry>> {
+        loop {
+            if let Some(guard) = self.try_lock() {
+                return Some(guard);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return None;
+            }
+            std::thread::sleep((deadline - now).min(Duration::from_millis(5)));
+        }
+    }
+}
+
+/// Apply the run's forced marker to the provisional counts, returning `with_text`.
+fn adjust_for_run(
+    pages: &mut BTreeMap<usize, Entry>,
+    job: &ActiveJob,
+    force: bool,
+    with_text: usize,
+) -> usize {
+    if force {
+        mark_all_pending(pages);
+        return 0;
+    }
+    if let Some(id) = job.forced_id.as_deref() {
+        mark_other_runs_pending(pages, id);
+    }
+    with_text
+}
+
+/// A forced run re-runs every page the curator did not skip.
+fn mark_all_pending(pages: &mut BTreeMap<usize, Entry>) {
+    for entry in pages.values_mut() {
+        if !matches!(entry, Entry::Skipped) {
+            *entry = Entry::Pending;
+        }
+    }
+}
+
+/// An adopted marker re-runs every page whose layer came from another run.
+fn mark_other_runs_pending(pages: &mut BTreeMap<usize, Entry>, id: &str) {
+    for entry in pages.values_mut() {
+        if let Entry::Done { run_id, .. } = entry {
+            if run_id != id {
+                *entry = Entry::Pending;
+            }
+        }
+    }
 }
 
 /// Create `ocr/` when it is missing. An existing directory is fine; a file at that path is a
@@ -414,8 +517,9 @@ impl OcrJobs {
     /// released in this process. A timeout leaves the holders alone: process exit releases
     /// them, and the next instance takes over.
     pub(crate) fn stop_all(&self, timeout: Duration) {
-        self.request_stop();
+        // The deadline covers the registry wait too, not only the worker wait.
         let deadline = Instant::now() + timeout;
+        self.request_stop(Some(deadline));
         let mut live = self
             .shared
             .live
@@ -439,22 +543,28 @@ impl OcrJobs {
             }
         }
         drop(live);
-        let mut reg = self.lock();
-        for book in reg.books.values_mut() {
-            let pending = Summary::of(&book.pages, book.with_text).pending;
-            book.state = if pending == 0 {
-                JobState::Finished
-            } else {
-                JobState::Idle
-            };
-            book.reason = None;
-            book.job = None;
+        if let Some(mut reg) = self.lock_until(deadline) {
+            for book in reg.books.values_mut() {
+                let pending = Summary::of(&book.pages, book.with_text).pending;
+                book.state = if pending == 0 {
+                    JobState::Finished
+                } else {
+                    JobState::Idle
+                };
+                book.reason = None;
+                book.job = None;
+            }
         }
     }
 
-    fn request_stop(&self) {
-        {
-            let mut reg = self.lock();
+    /// Signal every worker. `Some(deadline)` waits for the registry only until then;
+    /// `None` tries once, so `Drop` never blocks.
+    fn request_stop(&self, deadline: Option<Instant>) {
+        let guard = match deadline {
+            Some(deadline) => self.lock_until(deadline),
+            None => self.try_lock(),
+        };
+        if let Some(mut reg) = guard {
             reg.shutdown = true;
             for book in reg.books.values() {
                 if let Some(job) = &book.job {
@@ -468,7 +578,7 @@ impl OcrJobs {
 
 impl Drop for OcrJobs {
     fn drop(&mut self) {
-        self.request_stop();
+        self.request_stop(None);
         let live = *self
             .shared
             .live

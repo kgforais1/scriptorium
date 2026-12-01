@@ -75,6 +75,18 @@ export function ReaderHeader({
     const enabled = items.current.filter(
       (item): item is HTMLButtonElement => item !== null && !item.disabled,
     );
+    if (
+      event.key !== "ArrowDown" &&
+      event.key !== "ArrowUp" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    ) {
+      return;
+    }
+    // Even with no enabled item, these keys belong to the menu; do not let them
+    // reach the reader's window-level page handler.
+    event.preventDefault();
+    event.stopPropagation();
     if (enabled.length === 0) {
       return;
     }
@@ -96,10 +108,6 @@ export function ReaderHeader({
       default:
         return;
     }
-    event.preventDefault();
-    // The reader turns pages from a window-level key handler; do not let a menu key
-    // also jump the reading position.
-    event.stopPropagation();
     enabled[next].focus();
   };
 

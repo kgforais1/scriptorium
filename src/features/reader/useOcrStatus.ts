@@ -1,6 +1,6 @@
 //! The reader's OCR subscription: events first, then a query, then a five-second poll.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelOcr,
   ocrStatus,
@@ -54,29 +54,52 @@ export function useOcrStatus(root: string): OcrStatusHandle {
   const [error, setError] = useState<CommandError | null>(null);
   // The root whose listener setup failed, if any; polling is then the only update path.
   const [degradedRoot, setDegradedRoot] = useState<string | null>(null);
+  const viewRef = useRef<OcrView | null>(null);
+  // Events that arrive before there is a view to apply them to, including after an
+  // initial query failure. They are replayed, in seq order, when a query succeeds.
+  const buffered = useRef<Incoming[]>([]);
+
+  const publish = useCallback((next: OcrView | null) => {
+    viewRef.current = next;
+    setView(next);
+  }, []);
+
+  const commit = useCallback(
+    (status: OcrStatus) => {
+      const replay = buffered.current
+        .splice(0)
+        .filter((incoming) => incoming.event.seq > status.seq)
+        .sort((left, right) => left.event.seq - right.event.seq);
+      let next: OcrView | null = applyQuery(viewRef.current, status);
+      for (const incoming of replay) {
+        next = applyIncoming(next, incoming);
+      }
+      publish(next);
+      setError(null);
+    },
+    [publish],
+  );
 
   const refresh = useCallback(async () => {
     try {
-      const status = await ocrStatus(root);
-      setView((current) => applyQuery(current, status));
-      setError(null);
+      commit(await ocrStatus(root));
     } catch (error_) {
       setError(toCommandError(error_));
     }
-  }, [root]);
+  }, [commit, root]);
 
   useEffect(() => {
     let cancelled = false;
     let failed = false;
     let unlisten: Array<() => void> = [];
-    let querying = true;
-    const buffered: Incoming[] = [];
+    buffered.current = [];
+    viewRef.current = null;
     const push = (incoming: Incoming) => {
-      if (querying) {
-        buffered.push(incoming);
+      if (viewRef.current === null) {
+        buffered.current.push(incoming);
         return;
       }
-      setView((current) => applyIncoming(current, incoming));
+      publish(applyIncoming(viewRef.current, incoming));
     };
     const keep = (stop: () => void) => {
       if (cancelled || failed) {
@@ -87,7 +110,6 @@ export function useOcrStatus(root: string): OcrStatusHandle {
     };
     const fail = (error_: unknown) => {
       failed = true;
-      querying = false;
       unlisten.forEach((stop) => stop());
       unlisten = [];
       if (!cancelled) {
@@ -117,22 +139,8 @@ export function useOcrStatus(root: string): OcrStatusHandle {
           if (cancelled) {
             return;
           }
-          querying = false;
-          // Sort by seq outside the updater: React may run an updater twice, and a second
-          // run must not see an emptied buffer. Replay order is seq, not arrival order.
-          const replay = buffered
-            .splice(0)
-            .sort((left, right) => left.event.seq - right.event.seq);
-          setView((current) => {
-            let next: OcrView | null = applyQuery(current, status);
-            for (const incoming of replay) {
-              next = applyIncoming(next, incoming);
-            }
-            return next;
-          });
-          setError(null);
+          commit(status);
         } catch (error_) {
-          querying = false;
           if (!cancelled) {
             setError(toCommandError(error_));
           }
@@ -144,7 +152,7 @@ export function useOcrStatus(root: string): OcrStatusHandle {
       unlisten.forEach((stop) => stop());
       unlisten = [];
     };
-  }, [root]);
+  }, [commit, publish, root]);
 
   // Poll only after the first result (view or error); before that the subscribe/query
   // sequence is still in flight. Without listeners, poll in every state, or an update to
@@ -165,14 +173,12 @@ export function useOcrStatus(root: string): OcrStatusHandle {
   const applyAction = useCallback(
     async (action: Promise<OcrStatus>) => {
       try {
-        const status = await action;
-        setView((current) => applyQuery(current, status));
-        setError(null);
+        commit(await action);
       } catch (error_) {
         setError(toCommandError(error_));
       }
     },
-    [],
+    [commit],
   );
 
   return {

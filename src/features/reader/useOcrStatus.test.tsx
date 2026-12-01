@@ -290,6 +290,32 @@ describe("useOcrStatus", () => {
     expect(api.cancelOcr).toHaveBeenCalledWith("/r");
   });
 
+  it("replays events buffered after an initial query failure", async () => {
+    vi.useFakeTimers();
+    api.onOcrProgress.mockResolvedValue(vi.fn());
+    api.onOcrState.mockResolvedValue(vi.fn());
+    api.ocrStatus
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(status({ seq: 1, state: "idle" }));
+    mount();
+    await flush();
+    expect(latest.value?.error?.message).toContain("offline");
+    expect(latest.value?.view).toBeNull();
+
+    const onState = api.onOcrState.mock.calls[0][0] as (event: unknown) => void;
+    onState({ root: "/r", seq: 2, state: "running" });
+    await flush();
+    expect(latest.value?.view).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    await flush();
+    expect(latest.value?.view?.state).toBe("running");
+    expect(latest.value?.view?.seq).toBe(2);
+    expect(latest.value?.error).toBeNull();
+  });
+
   it("surfaces a query failure for the header", async () => {
     api.onOcrProgress.mockResolvedValue(vi.fn());
     api.onOcrState.mockResolvedValue(vi.fn());

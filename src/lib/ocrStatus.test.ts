@@ -199,6 +199,16 @@ describe("statusText", () => {
     ).toBe("Text ready, 1 page failed");
     expect(
       statusText(
+        viewFromStatus(
+          status({
+            state: "finished",
+            summary: { pages: 5, done: 3, failed: 0, pending: 2, skipped: 0, withText: 3 },
+          }),
+        ),
+      ),
+    ).toBe("Text incomplete, 2 pages left");
+    expect(
+      statusText(
         viewFromStatus(status({ state: "unavailable", reason: "missing engine" })),
       ),
     ).toBe("Text recognition unavailable: missing engine");

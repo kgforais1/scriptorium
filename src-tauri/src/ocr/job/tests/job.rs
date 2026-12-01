@@ -332,6 +332,8 @@ fn a_precheck_failure_attempts_no_page() {
         "{:?}",
         ended.reason
     );
+    assert_eq!(ended.summary.pages, 2);
+    assert_eq!(ended.summary.pending, 2, "Resume still has work to offer");
     assert!(fake.calls().is_empty(), "no page was attempted");
     assert!(!book.page(0).exists(), "no page was marked failed");
     assert!(
@@ -348,6 +350,40 @@ fn a_precheck_failure_attempts_no_page() {
         })
         .collect::<Vec<_>>();
     assert_eq!(states, vec![JobState::Running, JobState::Unavailable]);
+}
+
+#[test]
+fn a_forced_precheck_failure_keeps_pending_counts() {
+    let book = TestBook::new("precheck-forced", 2);
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.precheck = Err(BookError::OcrUnavailable {
+        reason: "the language data is missing".into(),
+    });
+    let (_fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, true).unwrap();
+    let ended = wait_state(&jobs, &book.key(), JobState::Unavailable);
+    assert_eq!(ended.summary.pages, 2);
+    assert_eq!(ended.summary.pending, 2, "a forced run re-runs every page");
+}
+
+#[test]
+fn an_unavailable_start_keeps_the_previous_counts() {
+    let book = TestBook::new("precheck-retained", 2);
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_state(&jobs, &book.key(), JobState::Finished);
+    drop(jobs);
+
+    let mut fake = FakeEngine::new("fake 2", Ok(sample_page("ok")));
+    fake.precheck = Err(BookError::OcrUnavailable {
+        reason: "no engine".into(),
+    });
+    let (_fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    let ended = wait_state(&jobs, &book.key(), JobState::Unavailable);
+    assert_eq!(ended.summary.pages, 2);
+    assert_eq!(ended.summary.done, 2, "the completed pages are retained");
+    assert_eq!(ended.summary.pending, 0);
 }
 
 #[test]
@@ -731,6 +767,31 @@ fn a_forced_upgrade_during_setup_emits_no_zero_tick_and_returns_latest_seq() {
         "every progress event carries the published page count"
     );
     assert!(!book.ocr_dir().join("forced.json").exists());
+}
+
+#[test]
+fn stop_all_deadline_covers_a_held_registry() {
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    let shared = Arc::clone(&jobs.shared);
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        let guard = shared.lock();
+        ready_tx.send(()).unwrap();
+        release_rx.recv().unwrap();
+        drop(guard);
+    });
+    ready_rx.recv().unwrap();
+    let started = Instant::now();
+    jobs.stop_all(Duration::from_millis(50));
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "stop_all took {:?}",
+        started.elapsed()
+    );
+    release_tx.send(()).unwrap();
+    holder.join().unwrap();
+    jobs.stop_all(Duration::from_secs(2));
 }
 
 #[test]

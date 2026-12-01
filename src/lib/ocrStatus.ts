@@ -158,6 +158,10 @@ export function statusText(view: OcrView | null): string | null {
     case "cancelling":
       return "Stopping…";
     case "finished": {
+      if (view.pending > 0) {
+        const suffix = view.pending === 1 ? "" : "s";
+        return `Text incomplete, ${view.pending} page${suffix} left`;
+      }
       if (view.failed === 0) {
         return "Text ready";
       }

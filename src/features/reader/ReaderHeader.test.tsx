@@ -120,6 +120,22 @@ describe("ReaderHeader OCR menu", () => {
     expect(document.activeElement).toBe(items[1]);
   });
 
+  it("keeps navigation keys from the page handler when every item is disabled", () => {
+    mount(null);
+    act(() => textButton().click());
+    const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(items.every((item) => item.disabled)).toBe(true);
+    const pageHandler = vi.fn();
+    window.addEventListener("keydown", pageHandler);
+    act(() => {
+      items[0].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+      );
+    });
+    window.removeEventListener("keydown", pageHandler);
+    expect(pageHandler).not.toHaveBeenCalled();
+  });
+
   it("closes on Escape and returns focus to the Text button", () => {
     mount(base);
     const button = textButton();

@@ -631,22 +631,25 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
     reason, and keeps `pending` (the final progress event already reports the true count; a stop
     that finishes with unfinished pages must keep Resume available until the next poll).
   - `statusText` returns `Reading text… {done + failed} of {total}` while `running`,
-    `Stopping…` while `cancelling`, `Text ready` plus the failure count when `finished`,
-    `Reading text in another window` while `busy`, the reason when `unavailable`, and no text
-    while `idle`. `canResume` and `menuAvailability` are pure.
+    `Stopping…` while `cancelling`, `Text incomplete, N pages left` when `finished` with
+    pending pages, otherwise `Text ready` plus the failure count, `Reading text in another
+    window` while `busy`, the reason when `unavailable`, and no text while `idle`.
+    `canResume` and `menuAvailability` are pure.
   Tests replay a query and events in every order, equal and lower `seq`, busy-versus-local
   running, failures, skipped pages, and the action matrix.
 
 - **Hook.** `useOcrStatus(root)` subscribes to both events first, then calls `ocr_status`; it
-  applies results through the reducer, polls every 5 seconds only while `idle`, `finished`, or
-  `busy` (in every state if listener setup failed, since polling is then the only update path),
-  and cleans up listeners and the interval. `rerun`/`stop`/`resume` call the commands and
+  buffers events until a view exists (including after an initial query failure), replays the
+  newer ones in `seq` order when a query succeeds, polls every 5 seconds only while `idle`,
+  `finished`, or `busy` (in every state if listener setup failed, since polling is then the
+  only update path), and cleans up listeners and the interval. `rerun`/`stop`/`resume` call the commands and
   apply the returned snapshot. The hook returns `error: CommandError | null`; query, listener,
   poll, and action failures all use `toCommandError` for the header alert. A local
   `running`/`cancelling` is never replaced by a `busy` poll.
 
 - **Header.** `ReaderHeader` takes the OCR view, the hook's `error: CommandError | null`, and the three actions. It shows
-  "Reading text… 34 of 202", "Stopping…", "Text ready" (plus "1 page failed"), "Reading text in
+  "Reading text… 34 of 202", "Stopping…", "Text incomplete, N pages left", "Text ready"
+  (plus "1 page failed"), "Reading text in
   another window", or the unavailable reason. The Text button opens an accessible menu
   (`aria-expanded`, Escape and click-outside close, focus returns to the button) with
   Recognise text again (disabled while `busy`), Stop (running/cancelling), and Resume
