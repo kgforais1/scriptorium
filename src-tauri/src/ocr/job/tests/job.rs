@@ -336,10 +336,11 @@ fn a_precheck_failure_attempts_no_page() {
     assert_eq!(ended.summary.pending, 2, "Resume still has work to offer");
     assert!(fake.calls().is_empty(), "no page was attempted");
     assert!(!book.page(0).exists(), "no page was marked failed");
-    assert!(
-        progress(&events).is_empty(),
-        "a setup failure must not emit page counts"
-    );
+    let counts = progress(&events);
+    assert_eq!(counts.len(), 1, "the rebuilt counts are delivered once");
+    assert_eq!(counts[0].total, 2);
+    assert_eq!(counts[0].done, 0);
+    assert_eq!(counts[0].failed, 0);
     let states = events
         .lock()
         .unwrap()
@@ -367,7 +368,7 @@ fn a_forced_precheck_failure_keeps_pending_counts() {
 }
 
 #[test]
-fn an_unavailable_start_keeps_the_previous_counts() {
+fn an_unavailable_start_revalidates_counts_for_the_new_engine() {
     let book = TestBook::new("precheck-retained", 2);
     let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
     jobs.start(&book.0, false).unwrap();
@@ -382,8 +383,29 @@ fn an_unavailable_start_keeps_the_previous_counts() {
     jobs.start(&book.0, false).unwrap();
     let ended = wait_state(&jobs, &book.key(), JobState::Unavailable);
     assert_eq!(ended.summary.pages, 2);
-    assert_eq!(ended.summary.done, 2, "the completed pages are retained");
-    assert_eq!(ended.summary.pending, 0);
+    assert_eq!(ended.summary.done, 0, "fake 1's layers are not current");
+    assert_eq!(ended.summary.pending, 2, "the new engine can still resume");
+    assert_eq!(ended.summary.with_text, 2, "published text is retained");
+}
+
+#[test]
+fn a_forced_precheck_failure_keeps_text_counts() {
+    let book = TestBook::new("precheck-forced-text", 2);
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_state(&jobs, &book.key(), JobState::Finished);
+    drop(jobs);
+
+    let mut fake = FakeEngine::new("fake 2", Ok(sample_page("ok")));
+    fake.precheck = Err(BookError::OcrUnavailable {
+        reason: "no engine".into(),
+    });
+    let (_fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, true).unwrap();
+    let ended = wait_state(&jobs, &book.key(), JobState::Unavailable);
+    assert_eq!(ended.summary.pages, 2);
+    assert_eq!(ended.summary.pending, 2, "a forced run re-runs every page");
+    assert_eq!(ended.summary.with_text, 2, "published text is retained");
 }
 
 #[test]

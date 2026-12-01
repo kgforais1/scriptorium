@@ -468,7 +468,8 @@ fn adjust_for_run(
 ) -> usize {
     if force {
         mark_all_pending(pages);
-        return 0;
+        // The pages are pending, but any published text they already hold still counts.
+        return with_text;
     }
     if let Some(id) = job.forced_id.as_deref() {
         mark_other_runs_pending(pages, id);

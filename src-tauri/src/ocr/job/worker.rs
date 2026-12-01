@@ -76,7 +76,9 @@ fn setup(shared: &Shared, key: &Path) {
     };
     sweep_stale(&std::env::temp_dir(), RUN_ORPHAN_AGE);
     if let Err(error) = engine.precheck(&langs()) {
-        return unavailable(shared, key, error.to_string());
+        // The engine exists even though its pre-check failed. Rebuild read-only so the
+        // unavailable snapshot reflects this engine and the current page checksums.
+        return unavailable_after_rebuild(shared, key, &root, &meta, &engine, error.to_string());
     }
     // Hold the per-book mutex from the rebuild through publication, so a forced upgrade
     // cannot publish stale statuses underneath the rebuild.
@@ -641,20 +643,56 @@ fn flush_final_index_locked(shared: &Shared, key: &Path) {
     }
 }
 
+/// Rebuild the counts with the located engine, then stop the job `unavailable`.
+///
+/// The rebuilt counts are sent as a progress tick before the terminal state.
+fn unavailable_after_rebuild(
+    shared: &Shared,
+    key: &Path,
+    root: &Path,
+    meta: &BookMeta,
+    engine: &Arc<dyn OcrEngine>,
+    reason: String,
+) {
+    let lock = shared.write_lock(key);
+    let guard = lock.lock().unwrap_or_else(|poison| poison.into_inner());
+    if let Ok(index) = rebuild_index(root, meta, &engine.id()) {
+        let mut reg = shared.lock();
+        if let Some(book) = reg.books.get_mut(key) {
+            book.pages = index.pages;
+            book.with_text = index.summary.with_text;
+        }
+    }
+    unavailable_locked(shared, key, reason, guard, true);
+}
+
 /// Stop the book's job with `unavailable` and keep the reason until the next start.
 fn unavailable(shared: &Shared, key: &Path, reason: String) {
     let lock = shared.write_lock(key);
     let guard = lock.lock().unwrap_or_else(|poison| poison.into_inner());
+    unavailable_locked(shared, key, reason, guard, false);
+}
+
+/// The terminal transition; the caller holds the per-book mutex.
+///
+/// `send_counts` is for a setup failure that rebuilt real counts: the state event has no
+/// counts, so a progress tick must deliver them before `unavailable`.
+fn unavailable_locked(
+    shared: &Shared,
+    key: &Path,
+    reason: String,
+    guard: MutexGuard<'_, ()>,
+    send_counts: bool,
+) {
     flush_final_index_locked(shared, key);
     let mut reg = shared.lock();
-    // A setup failure has published no page list; a zero-total progress event would lie
-    // about the book. Only a job past publication sends terminal counts.
+    // Without a real page list, a zero-total progress event would lie about the book.
     let published = reg
         .books
         .get(key)
         .and_then(|book| book.job.as_ref())
         .is_some_and(|job| matches!(job.phase, Phase::Pages | Phase::Done));
-    if published {
+    if published || send_counts {
         push_progress_locked(&mut reg, key, true);
     }
     {
