@@ -16,16 +16,18 @@ pub(super) fn run(shared: Arc<Shared>) {
     let mut reg = shared.lock();
     loop {
         let task = loop {
-            if reg.shutdown {
+            if shared.shutdown.load(Ordering::SeqCst) {
                 return;
             }
             if let Some(task) = reg.pick() {
                 break task;
             }
+            // The timeout covers a shutdown notification that races this wait.
             reg = shared
                 .work
-                .wait(reg)
-                .unwrap_or_else(|poison| poison.into_inner());
+                .wait_timeout(reg, SHUTDOWN_POLL)
+                .unwrap_or_else(|poison| poison.into_inner())
+                .0;
         };
         drop(reg);
         match task {

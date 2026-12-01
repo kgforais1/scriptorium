@@ -480,14 +480,15 @@ exit hook, and the reader UI stay in chunk 5.
 
 - **Starting with force.** A fresh forced start writes the new marker under the per-book mutex,
   uses that id as `job.run_id`, and registers only after the write succeeds; `rebuild_index` must
-  see it before the first page. A forced request while a local job runs or cancels takes the
-  per-book mutex, re-checks the state, and if the job is no longer active releases the mutex and
-  retries as a fresh forced start. While active it writes the new marker, then under the registry
-  lock sets the job's current/forced id, clears the attempted set, changes each non-skipped `Done`
-  entry whose layer predates the new id to `Pending` (leaving `Failed`, `Pending`, `Skipped`, and
+  see it before the first page. A forced request while a local job runs takes the per-book mutex,
+  re-checks the state, and if the job is no longer active releases the mutex and retries as a
+  fresh forced start. While running it writes the new marker, then under the registry lock sets
+  the job's current/forced id, clears the attempted set, changes each non-skipped `Done` entry
+  whose layer predates the new id to `Pending` (leaving `Failed`, `Pending`, `Skipped`, and
   `withText` unchanged), queues a forced progress tick when the published counts change, and
-  returns that snapshot. It starts no new pass while `cancelling`; the marker persists for the
-  next start. `finish` and `unavailable` hold the per-book mutex through the final marker
+  returns that snapshot. A forced request while `cancelling` is rejected and changes nothing (no
+  marker, no reopened pages); the Text menu disables Recognise text again until the cancel
+  finishes. A forced run that is cancelled after acceptance keeps its marker for the next start. `finish` and `unavailable` hold the per-book mutex through the final marker
   re-check, final index write, permitted deletion, and terminal registry transition, so a forced
   request cannot slip in after completion's deletion without a new `ActiveJob`.
 
@@ -652,7 +653,7 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   (plus "1 page failed"), "Reading text in
   another window", or the unavailable reason. The Text button opens an accessible menu
   (`aria-expanded`, Escape and click-outside close, focus returns to the button) with
-  Recognise text again (disabled while `busy`), Stop (running/cancelling), and Resume
+  Recognise text again (disabled while `busy` or `cancelling`), Stop (running/cancelling), and Resume
   (idle/finished/unavailable with a pending or failed page). Styles go in `reader.css`.
 
 - **Tests.** Rust: the view conversion (including a non-UTF-8 root), `start_after_open` with an

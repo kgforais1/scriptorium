@@ -718,6 +718,34 @@ fn the_final_index_flush_writes_the_latest_in_memory_counts() {
 }
 
 #[test]
+fn a_forced_request_during_cancelling_is_rejected() {
+    let book = TestBook::new("forced-cancel-reject", 2);
+    let gate = Arc::new(AtomicBool::new(false));
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.ignore_stop_gate = Some(Arc::clone(&gate));
+    let (fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_until("the first call", || {
+        (!fake.calls().is_empty()).then_some(())
+    });
+    jobs.cancel(&book.key()).unwrap();
+    let before = jobs.snapshot(&book.key()).unwrap();
+    assert_eq!(before.state, JobState::Cancelling);
+
+    let rejected = jobs.start(&book.0, true).unwrap();
+    assert_eq!(rejected.state, JobState::Cancelling);
+    assert_eq!(rejected.pages, before.pages, "no page was reopened");
+    assert!(
+        !book.ocr_dir().join("forced.json").exists(),
+        "a rejected request writes no marker"
+    );
+
+    gate.store(true, Ordering::SeqCst);
+    wait_state(&jobs, &book.key(), JobState::Finished);
+    assert!(!book.ocr_dir().join("forced.json").exists());
+}
+
+#[test]
 fn a_cancelling_job_does_not_schedule_a_forced_pass() {
     let book = TestBook::new("forced-cancel-schedule", 2);
     let gate = Arc::new(AtomicBool::new(false));
@@ -814,6 +842,35 @@ fn stop_all_deadline_covers_a_held_registry() {
     release_tx.send(()).unwrap();
     holder.join().unwrap();
     jobs.stop_all(Duration::from_secs(2));
+}
+
+#[test]
+fn dropping_the_pool_signals_shutdown_while_the_registry_is_held() {
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    let shared = Arc::clone(&jobs.shared);
+    let holder_shared = Arc::clone(&shared);
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        let guard = holder_shared.lock();
+        ready_tx.send(()).unwrap();
+        release_rx.recv().unwrap();
+        drop(guard);
+    });
+    ready_rx.recv().unwrap();
+    let started = Instant::now();
+    drop(jobs);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "Drop took {:?}",
+        started.elapsed()
+    );
+    assert!(shared.shutdown.load(Ordering::SeqCst));
+    release_tx.send(()).unwrap();
+    holder.join().unwrap();
+    wait_until("the detached worker to exit", || {
+        (*shared.live.lock().unwrap() == 0).then_some(())
+    });
 }
 
 #[test]

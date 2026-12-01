@@ -157,7 +157,7 @@ describe("polling and actions", () => {
     ).toBe(false);
   });
 
-  it("disables Recognise again only while busy and Stop outside running or cancelling", () => {
+  it("disables Recognise again while busy or cancelling and Stop outside running or cancelling", () => {
     expect(menuAvailability(viewFromStatus(status({ state: "busy" })))).toEqual({
       rerun: false,
       stop: false,
@@ -169,7 +169,7 @@ describe("polling and actions", () => {
       resume: false,
     });
     expect(menuAvailability(viewFromStatus(status({ state: "cancelling" })))).toEqual({
-      rerun: true,
+      rerun: false,
       stop: true,
       resume: false,
     });

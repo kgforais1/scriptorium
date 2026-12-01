@@ -28,6 +28,8 @@ pub(crate) const INDEX_INTERVAL: Duration = Duration::from_secs(1);
 pub(crate) const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 /// One page's budget for the input step and recognition.
 pub(crate) const PAGE_DEADLINE: Duration = Duration::from_secs(120);
+/// How long an idle worker waits before rechecking shutdown, even if a wakeup raced it.
+const SHUTDOWN_POLL: Duration = Duration::from_millis(250);
 
 /// The language list the job passes to the engine and its pre-check.
 pub(crate) fn langs() -> [Lang; 1] {
@@ -124,6 +126,8 @@ pub(crate) struct OcrJobs {
 
 struct Shared {
     registry: Mutex<Registry>,
+    /// Set without the registry lock, so `Drop` cannot miss a shutdown.
+    shutdown: AtomicBool,
     work: Condvar,
     engine: EngineFactory,
     sink: EventSink,
@@ -172,7 +176,6 @@ struct Registry {
     order: Vec<PathBuf>,
     /// Where the next turn starts.
     next: usize,
-    shutdown: bool,
 }
 
 struct Book {

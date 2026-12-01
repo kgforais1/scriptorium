@@ -139,7 +139,8 @@ export function menuAvailability(view: OcrView | null): {
   resume: boolean;
 } {
   return {
-    rerun: view !== null && view.state !== "busy",
+    rerun:
+      view !== null && view.state !== "busy" && view.state !== "cancelling",
     stop:
       view !== null &&
       (view.state === "running" || view.state === "cancelling"),

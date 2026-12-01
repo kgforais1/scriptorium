@@ -30,8 +30,8 @@ impl OcrJobs {
                 books: HashMap::new(),
                 order: Vec::new(),
                 next: 0,
-                shutdown: false,
             }),
+            shutdown: AtomicBool::new(false),
             work: Condvar::new(),
             engine,
             sink,
@@ -230,54 +230,61 @@ impl OcrJobs {
     }
 
     /// Write a new forced marker for a running job and reopen its pages.
+    ///
+    /// A forced request while cancelling changes nothing; the menu disables it until the
+    /// cancel finishes, so there is no marker or reopened page left behind.
     fn upgrade(&self, key: &Path) -> Result<BookStatus, BookError> {
         let per_book = self.shared.write_lock(key);
         let guard = per_book.lock().unwrap_or_else(|poison| poison.into_inner());
-        let state = {
-            let reg = self.lock();
-            reg.books.get(key).map(|book| book.state)
+        let mut reg = self.lock();
+        let Some(book) = reg.books.get_mut(key) else {
+            drop(reg);
+            drop(guard);
+            return Ok(self.busy_status(key, 0));
         };
-        if !matches!(state, Some(JobState::Running | JobState::Cancelling)) {
+        if book.state == JobState::Cancelling {
+            let status = book.status();
+            drop(reg);
+            drop(guard);
+            return Ok(status);
+        }
+        if book.state != JobState::Running {
+            drop(reg);
             drop(guard);
             return self.start(key, true);
         }
         let id = run_id();
-        write_forced(key, &id)?;
-        let (sender, status) = {
-            let mut reg = self.lock();
-            let (sender, published, changed) = {
-                let Some(book) = reg.books.get_mut(key) else {
-                    return Ok(self.busy_status(key, 0));
-                };
-                let published = book
-                    .job
-                    .as_ref()
-                    .is_some_and(|job| matches!(job.phase, Phase::Pages | Phase::Done));
-                let before = Summary::of(&book.pages, book.with_text);
-                if let Some(job) = book.job.as_mut() {
-                    job.run_id = id.clone();
-                    job.forced_id = Some(id.clone());
-                    job.attempted.clear();
-                }
-                for entry in book.pages.values_mut() {
-                    if matches!(entry, Entry::Done { .. }) {
-                        *entry = Entry::Pending;
-                    }
-                }
-                let after = Summary::of(&book.pages, book.with_text);
-                let changed = (before.done, before.failed, before.pages)
-                    != (after.done, after.failed, after.pages);
-                (book.sender.clone(), published, changed)
-            };
-            if published && changed {
-                push_progress_locked(&mut reg, key, true);
+        // Hold the registry through the marker write so a cancel cannot interleave and
+        // leave a marker for a request that was never accepted.
+        if let Err(error) = write_forced(key, &id) {
+            drop(reg);
+            drop(guard);
+            return Err(error);
+        }
+        let published = book
+            .job
+            .as_ref()
+            .is_some_and(|job| matches!(job.phase, Phase::Pages | Phase::Done));
+        let before = Summary::of(&book.pages, book.with_text);
+        if let Some(job) = book.job.as_mut() {
+            job.run_id = id.clone();
+            job.forced_id = Some(id.clone());
+            job.attempted.clear();
+        }
+        for entry in book.pages.values_mut() {
+            if matches!(entry, Entry::Done { .. }) {
+                *entry = Entry::Pending;
             }
-            let status = reg
-                .books
-                .get(key)
-                .map_or_else(|| self.busy_status(key, 0), |book| book.status());
-            (sender, status)
-        };
+        }
+        let after = Summary::of(&book.pages, book.with_text);
+        let changed =
+            (before.done, before.failed, before.pages) != (after.done, after.failed, after.pages);
+        if published && changed {
+            push_progress_locked(&mut reg, key, true);
+        }
+        let status = reg.books[key].status();
+        let sender = reg.books[key].sender.clone();
+        drop(reg);
         drop(guard);
         flush(&self.shared, &sender, key);
         self.shared.work.notify_all();
@@ -561,12 +568,12 @@ impl OcrJobs {
     /// Signal every worker. `Some(deadline)` waits for the registry only until then;
     /// `None` tries once, so `Drop` never blocks.
     fn request_stop(&self, deadline: Option<Instant>) {
+        self.shared.shutdown.store(true, Ordering::SeqCst);
         let guard = match deadline {
             Some(deadline) => self.lock_until(deadline),
             None => self.try_lock(),
         };
-        if let Some(mut reg) = guard {
-            reg.shutdown = true;
+        if let Some(reg) = guard {
             for book in reg.books.values() {
                 if let Some(job) = &book.job {
                     job.stop.store(true, Ordering::SeqCst);
