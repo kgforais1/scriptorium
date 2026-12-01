@@ -452,7 +452,9 @@ exit hook, and the reader UI stay in chunk 5.
   tick while the job still exists, writes the final index, performs any permitted marker
   deletion, then clears `book.job` while recording the terminal state, and queues the terminal
   event in the same registry critical section; dropping the `ActiveJob` releases the file. A terminal `unavailable` record keeps its state, reason,
-  counts, and `seq`, but holds no lock. Shutdown via `Drop for OcrJobs` drops every held file.
+  counts, and `seq`, but holds no lock. `Drop for OcrJobs` does not clear jobs or explicitly
+  release their files: it requests shutdown, joins only when no worker is live, and otherwise
+  detaches the handles for process teardown.
 
 - **Busy is query-derived.** `book_status` first returns a live running/cancelling/unavailable
   snapshot. Otherwise it captures the current `seq`, takes the per-book mutex, re-checks the
@@ -596,11 +598,16 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
 
 - **Exit.** Call `flush_all` on `ExitRequested` if desired, but call `OcrJobs::stop_all(2s)`
   only from `RunEvent::Exit`; `ExitRequested` can be prevented and must not set permanent
-  shutdown. `stop_all` sets shutdown and every stop flag under the registry lock, notifies the
-  pool, and waits on a worker-liveness condvar until all workers exit or the deadline passes.
-  A RAII guard decrements liveness and notifies on unwind as well as normal return. `Drop`
-  requests shutdown, joins only when no worker is live, and otherwise drops the handles to
-  detach for process teardown; detaching is not claimed to release locks in-process. The
+  shutdown. `stop_all` starts its deadline, sets the atomic shutdown flag without the registry
+  lock, sets each job's stop flag only if it acquires the registry before that deadline, then
+  notifies the pool. The deadline includes the registry wait, so a held registry cannot extend it.
+  It then waits on a worker-liveness condvar until all workers exit or the deadline passes; once
+  the pool is idle it clears the remaining jobs and releases their locks if it can still acquire
+  the registry before the deadline. A timeout leaves the jobs and locks in place. A RAII guard
+  decrements liveness and notifies on unwind as well as normal return. `Drop` requests shutdown
+  without waiting for the registry, joins only
+  when no worker is live, and otherwise drops the handles to detach for process teardown;
+  detaching is not claimed to release locks in-process, and `Drop` does not clear jobs. The
   held-fake test first proves `stop_all` times out while the lock remains held, then releases
   the fake, waits for worker exit, and proves the lock becomes acquirable. OS cleanup after a
   timeout is only tested in a child process that is terminated.
