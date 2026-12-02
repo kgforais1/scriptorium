@@ -358,7 +358,7 @@ def read_book(package: Path) -> Tuple[List[Any], Dict[str, Any]]:
     meta_path = package / "meta.json"
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise BookScoreError(f"cannot read {meta_path}: {exc}") from exc
     pages = meta.get("pages")
     if not isinstance(pages, list) or not pages:
@@ -401,7 +401,11 @@ def select_truth(truth_dir: Path, name: str, leaves: Dict[int, int]) -> List[Tup
         seen.add(leaf)
         if leaf not in leaves:
             raise BookScoreError(f"{path.name} maps to no page (leaf {leaf})")
-        selected.append((path.name, leaves[leaf], path.read_text(encoding="utf-8")))
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise BookScoreError(f"cannot read {path}: {exc}") from exc
+        selected.append((path.name, leaves[leaf], text))
     return selected
 
 
@@ -410,7 +414,7 @@ def read_page_text(package: Path, index: int, count: int) -> str:
     page_path = package / "ocr" / page_filename(index, count)
     try:
         page = json.loads(page_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise BookScoreError(f"cannot read {page_path}: {exc}") from exc
     if not isinstance(page, dict):
         raise BookScoreError(f"{page_path} is not a page object")

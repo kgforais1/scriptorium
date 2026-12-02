@@ -305,6 +305,29 @@ class Main(unittest.TestCase):
             )
         self.assertIn("Rebuild them", out)
 
+    def test_invalid_utf8_book_files_exit_two(self) -> None:
+        """Invalid UTF-8 in metadata or a mapped page is a scoring error, not a traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package, truth = _book_package(root, "my-book", [{}], {0: "x"})
+            (package / "meta.json").write_bytes(b"\xff")
+            with self.assertRaises(SystemExit) as stop:
+                self._run(["--score-book", str(package), "--truth", str(truth)])
+            self.assertEqual(stop.exception.code, 2)
+
+            package, truth = _book_package(root / "page-case", "my-book", [{}], {0: "x"})
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            (package / "ocr" / "0000.json").write_bytes(b"\xff")
+            with self.assertRaises(SystemExit) as stop:
+                self._run(["--score-book", str(package), "--truth", str(truth)])
+            self.assertEqual(stop.exception.code, 2)
+
+            package, truth = _book_package(root / "truth-case", "my-book", [{}], {0: "x"})
+            (truth / "my-book-0000.txt").write_bytes(b"\xff")
+            with self.assertRaises(SystemExit) as stop:
+                self._run(["--score-book", str(package), "--truth", str(truth)])
+            self.assertEqual(stop.exception.code, 2)
+
     def test_bad_plain_key_exits(self) -> None:
         """Bad plain key exits."""
         with tempfile.TemporaryDirectory() as tmp:
