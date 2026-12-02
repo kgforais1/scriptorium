@@ -353,9 +353,8 @@ def source_leaf(index: int, page: Dict[str, Any], sources: Dict[str, Any]) -> in
     return index
 
 
-def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str, Any]:
-    """Score a package's published text against the matching ground-truth files."""
-    name = book or package.name.removesuffix(".book")
+def read_book(package: Path) -> Tuple[List[Any], Dict[str, Any]]:
+    """Read a book's pages and source map, or raise a scoring error."""
     meta_path = package / "meta.json"
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -364,12 +363,16 @@ def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str,
     pages = meta.get("pages")
     if not isinstance(pages, list) or not pages:
         raise BookScoreError(f"{meta_path} has no pages")
-    raw_sources = meta.get("sources") or []
     sources = {
         entry["id"]: entry
-        for entry in raw_sources
+        for entry in (meta.get("sources") or [])
         if isinstance(entry, dict) and isinstance(entry.get("id"), str)
     }
+    return pages, sources
+
+
+def leaf_map(meta_path: Path, pages: List[Any], sources: Dict[str, Any]) -> Dict[int, int]:
+    """Map every page's source leaf to its zero-based index."""
     leaves: Dict[int, int] = {}
     for index, page in enumerate(pages):
         if not isinstance(page, dict):
@@ -378,7 +381,11 @@ def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str,
         if leaf in leaves:
             raise BookScoreError(f"two pages share source leaf {leaf}")
         leaves[leaf] = index
+    return leaves
 
+
+def select_truth(truth_dir: Path, name: str, leaves: Dict[int, int]) -> List[Tuple[str, int, str]]:
+    """Read the truth files for ``name`` and pair each with its page index."""
     truth_files = sorted(truth_dir.glob(f"{name}-*.txt"))
     if not truth_files:
         raise BookScoreError(f"no ground-truth files named {name}-*.txt in {truth_dir}")
@@ -395,19 +402,29 @@ def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str,
         if leaf not in leaves:
             raise BookScoreError(f"{path.name} maps to no page (leaf {leaf})")
         selected.append((path.name, leaves[leaf], path.read_text(encoding="utf-8")))
+    return selected
 
-    count = len(pages)
+
+def read_page_text(package: Path, index: int, count: int) -> str:
+    """Read one mapped page's published text."""
+    page_path = package / "ocr" / page_filename(index, count)
+    try:
+        page = json.loads(page_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BookScoreError(f"cannot read {page_path}: {exc}") from exc
+    if not isinstance(page, dict):
+        raise BookScoreError(f"{page_path} is not a page object")
+    return published_text(page)
+
+
+def score_selected(
+    package: Path, selected: List[Tuple[str, int, str]], count: int
+) -> Dict[str, Any]:
+    """Score the selected truth pages and return the summary and records."""
     totals = {"c_err": 0, "c_len": 0, "w_err": 0, "w_len": 0}
     records: List[Dict[str, Any]] = []
     for file_name, index, truth in selected:
-        page_path = package / "ocr" / page_filename(index, count)
-        try:
-            page = json.loads(page_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise BookScoreError(f"cannot read {page_path}: {exc}") from exc
-        if not isinstance(page, dict):
-            raise BookScoreError(f"{page_path} is not a page object")
-        got = normalize(published_text(page))
+        got = normalize(read_page_text(package, index, count))
         want = normalize(truth)
         c_err = edit_distance(want, got)
         w_err = edit_distance(want.split(), got.split())
@@ -425,11 +442,21 @@ def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str,
             }
         )
     return {
-        "book": name,
         "pages": records,
         "cer": ratio(totals["c_err"], totals["c_len"]),
         "wer": ratio(totals["w_err"], totals["w_len"]),
     }
+
+
+def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str, Any]:
+    """Score a package's published text against the matching ground-truth files."""
+    name = book or package.name.removesuffix(".book")
+    pages, sources = read_book(package)
+    leaves = leaf_map(package / "meta.json", pages, sources)
+    selected = select_truth(truth_dir, name, leaves)
+    result = score_selected(package, selected, len(pages))
+    result["book"] = name
+    return result
 
 
 def format_book_score(result: Dict[str, Any]) -> str:
