@@ -343,5 +343,142 @@ class Main(unittest.TestCase):
         self.assertEqual(set(made), {"tesseract-fast", "tesseract-best", "ocrs"})
 
 
+def _book_package(
+    root: Path,
+    name: str,
+    pages: list[dict[str, object]],
+    truth: dict[int, str],
+    sources: list[dict[str, object]] | None = None,
+    truth_name: str | None = None,
+) -> tuple[Path, Path]:
+    """Write a minimal book package and its truth files under ``root``."""
+    package = root / name
+    (package / "ocr").mkdir(parents=True)
+    meta = {"pages": pages, "sources": sources or []}
+    (package / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    truth_dir = root / "truth"
+    truth_dir.mkdir()
+    prefix = truth_name or name
+    for leaf, text in truth.items():
+        (truth_dir / f"{prefix}-{leaf:04d}.txt").write_text(text, encoding="utf-8")
+    return package, truth_dir
+
+
+def _ocr_page(package: Path, index: int, count: int, layers: dict[str, object]) -> None:
+    """Write one page file with the app's page naming."""
+    (package / "ocr" / spike.page_filename(index, count)).write_text(
+        json.dumps({"schema": 1, "layers": layers}), encoding="utf-8"
+    )
+
+
+class BookScoring(unittest.TestCase):
+    """The --score-book mapper and scorer."""
+
+    def test_page_filename_uses_at_least_four_digits(self) -> None:
+        """Page names match the app's width rule."""
+        self.assertEqual(spike.page_filename(5, 9), "0005.json")
+        self.assertEqual(spike.page_filename(5, 10_001), "00005.json")
+
+    def test_source_leaf_prefers_frame_then_file_then_index(self) -> None:
+        """Frame beats source-file digits, and both beat the page index."""
+        sources = {
+            "pdf": {"file": "originals/0000.pdf"},
+            "image": {"file": "originals/scan_0013.jp2"},
+        }
+        self.assertEqual(spike.source_leaf(7, {"source": {"ref": "pdf", "frame": 13}}, sources), 13)
+        self.assertEqual(spike.source_leaf(7, {"source": {"ref": "image"}}, sources), 13)
+        self.assertEqual(spike.source_leaf(7, {}, sources), 7)
+
+    def test_published_text_precedence(self) -> None:
+        """Curator wins over OCR, which wins over PDF."""
+        self.assertEqual(
+            spike.published_text(
+                {
+                    "layers": {
+                        "pdf": {"text": "pdf"},
+                        "ocr": {"text": "ocr"},
+                        "curator": {"text": "curator"},
+                    }
+                }
+            ),
+            "curator",
+        )
+        self.assertEqual(
+            spike.published_text({"layers": {"pdf": {"text": "pdf"}, "ocr": {"text": "ocr"}}}),
+            "ocr",
+        )
+        self.assertEqual(spike.published_text({"layers": {"pdf": {"text": "pdf"}}}), "pdf")
+        self.assertEqual(spike.published_text({"layers": {"ocr": {"text": ""}}}), "")
+
+    def test_scores_only_present_truth_and_maps_sources(self) -> None:
+        """Selected truth files map through frames/files; untruth pages are ignored."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package, truth = _book_package(
+                root,
+                "my-book",
+                [
+                    {"source": {"ref": "pdf", "frame": 13}},
+                    {"source": {"ref": "image"}},
+                    {},
+                ],
+                {13: "abc", 14: "de"},
+                [
+                    {"id": "pdf", "file": "originals/0000.pdf"},
+                    {"id": "image", "file": "originals/scan_0014.jp2"},
+                ],
+            )
+            _ocr_page(package, 0, 3, {"curator": {"text": "abc"}})
+            _ocr_page(package, 1, 3, {"ocr": {"text": "df"}})
+            result = spike.score_book(package, truth, None)
+        self.assertEqual(len(result["pages"]), 2)
+        self.assertAlmostEqual(result["cer"], 1 / 5)
+        self.assertAlmostEqual(result["wer"], 1 / 2)
+        self.assertEqual(result["pages"][0]["page"], 0)
+
+    def test_duplicate_leaf_is_an_error(self) -> None:
+        """Two pages cannot share a source leaf."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(
+                Path(tmp),
+                "my-book",
+                [{"source": {"ref": "pdf", "frame": 1}}, {"source": {"ref": "pdf", "frame": 1}}],
+                {1: "x"},
+                [{"id": "pdf", "file": "originals/0000.pdf"}],
+            )
+            with self.assertRaisesRegex(spike.BookScoreError, "share source leaf"):
+                spike.score_book(package, truth, None)
+
+    def test_missing_page_file_is_an_error(self) -> None:
+        """A mapped truth page needs its OCR page file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+            with self.assertRaisesRegex(spike.BookScoreError, "cannot read"):
+                spike.score_book(package, truth, None)
+
+    def test_unmapped_truth_and_empty_set_are_errors(self) -> None:
+        """A truth file with no page, or no truth at all, fails."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package, truth = _book_package(root, "my-book", [{}], {2: "x"})
+            with self.assertRaisesRegex(spike.BookScoreError, "maps to no page"):
+                spike.score_book(package, truth, None)
+            empty = root / "empty"
+            package2, truth2 = _book_package(empty, "other-book", [{}], {})
+            with self.assertRaisesRegex(spike.BookScoreError, "no ground-truth"):
+                spike.score_book(package2, truth2, None)
+
+    def test_book_name_override_selects_truth(self) -> None:
+        """--book overrides a package directory name that differs from the fixture prefix."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(
+                Path(tmp), "package-name", [{}], {0: "x"}, truth_name="fixture-book"
+            )
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            result = spike.score_book(package, truth, "fixture-book")
+        self.assertEqual(result["book"], "fixture-book")
+        self.assertEqual(result["cer"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

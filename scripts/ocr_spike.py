@@ -30,6 +30,10 @@ default ground-truth set is incomplete or empty, it names the missing files and 
 
 Usage:
     python3 scripts/ocr_spike.py [--json out.json]
+    python3 scripts/ocr_spike.py --score-book <package> [--book NAME] [--json out.json]
+
+The score-book mode reads an existing book package's published OCR text for the ground-truth
+pages and prints CER and WER. Run it once per book; the 12 spike pages span two books.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -309,6 +314,133 @@ def inventory_problems(pages: List[Page], truth_dir: Path, plain: Sequence[str])
     return problems
 
 
+class BookScoreError(Exception):
+    """A book package or its ground-truth set cannot be scored."""
+
+
+def page_filename(index: int, page_count: int) -> str:
+    """The app's zero-padded page file name, at least four digits."""
+    width = max(4, len(str(page_count - 1)))
+    return f"{str(index).zfill(width)}.json"
+
+
+def published_text(page: Dict[str, Any]) -> str:
+    """The app's published text: curator, then OCR, then PDF; empty when none."""
+    layers = page.get("layers")
+    if not isinstance(layers, dict):
+        raise BookScoreError("page file has no layers object")
+    for name in ("curator", "ocr", "pdf"):
+        layer = layers.get(name)
+        if isinstance(layer, dict) and isinstance(layer.get("text"), str):
+            return layer["text"]
+    return ""
+
+
+def source_leaf(index: int, page: Dict[str, Any], sources: Dict[str, Any]) -> int:
+    """The source leaf for a page: frame, then source-file digits, then page index."""
+    source = page.get("source")
+    if isinstance(source, dict):
+        frame = source.get("frame")
+        if isinstance(frame, int) and frame >= 0:
+            return frame
+        ref = source.get("ref")
+        entry = sources.get(ref) if isinstance(ref, str) else None
+        file_name = entry.get("file") if isinstance(entry, dict) else None
+        if isinstance(file_name, str):
+            digits = re.findall(r"\d+", Path(file_name).stem)
+            if digits:
+                return int(digits[-1])
+    return index
+
+
+def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str, Any]:
+    """Score a package's published text against the matching ground-truth files."""
+    name = book or package.name.removesuffix(".book")
+    meta_path = package / "meta.json"
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BookScoreError(f"cannot read {meta_path}: {exc}") from exc
+    pages = meta.get("pages")
+    if not isinstance(pages, list) or not pages:
+        raise BookScoreError(f"{meta_path} has no pages")
+    raw_sources = meta.get("sources") or []
+    sources = {
+        entry["id"]: entry
+        for entry in raw_sources
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+    leaves: Dict[int, int] = {}
+    for index, page in enumerate(pages):
+        if not isinstance(page, dict):
+            raise BookScoreError(f"{meta_path} page {index} is not an object")
+        leaf = source_leaf(index, page, sources)
+        if leaf in leaves:
+            raise BookScoreError(f"two pages share source leaf {leaf}")
+        leaves[leaf] = index
+
+    truth_files = sorted(truth_dir.glob(f"{name}-*.txt"))
+    if not truth_files:
+        raise BookScoreError(f"no ground-truth files named {name}-*.txt in {truth_dir}")
+    selected: List[Tuple[str, int, str]] = []
+    seen: set[int] = set()
+    for path in truth_files:
+        suffix = path.stem[len(name) + 1 :]
+        if not suffix.isdigit():
+            raise BookScoreError(f"ground-truth file has no numeric leaf: {path.name}")
+        leaf = int(suffix)
+        if leaf in seen:
+            raise BookScoreError(f"duplicate ground-truth leaf {leaf}")
+        seen.add(leaf)
+        if leaf not in leaves:
+            raise BookScoreError(f"{path.name} maps to no page (leaf {leaf})")
+        selected.append((path.name, leaves[leaf], path.read_text(encoding="utf-8")))
+
+    count = len(pages)
+    totals = {"c_err": 0, "c_len": 0, "w_err": 0, "w_len": 0}
+    records: List[Dict[str, Any]] = []
+    for file_name, index, truth in selected:
+        page_path = package / "ocr" / page_filename(index, count)
+        try:
+            page = json.loads(page_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise BookScoreError(f"cannot read {page_path}: {exc}") from exc
+        if not isinstance(page, dict):
+            raise BookScoreError(f"{page_path} is not a page object")
+        got = normalize(published_text(page))
+        want = normalize(truth)
+        c_err = edit_distance(want, got)
+        w_err = edit_distance(want.split(), got.split())
+        totals["c_err"] += c_err
+        totals["c_len"] += len(want)
+        totals["w_err"] += w_err
+        totals["w_len"] += len(want.split())
+        records.append(
+            {
+                "truth": file_name,
+                "page": index,
+                "truth_chars": len(want),
+                "char_errors": c_err,
+                "word_errors": w_err,
+            }
+        )
+    return {
+        "book": name,
+        "pages": records,
+        "cer": ratio(totals["c_err"], totals["c_len"]),
+        "wer": ratio(totals["w_err"], totals["w_len"]),
+    }
+
+
+def format_book_score(result: Dict[str, Any]) -> str:
+    """Render a book score as a one-row table."""
+    head = f"{'book':<28}{'pages':>7}{'CER':>8}{'WER':>8}"
+    row = (
+        f"{result['book']:<28}{len(result['pages']):>7d}{result['cer']:>8.2%}{result['wer']:>8.2%}"
+    )
+    return "\n".join([head, "-" * len(head), row])
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     """Parse command-line flags; environment variables supply the defaults."""
     env = os.environ.get
@@ -323,6 +455,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p.add_argument("--ocrs", default=env("OCRS_BIN"))
     p.add_argument("--ocrs-detect-model", default=env("OCRS_DETECT_MODEL"))
     p.add_argument("--ocrs-rec-model", default=env("OCRS_REC_MODEL"))
+    p.add_argument(
+        "--score-book",
+        type=Path,
+        help="score an existing book package's published OCR text instead of running engines",
+    )
+    p.add_argument("--book", help="book name prefix for --score-book (default: package name)")
     p.add_argument("--json", type=Path, help="also write the full results to this file")
     return p.parse_args(argv)
 
@@ -343,6 +481,16 @@ def build_recognizers(args: argparse.Namespace) -> Dict[str, Tuple[Optional[Reco
 def main(argv: Optional[Sequence[str]] = None) -> None:
     """Entry point: score each available engine and print (and optionally save) the table."""
     args = parse_args(argv)
+    if args.score_book is not None:
+        try:
+            result = score_book(args.score_book, args.truth, args.book)
+        except BookScoreError as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(2)
+        print(format_book_score(result))
+        if args.json:
+            args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        return
     pages, missing = load_pages(args.truth, args.corpus)
     # An empty custom directory is a notice; the default set must be complete, so it falls
     # through to the inventory check and fails there.
