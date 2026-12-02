@@ -10,6 +10,9 @@ mod commands;
 pub mod ingest;
 pub mod library;
 mod ocr;
+/// The dev-only OCR entry points used by `ocr_page`; absent from release builds.
+#[cfg(feature = "dev-tools")]
+pub mod ocr_dev;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
