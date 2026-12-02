@@ -5,6 +5,7 @@
 //! (progress events) and [`view`] (what the webview receives). Each command runs its file
 //! work in `spawn_blocking`, and the session lock is never held across an `.await`.
 
+pub(crate) mod ocr;
 pub(crate) mod session;
 mod state_file;
 pub(crate) mod throttle;
@@ -81,6 +82,22 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         state_file: data_dir.join("state.json"),
     });
     app.manage(Mutex::new(Session::new(SAVE_INTERVAL)));
+    let resource_dir = app.path().resource_dir().ok();
+    let handle = app.handle().clone();
+    let factory: crate::ocr::job::EngineFactory = Box::new(move || {
+        crate::ocr::tesseract::TesseractEngine::locate(resource_dir.as_deref()).map(|engine| {
+            std::sync::Arc::new(engine) as std::sync::Arc<dyn crate::ocr::engine::OcrEngine>
+        })
+    });
+    let sink: crate::ocr::job::EventSink = std::sync::Arc::new(move |event| match event {
+        crate::ocr::job::OcrEvent::Progress(progress) => {
+            let _ = handle.emit("ocr-progress", progress);
+        }
+        crate::ocr::job::OcrEvent::State(state) => {
+            let _ = handle.emit("ocr-state", state);
+        }
+    });
+    app.manage(crate::ocr::job::OcrJobs::new(factory, sink));
     // Never a zero age: another instance may be between making its temp dir and locking it.
     std::thread::spawn(move || {
         sweep_orphans(&swept, ORPHAN_AGE);
@@ -233,11 +250,25 @@ fn create_and_open(
     })?;
     // A book that was built but cannot be opened would block a retry with the same id, so
     // remove it before reporting the error.
-    open_and_register(app, &dest).inspect_err(|_| {
+    let view = open_and_register(app, &dest).inspect_err(|_| {
         if let Err(e) = std::fs::remove_dir_all(&dest) {
             eprintln!("could not remove {}: {e}", dest.display());
         }
-    })
+    })?;
+    if let Some(jobs) = app.try_state::<crate::ocr::job::OcrJobs>() {
+        start_after_open(&dest, |root| jobs.start(root, false));
+    }
+    Ok(view)
+}
+
+/// Start OCR after an import without letting an OCR failure fail the open.
+fn start_after_open(
+    root: &Path,
+    start: impl FnOnce(&Path) -> Result<crate::ocr::job::BookStatus, BookError>,
+) {
+    if let Err(error) = start(root) {
+        eprintln!("could not start OCR for {}: {error}", root.display());
+    }
 }
 
 /// Open the book package at `path` in place. It is never copied.

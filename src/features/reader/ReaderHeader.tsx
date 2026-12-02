@@ -1,4 +1,16 @@
-import { useEffect, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import type { CommandError } from "../../lib/bookTypes";
+import {
+  menuAvailability,
+  statusText,
+  type OcrView,
+} from "../../lib/ocrStatus";
 
 type Props = {
   title: string;
@@ -6,15 +18,131 @@ type Props = {
   indicator: string;
   closing: boolean;
   onClose: () => void;
+  /** The OCR view, or null before the first query. */
+  ocr: OcrView | null;
+  /** A query, listener, poll, or action failure. */
+  ocrError: CommandError | null;
+  /** Re-run every non-skipped page. */
+  onRerun: () => void;
+  /** Ask the running job to stop. */
+  onStop: () => void;
+  /** Run only unfinished pages. */
+  onResume: () => void;
 };
 
-/** The top of the reader: the book title, the page indicator, and **Close book**. */
-export function ReaderHeader({ title, indicator, closing, onClose }: Readonly<Props>) {
+/** The top of the reader: title, page indicator, OCR status/actions, and **Close book**. */
+export function ReaderHeader({
+  title,
+  indicator,
+  closing,
+  onClose,
+  ocr,
+  ocrError,
+  onRerun,
+  onStop,
+  onResume,
+}: Readonly<Props>) {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const items = useRef<Array<HTMLButtonElement | null>>([]);
+  const [open, setOpen] = useState(false);
   // Focus the title when the book opens, so the change is announced and Tab starts here.
   useEffect(() => {
     titleRef.current?.focus();
   }, []);
+
+  const closeMenu = useCallback((focusButton: boolean) => {
+    const focusWasInside = menuRef.current?.contains(document.activeElement) ?? false;
+    setOpen(false);
+    if (focusButton || focusWasInside) {
+      buttonRef.current?.focus();
+    }
+  }, []);
+
+  // Menu pattern: opening moves focus to the first enabled item; arrows/Home/End move within.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const first = items.current.find(
+      (item): item is HTMLButtonElement => item !== null && !item.disabled,
+    );
+    (first ?? menuRef.current)?.focus();
+  }, [open]);
+
+  const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const enabled = items.current.filter(
+      (item): item is HTMLButtonElement => item !== null && !item.disabled,
+    );
+    if (
+      event.key !== "ArrowDown" &&
+      event.key !== "ArrowUp" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    ) {
+      return;
+    }
+    // Even with no enabled item, these keys belong to the menu; do not let them
+    // reach the reader's window-level page handler.
+    event.preventDefault();
+    event.stopPropagation();
+    if (enabled.length === 0) {
+      return;
+    }
+    const at = enabled.indexOf(document.activeElement as HTMLButtonElement);
+    let next: number;
+    switch (event.key) {
+      case "ArrowDown":
+        next = at < 0 ? 0 : (at + 1) % enabled.length;
+        break;
+      case "ArrowUp":
+        next = at < 0 ? enabled.length - 1 : (at - 1 + enabled.length) % enabled.length;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = enabled.length - 1;
+        break;
+      default:
+        return;
+    }
+    enabled[next].focus();
+  };
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeMenu(true);
+      }
+    };
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (
+        !menuRef.current?.contains(target) &&
+        !buttonRef.current?.contains(target)
+      ) {
+        closeMenu(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [closeMenu, open]);
+
+  const actions = menuAvailability(ocr);
+  const text = statusText(ocr);
+  const run = (action: () => void) => {
+    closeMenu(true);
+    action();
+  };
 
   return (
     <header className="reader__header">
@@ -24,6 +152,78 @@ export function ReaderHeader({ title, indicator, closing, onClose }: Readonly<Pr
       <output className="reader__indicator" aria-live="polite">
         {indicator}
       </output>
+      {text !== null && (
+        <output className="reader__ocr-status" aria-live="polite">
+          {text}
+        </output>
+      )}
+      {ocrError !== null && (
+        <span className="reader__ocr-error" role="alert">
+          {ocrError.message}
+        </span>
+      )}
+      <div className="reader__ocr">
+        <button
+          ref={buttonRef}
+          type="button"
+          className="reader__button reader__button--text"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls="reader-ocr-menu"
+          disabled={closing}
+          onClick={() => setOpen((shown) => !shown)}
+        >
+          Text
+        </button>
+        {open && (
+          <div
+            ref={menuRef}
+            id="reader-ocr-menu"
+            className="reader__ocr-menu"
+            role="menu"
+            aria-label="Text recognition"
+            tabIndex={-1}
+            onKeyDown={onMenuKey}
+          >
+            <button
+              ref={(item) => {
+                items.current[0] = item;
+              }}
+              type="button"
+              role="menuitem"
+              className="reader__menu-item"
+              disabled={!actions.rerun}
+              onClick={() => run(onRerun)}
+            >
+              Recognise text again
+            </button>
+            <button
+              ref={(item) => {
+                items.current[1] = item;
+              }}
+              type="button"
+              role="menuitem"
+              className="reader__menu-item"
+              disabled={!actions.stop}
+              onClick={() => run(onStop)}
+            >
+              Stop
+            </button>
+            <button
+              ref={(item) => {
+                items.current[2] = item;
+              }}
+              type="button"
+              role="menuitem"
+              className="reader__menu-item"
+              disabled={!actions.resume}
+              onClick={() => run(onResume)}
+            >
+              Resume
+            </button>
+          </div>
+        )}
+      </div>
       <button type="button" className="reader__button reader__button--text" disabled={closing} onClick={onClose}>
         Close book
       </button>

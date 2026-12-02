@@ -10,7 +10,8 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- The app bundle now includes the Tesseract OCR sidecar and its English language data. No screen uses them yet.
+- The app bundle now includes the Tesseract OCR sidecar and its English language data.
+- Books are recognised automatically after import. The reader header shows progress, "Stopping…", "Text ready" (with a failed-page count), "Text incomplete, N pages left", "Reading text in another window", or why recognition is unavailable, and a **Text** menu offers **Recognise text again**, **Stop**, and **Resume**. Opening an existing book does not start OCR; **Resume** runs its unfinished pages.
 - You can now make a book from a PDF. Choose a folder that holds the PDF, alone or with images. Each page of the PDF becomes one page of the book, drawn at up to 300 DPI, and the PDF itself is kept with the book. Any text in the PDF is saved for search later. Password-protected PDFs are refused with a clear message, and a book may have at most 100000 pages.
 - A macOS download for Apple silicon (macOS 13.3 or later) is on the [v0.2.0 release](https://github.com/kgforais1/scriptorium/releases/tag/v0.2.0). The README and the getting-started guide explain how to open it.
 
@@ -26,7 +27,7 @@ uses [Semantic Versioning](https://semver.org/).
 - JPEG 2000 decoding now uses OpenJPEG 2.5.4, which fixes CVE-2025-54874.
 - The `url` crate is now 2.5.9, which fixes a stack overflow on nested `blob:` URLs (RUSTSEC-2026-0592).
 - The `cookie` crate is now 0.18.3, which fixes private cookie nonces that could repeat after a fork (RUSTSEC-2026-0594).
-- The bundled OCR engine is now Tesseract 5.5.4, which fixes security issues in 5.5.3. OCR has not shipped to users yet, so no book is redone. Once it ships, the new engine id redoes OCR for every book.
+- The bundled OCR engine is now Tesseract 5.5.4, which fixes security issues in 5.5.3. OCR now ships, so when recognition next runs on a book OCRed by an older engine, the new engine id redoes it.
 
 ## [0.2.0] - 2026-11-02
 

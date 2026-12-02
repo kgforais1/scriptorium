@@ -76,7 +76,6 @@ pub(crate) fn write_json(path: &Path, value: &Value) -> Result<(), BookError> {
 
 /// A page file as read from disk.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) enum PageRead {
     /// No file: nothing recorded yet.
     Missing,
@@ -87,7 +86,6 @@ pub(crate) enum PageRead {
 }
 
 /// Read one page file. Only an I/O error other than "not found" is an error.
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) fn read_page(path: &Path) -> Result<PageRead, BookError> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
@@ -120,7 +118,6 @@ pub(crate) fn read_page(path: &Path) -> Result<PageRead, BookError> {
 /// The `ocr` layer of a page file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) struct OcrLayer {
     /// The engine id that produced it.
     pub engine: String,
@@ -136,7 +133,6 @@ pub(crate) struct OcrLayer {
     pub lines: Vec<StoredLine>,
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 impl OcrLayer {
     /// Build the layer for `page` as read by `engine` in run `run_id`.
     pub(crate) fn new(page: &PageOcr, engine: &EngineId, run_id: &str, image_sha256: &str) -> Self {
@@ -158,14 +154,12 @@ impl OcrLayer {
 }
 
 /// The `ocr` layer of a valid page file, if it has one.
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) fn ocr_layer(page: &Value) -> Option<OcrLayer> {
     serde_json::from_value(page.get("layers")?.get("ocr")?.clone()).ok()
 }
 
 /// The published text of a page: the first layer present in the order `curator`, `ocr`,
 /// `pdf`. A `curator` layer counts once it has a string `text`, since M2c sets its shape.
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) fn published_text(page: &Value) -> Option<&str> {
     let layers = page.get("layers")?;
     ["curator", "ocr", "pdf"]
@@ -175,7 +169,6 @@ pub(crate) fn published_text(page: &Value) -> Option<&str> {
 
 /// What happened to an OCR write.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) enum OcrWrite {
     /// The `ocr` layer is on disk, and this is the merged page that was written.
     Written(Value),
@@ -185,7 +178,6 @@ pub(crate) enum OcrWrite {
 
 /// Replace only `layers.ocr` of the page file at `path`, creating the file if needed. Every
 /// other layer is kept as read. An invalid file is never rewritten.
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) fn write_ocr_layer(path: &Path, layer: &OcrLayer) -> Result<OcrWrite, BookError> {
     let layer = serde_json::to_value(layer).map_err(|e| BookError::InvalidPackage {
         reason: e.to_string(),
@@ -317,7 +309,6 @@ pub(crate) fn page_path(book: &Path, index: usize, page_count: usize) -> PathBuf
 }
 
 /// Read `ocr/index.json` if it is a valid v1 index. Missing, v0, and invalid all read as `None`.
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) fn read_index(book: &Path) -> Option<OcrIndex> {
     let text = std::fs::read_to_string(index_path(book)).ok()?;
     let value: Value = serde_json::from_str(&text).ok()?;
@@ -372,7 +363,6 @@ pub(crate) fn delete_forced(book: &Path) -> Result<(), BookError> {
 /// Read the forced marker. A missing file means no forced run. An invalid file also means no
 /// forced run, because the intent is unknown, but it is left in place: only the job holds the
 /// lock that makes deletion safe (see `docs/book-format.md`).
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) fn read_forced(book: &Path) -> Result<ForcedRun, BookError> {
     let path = book.join("ocr/forced.json");
     let bytes = match std::fs::read(&path) {
@@ -452,7 +442,6 @@ fn rebuild_entry(
 
 /// Rebuild the index for `engine` from the page files, carrying over what only the old index
 /// knows (`skipped`, and failures). Does not write it.
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4's job is the consumer.
 pub(crate) fn rebuild_index(
     book: &Path,
     meta: &BookMeta,

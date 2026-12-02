@@ -332,12 +332,15 @@ fn a_precheck_failure_attempts_no_page() {
         "{:?}",
         ended.reason
     );
+    assert_eq!(ended.summary.pages, 2);
+    assert_eq!(ended.summary.pending, 2, "Resume still has work to offer");
     assert!(fake.calls().is_empty(), "no page was attempted");
     assert!(!book.page(0).exists(), "no page was marked failed");
-    assert!(
-        progress(&events).is_empty(),
-        "a setup failure must not emit page counts"
-    );
+    let counts = progress(&events);
+    assert_eq!(counts.len(), 1, "the rebuilt counts are delivered once");
+    assert_eq!(counts[0].total, 2);
+    assert_eq!(counts[0].done, 0);
+    assert_eq!(counts[0].failed, 0);
     let states = events
         .lock()
         .unwrap()
@@ -348,6 +351,61 @@ fn a_precheck_failure_attempts_no_page() {
         })
         .collect::<Vec<_>>();
     assert_eq!(states, vec![JobState::Running, JobState::Unavailable]);
+}
+
+#[test]
+fn a_forced_precheck_failure_keeps_pending_counts() {
+    let book = TestBook::new("precheck-forced", 2);
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.precheck = Err(BookError::OcrUnavailable {
+        reason: "the language data is missing".into(),
+    });
+    let (_fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, true).unwrap();
+    let ended = wait_state(&jobs, &book.key(), JobState::Unavailable);
+    assert_eq!(ended.summary.pages, 2);
+    assert_eq!(ended.summary.pending, 2, "a forced run re-runs every page");
+}
+
+#[test]
+fn an_unavailable_start_revalidates_counts_for_the_new_engine() {
+    let book = TestBook::new("precheck-retained", 2);
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_state(&jobs, &book.key(), JobState::Finished);
+    drop(jobs);
+
+    let mut fake = FakeEngine::new("fake 2", Ok(sample_page("ok")));
+    fake.precheck = Err(BookError::OcrUnavailable {
+        reason: "no engine".into(),
+    });
+    let (_fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    let ended = wait_state(&jobs, &book.key(), JobState::Unavailable);
+    assert_eq!(ended.summary.pages, 2);
+    assert_eq!(ended.summary.done, 0, "fake 1's layers are not current");
+    assert_eq!(ended.summary.pending, 2, "the new engine can still resume");
+    assert_eq!(ended.summary.with_text, 2, "published text is retained");
+}
+
+#[test]
+fn a_forced_precheck_failure_keeps_text_counts() {
+    let book = TestBook::new("precheck-forced-text", 2);
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_state(&jobs, &book.key(), JobState::Finished);
+    drop(jobs);
+
+    let mut fake = FakeEngine::new("fake 2", Ok(sample_page("ok")));
+    fake.precheck = Err(BookError::OcrUnavailable {
+        reason: "no engine".into(),
+    });
+    let (_fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, true).unwrap();
+    let ended = wait_state(&jobs, &book.key(), JobState::Unavailable);
+    assert_eq!(ended.summary.pages, 2);
+    assert_eq!(ended.summary.pending, 2, "a forced run re-runs every page");
+    assert_eq!(ended.summary.with_text, 2, "published text is retained");
 }
 
 #[test]
@@ -660,6 +718,34 @@ fn the_final_index_flush_writes_the_latest_in_memory_counts() {
 }
 
 #[test]
+fn a_forced_request_during_cancelling_is_rejected() {
+    let book = TestBook::new("forced-cancel-reject", 2);
+    let gate = Arc::new(AtomicBool::new(false));
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.ignore_stop_gate = Some(Arc::clone(&gate));
+    let (fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_until("the first call", || {
+        (!fake.calls().is_empty()).then_some(())
+    });
+    jobs.cancel(&book.key()).unwrap();
+    let before = jobs.snapshot(&book.key()).unwrap();
+    assert_eq!(before.state, JobState::Cancelling);
+
+    let rejected = jobs.start(&book.0, true).unwrap();
+    assert_eq!(rejected.state, JobState::Cancelling);
+    assert_eq!(rejected.pages, before.pages, "no page was reopened");
+    assert!(
+        !book.ocr_dir().join("forced.json").exists(),
+        "a rejected request writes no marker"
+    );
+
+    gate.store(true, Ordering::SeqCst);
+    wait_state(&jobs, &book.key(), JobState::Finished);
+    assert!(!book.ocr_dir().join("forced.json").exists());
+}
+
+#[test]
 fn a_cancelling_job_does_not_schedule_a_forced_pass() {
     let book = TestBook::new("forced-cancel-schedule", 2);
     let gate = Arc::new(AtomicBool::new(false));
@@ -731,4 +817,88 @@ fn a_forced_upgrade_during_setup_emits_no_zero_tick_and_returns_latest_seq() {
         "every progress event carries the published page count"
     );
     assert!(!book.ocr_dir().join("forced.json").exists());
+}
+
+#[test]
+fn stop_all_deadline_covers_a_held_registry() {
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    let shared = Arc::clone(&jobs.shared);
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        let guard = shared.lock();
+        ready_tx.send(()).unwrap();
+        release_rx.recv().unwrap();
+        drop(guard);
+    });
+    ready_rx.recv().unwrap();
+    let started = Instant::now();
+    jobs.stop_all(Duration::from_millis(50));
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "stop_all took {:?}",
+        started.elapsed()
+    );
+    release_tx.send(()).unwrap();
+    holder.join().unwrap();
+    jobs.stop_all(Duration::from_secs(2));
+}
+
+#[test]
+fn dropping_the_pool_signals_shutdown_while_the_registry_is_held() {
+    let (_fake, _events, jobs) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    let shared = Arc::clone(&jobs.shared);
+    let holder_shared = Arc::clone(&shared);
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        let guard = holder_shared.lock();
+        ready_tx.send(()).unwrap();
+        release_rx.recv().unwrap();
+        drop(guard);
+    });
+    ready_rx.recv().unwrap();
+    let started = Instant::now();
+    drop(jobs);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "Drop took {:?}",
+        started.elapsed()
+    );
+    assert!(shared.shutdown.load(Ordering::SeqCst));
+    release_tx.send(()).unwrap();
+    holder.join().unwrap();
+    wait_until("the detached worker to exit", || {
+        (*shared.live.lock().unwrap() == 0).then_some(())
+    });
+}
+
+#[test]
+fn stop_all_times_out_then_releases_the_lock() {
+    let book = TestBook::new("stop-all", 1);
+    let gate = Arc::new(AtomicBool::new(false));
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.ignore_stop_gate = Some(Arc::clone(&gate));
+    let (fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_until("the first call", || {
+        (!fake.calls().is_empty()).then_some(())
+    });
+    let started = Instant::now();
+    jobs.stop_all(Duration::from_millis(50));
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "stop_all took {:?}",
+        started.elapsed()
+    );
+    assert!(matches!(
+        try_lock_dir(&book.ocr_dir(), JOB_LOCK).unwrap(),
+        TryLock::Held
+    ));
+    gate.store(true, Ordering::SeqCst);
+    jobs.stop_all(Duration::from_secs(2));
+    assert!(matches!(
+        try_lock_dir(&book.ocr_dir(), JOB_LOCK).unwrap(),
+        TryLock::Acquired(_)
+    ));
 }
