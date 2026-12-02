@@ -5,7 +5,8 @@ use crate::commands::session::canonical_key;
 use crate::library::load::load_book;
 use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::BookError;
-use crate::ocr::store::{delete_forced, read_forced, write_forced};
+use crate::ocr::store::{delete_forced, read_forced, read_index, write_forced};
+use std::sync::TryLockError;
 
 /// A job-lock probe that either found the lock free or found another holder.
 enum Locked {
@@ -29,11 +30,13 @@ impl OcrJobs {
                 books: HashMap::new(),
                 order: Vec::new(),
                 next: 0,
-                shutdown: false,
             }),
+            shutdown: AtomicBool::new(false),
             work: Condvar::new(),
             engine,
             sink,
+            live: Mutex::new(workers.max(1)),
+            exited: Condvar::new(),
         });
         let mut handles = Vec::with_capacity(workers.max(1));
         for n in 0..workers.max(1) {
@@ -81,7 +84,8 @@ impl OcrJobs {
             Locked::File(file) => file,
         });
         self.prepare_marker(&key, force, &mut job)?;
-        let status = self.register_job(&key, job);
+        let (pages, with_text) = self.initial_counts(&key, &job, force);
+        let status = self.register_job(&key, job, pages, with_text);
         drop(guard);
         self.finish_start(&key, status)
     }
@@ -141,8 +145,49 @@ impl OcrJobs {
         Ok(())
     }
 
+    /// The page counts a job starts with. Keeping them until the rebuild means an engine
+    /// pre-check failure still reports a valid total and leaves Resume available.
+    fn initial_counts(
+        &self,
+        key: &Path,
+        job: &ActiveJob,
+        force: bool,
+    ) -> (BTreeMap<usize, Entry>, usize) {
+        let (mut pages, with_text) = self.existing_counts(key);
+        let count = job.meta.pages.len();
+        for index in 0..count {
+            pages.entry(index).or_insert(Entry::Pending);
+        }
+        pages.retain(|index, _| *index < count);
+        let with_text = adjust_for_run(&mut pages, job, force, with_text);
+        (pages, with_text)
+    }
+
+    /// The counts already known for `key`, from the registry or the saved index.
+    fn existing_counts(&self, key: &Path) -> (BTreeMap<usize, Entry>, usize) {
+        let existing = {
+            let reg = self.lock();
+            reg.books
+                .get(key)
+                .map(|book| (book.pages.clone(), book.with_text))
+                .filter(|(pages, _)| !pages.is_empty())
+        };
+        existing.unwrap_or_else(|| {
+            read_index(key).map_or_else(
+                || (BTreeMap::new(), 0),
+                |index| (index.pages, index.summary.with_text),
+            )
+        })
+    }
+
     /// Insert the job as `Running`, preserving its seq, sender, and queued events.
-    fn register_job(&self, key: &Path, job: ActiveJob) -> BookStatus {
+    fn register_job(
+        &self,
+        key: &Path,
+        job: ActiveJob,
+        pages: BTreeMap<usize, Entry>,
+        with_text: usize,
+    ) -> BookStatus {
         let mut reg = self.lock();
         let root_text = simplified(key);
         {
@@ -162,8 +207,8 @@ impl OcrJobs {
             book.root = key.to_path_buf();
             book.state = JobState::Running;
             book.reason = None;
-            book.pages = BTreeMap::new();
-            book.with_text = 0;
+            book.pages = pages;
+            book.with_text = with_text;
             book.job = Some(job);
         }
         if !reg.order.contains(&key.to_path_buf()) {
@@ -185,54 +230,61 @@ impl OcrJobs {
     }
 
     /// Write a new forced marker for a running job and reopen its pages.
+    ///
+    /// A forced request while cancelling changes nothing; the menu disables it until the
+    /// cancel finishes, so there is no marker or reopened page left behind.
     fn upgrade(&self, key: &Path) -> Result<BookStatus, BookError> {
         let per_book = self.shared.write_lock(key);
         let guard = per_book.lock().unwrap_or_else(|poison| poison.into_inner());
-        let state = {
-            let reg = self.lock();
-            reg.books.get(key).map(|book| book.state)
+        let mut reg = self.lock();
+        let Some(book) = reg.books.get_mut(key) else {
+            drop(reg);
+            drop(guard);
+            return Ok(self.busy_status(key, 0));
         };
-        if !matches!(state, Some(JobState::Running | JobState::Cancelling)) {
+        if book.state == JobState::Cancelling {
+            let status = book.status();
+            drop(reg);
+            drop(guard);
+            return Ok(status);
+        }
+        if book.state != JobState::Running {
+            drop(reg);
             drop(guard);
             return self.start(key, true);
         }
         let id = run_id();
-        write_forced(key, &id)?;
-        let (sender, status) = {
-            let mut reg = self.lock();
-            let (sender, published, changed) = {
-                let Some(book) = reg.books.get_mut(key) else {
-                    return Ok(self.busy_status(key, 0));
-                };
-                let published = book
-                    .job
-                    .as_ref()
-                    .is_some_and(|job| matches!(job.phase, Phase::Pages | Phase::Done));
-                let before = Summary::of(&book.pages, book.with_text);
-                if let Some(job) = book.job.as_mut() {
-                    job.run_id = id.clone();
-                    job.forced_id = Some(id.clone());
-                    job.attempted.clear();
-                }
-                for entry in book.pages.values_mut() {
-                    if matches!(entry, Entry::Done { .. }) {
-                        *entry = Entry::Pending;
-                    }
-                }
-                let after = Summary::of(&book.pages, book.with_text);
-                let changed = (before.done, before.failed, before.pages)
-                    != (after.done, after.failed, after.pages);
-                (book.sender.clone(), published, changed)
-            };
-            if published && changed {
-                push_progress_locked(&mut reg, key, true);
+        // Hold the registry through the marker write so a cancel cannot interleave and
+        // leave a marker for a request that was never accepted.
+        if let Err(error) = write_forced(key, &id) {
+            drop(reg);
+            drop(guard);
+            return Err(error);
+        }
+        let published = book
+            .job
+            .as_ref()
+            .is_some_and(|job| matches!(job.phase, Phase::Pages | Phase::Done));
+        let before = Summary::of(&book.pages, book.with_text);
+        if let Some(job) = book.job.as_mut() {
+            job.run_id = id.clone();
+            job.forced_id = Some(id.clone());
+            job.attempted.clear();
+        }
+        for entry in book.pages.values_mut() {
+            if matches!(entry, Entry::Done { .. }) {
+                *entry = Entry::Pending;
             }
-            let status = reg
-                .books
-                .get(key)
-                .map_or_else(|| self.busy_status(key, 0), |book| book.status());
-            (sender, status)
-        };
+        }
+        let after = Summary::of(&book.pages, book.with_text);
+        let changed =
+            (before.done, before.failed, before.pages) != (after.done, after.failed, after.pages);
+        if published && changed {
+            push_progress_locked(&mut reg, key, true);
+        }
+        let status = reg.books[key].status();
+        let sender = reg.books[key].sender.clone();
+        drop(reg);
         drop(guard);
         flush(&self.shared, &sender, key);
         self.shared.work.notify_all();
@@ -287,6 +339,7 @@ impl OcrJobs {
 
     /// Any recorded state, for a test that waits out a run. A production query uses
     /// [`book_status`](super::status::book_status) instead.
+    #[cfg(test)]
     pub(crate) fn snapshot(&self, key: &Path) -> Option<BookStatus> {
         self.lock().books.get(key).map(Book::status)
     }
@@ -388,6 +441,67 @@ impl OcrJobs {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
     }
+
+    /// Try the registry once, without waiting.
+    fn try_lock(&self) -> Option<MutexGuard<'_, Registry>> {
+        match self.shared.registry.try_lock() {
+            Ok(guard) => Some(guard),
+            Err(TryLockError::Poisoned(poison)) => Some(poison.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    }
+
+    /// Try the registry until `deadline`; `None` means the deadline passed first.
+    fn lock_until(&self, deadline: Instant) -> Option<MutexGuard<'_, Registry>> {
+        loop {
+            if let Some(guard) = self.try_lock() {
+                return Some(guard);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return None;
+            }
+            std::thread::sleep((deadline - now).min(Duration::from_millis(5)));
+        }
+    }
+}
+
+/// Apply the run's forced marker to the provisional counts, returning `with_text`.
+fn adjust_for_run(
+    pages: &mut BTreeMap<usize, Entry>,
+    job: &ActiveJob,
+    force: bool,
+    with_text: usize,
+) -> usize {
+    if force {
+        mark_all_pending(pages);
+        // The pages are pending, but any published text they already hold still counts.
+        return with_text;
+    }
+    if let Some(id) = job.forced_id.as_deref() {
+        mark_other_runs_pending(pages, id);
+    }
+    with_text
+}
+
+/// A forced run re-runs every page the curator did not skip.
+fn mark_all_pending(pages: &mut BTreeMap<usize, Entry>) {
+    for entry in pages.values_mut() {
+        if !matches!(entry, Entry::Skipped) {
+            *entry = Entry::Pending;
+        }
+    }
+}
+
+/// An adopted marker re-runs every page whose layer came from another run.
+fn mark_other_runs_pending(pages: &mut BTreeMap<usize, Entry>, id: &str) {
+    for entry in pages.values_mut() {
+        if let Entry::Done { run_id, .. } = entry {
+            if run_id != id {
+                *entry = Entry::Pending;
+            }
+        }
+    }
 }
 
 /// Create `ocr/` when it is missing. An existing directory is fine; a file at that path is a
@@ -404,11 +518,62 @@ fn ensure_ocr_dir(root: &Path) -> Result<(), BookError> {
     }
 }
 
-impl Drop for OcrJobs {
-    fn drop(&mut self) {
-        {
-            let mut reg = self.lock();
-            reg.shutdown = true;
+impl OcrJobs {
+    /// Stop every job and wait up to `timeout` for the workers to exit.
+    ///
+    /// Once the pool is idle, any remaining job is dropped so its cross-instance lock is
+    /// released in this process. A timeout leaves the holders alone: process exit releases
+    /// them, and the next instance takes over.
+    pub(crate) fn stop_all(&self, timeout: Duration) {
+        // The deadline covers the registry wait too, not only the worker wait.
+        let deadline = Instant::now() + timeout;
+        self.request_stop(Some(deadline));
+        let mut live = self
+            .shared
+            .live
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        while *live > 0 {
+            let now = Instant::now();
+            if now >= deadline {
+                return;
+            }
+            let (guard, result) = self
+                .shared
+                .exited
+                .wait_timeout(live, deadline - now)
+                .unwrap_or_else(|poison| poison.into_inner());
+            live = guard;
+            // The last worker can exit exactly as the deadline passes; check before giving up
+            // so its job is still cleared and its lock released.
+            if result.timed_out() && *live > 0 {
+                return;
+            }
+        }
+        drop(live);
+        if let Some(mut reg) = self.lock_until(deadline) {
+            for book in reg.books.values_mut() {
+                let pending = Summary::of(&book.pages, book.with_text).pending;
+                book.state = if pending == 0 {
+                    JobState::Finished
+                } else {
+                    JobState::Idle
+                };
+                book.reason = None;
+                book.job = None;
+            }
+        }
+    }
+
+    /// Signal every worker. `Some(deadline)` waits for the registry only until then;
+    /// `None` tries once, so `Drop` never blocks.
+    fn request_stop(&self, deadline: Option<Instant>) {
+        self.shared.shutdown.store(true, Ordering::SeqCst);
+        let guard = match deadline {
+            Some(deadline) => self.lock_until(deadline),
+            None => self.try_lock(),
+        };
+        if let Some(reg) = guard {
             for book in reg.books.values() {
                 if let Some(job) = &book.job {
                     job.stop.store(true, Ordering::SeqCst);
@@ -416,13 +581,30 @@ impl Drop for OcrJobs {
             }
         }
         self.shared.work.notify_all();
-        for handle in self.workers.drain(..) {
-            let _ = handle.join();
+    }
+}
+
+impl Drop for OcrJobs {
+    fn drop(&mut self) {
+        self.request_stop(None);
+        let live = *self
+            .shared
+            .live
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if live == 0 {
+            for handle in self.workers.drain(..) {
+                let _ = handle.join();
+            }
+        } else {
+            // The process is going away; detaching must not block on a decode.
+            self.workers.clear();
         }
     }
 }
 
 /// The pool size an `OcrJobs` was built with, for a test that checks its bound.
+#[cfg(test)]
 pub(crate) fn worker_count(jobs: &OcrJobs) -> usize {
     jobs.workers.len()
 }

@@ -12,19 +12,22 @@ use crate::ocr::store::{
 
 /// One worker: take turns over the running books until the pool shuts down.
 pub(super) fn run(shared: Arc<Shared>) {
+    let _live = LiveGuard(Arc::clone(&shared));
     let mut reg = shared.lock();
     loop {
         let task = loop {
-            if reg.shutdown {
+            if shared.shutdown.load(Ordering::SeqCst) {
                 return;
             }
             if let Some(task) = reg.pick() {
                 break task;
             }
+            // The timeout covers a shutdown notification that races this wait.
             reg = shared
                 .work
-                .wait(reg)
-                .unwrap_or_else(|poison| poison.into_inner());
+                .wait_timeout(reg, SHUTDOWN_POLL)
+                .unwrap_or_else(|poison| poison.into_inner())
+                .0;
         };
         drop(reg);
         match task {
@@ -33,6 +36,21 @@ pub(super) fn run(shared: Arc<Shared>) {
             Task::Finish(key) => finish(&shared, &key),
         }
         reg = shared.lock();
+    }
+}
+
+/// Decrement the live-worker count on every exit path, including a panic.
+struct LiveGuard(Arc<Shared>);
+
+impl Drop for LiveGuard {
+    fn drop(&mut self) {
+        let mut live = self
+            .0
+            .live
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *live = live.saturating_sub(1);
+        self.0.exited.notify_all();
     }
 }
 
@@ -60,7 +78,9 @@ fn setup(shared: &Shared, key: &Path) {
     };
     sweep_stale(&std::env::temp_dir(), RUN_ORPHAN_AGE);
     if let Err(error) = engine.precheck(&langs()) {
-        return unavailable(shared, key, error.to_string());
+        // The engine exists even though its pre-check failed. Rebuild read-only so the
+        // unavailable snapshot reflects this engine and the current page checksums.
+        return unavailable_after_rebuild(shared, key, &root, &meta, &engine, error.to_string());
     }
     // Hold the per-book mutex from the rebuild through publication, so a forced upgrade
     // cannot publish stale statuses underneath the rebuild.
@@ -569,7 +589,6 @@ fn current_marker(root: &Path) -> Result<Option<String>, BookError> {
 }
 
 struct FinishFacts {
-    root: PathBuf,
     engine: Arc<dyn OcrEngine>,
     pages: BTreeMap<usize, Entry>,
     with_text: usize,
@@ -580,7 +599,6 @@ fn finish_facts(shared: &Shared, key: &Path) -> Option<FinishFacts> {
     let book = reg.books.get(key)?;
     let job = book.job.as_ref()?;
     Some(FinishFacts {
-        root: book.root.clone(),
         engine: job.engine.as_ref().cloned()?,
         pages: book.pages.clone(),
         with_text: book.with_text,
@@ -590,6 +608,7 @@ fn finish_facts(shared: &Shared, key: &Path) -> Option<FinishFacts> {
 /// Write the latest in-memory index once more before an error ends the job, so the disk is
 /// never left behind the counts the registry last published. A failed flush keeps the original
 /// reason; the page files remain the truth and the next start rebuilds.
+#[cfg(test)]
 pub(super) fn flush_final_index(shared: &Shared, key: &Path) {
     let lock = shared.write_lock(key);
     let _guard = lock.lock().unwrap_or_else(|poison| poison.into_inner());
@@ -626,20 +645,56 @@ fn flush_final_index_locked(shared: &Shared, key: &Path) {
     }
 }
 
+/// Rebuild the counts with the located engine, then stop the job `unavailable`.
+///
+/// The rebuilt counts are sent as a progress tick before the terminal state.
+fn unavailable_after_rebuild(
+    shared: &Shared,
+    key: &Path,
+    root: &Path,
+    meta: &BookMeta,
+    engine: &Arc<dyn OcrEngine>,
+    reason: String,
+) {
+    let lock = shared.write_lock(key);
+    let guard = lock.lock().unwrap_or_else(|poison| poison.into_inner());
+    if let Ok(index) = rebuild_index(root, meta, &engine.id()) {
+        let mut reg = shared.lock();
+        if let Some(book) = reg.books.get_mut(key) {
+            book.pages = index.pages;
+            book.with_text = index.summary.with_text;
+        }
+    }
+    unavailable_locked(shared, key, reason, guard, true);
+}
+
 /// Stop the book's job with `unavailable` and keep the reason until the next start.
 fn unavailable(shared: &Shared, key: &Path, reason: String) {
     let lock = shared.write_lock(key);
     let guard = lock.lock().unwrap_or_else(|poison| poison.into_inner());
+    unavailable_locked(shared, key, reason, guard, false);
+}
+
+/// The terminal transition; the caller holds the per-book mutex.
+///
+/// `send_counts` is for a setup failure that rebuilt real counts: the state event has no
+/// counts, so a progress tick must deliver them before `unavailable`.
+fn unavailable_locked(
+    shared: &Shared,
+    key: &Path,
+    reason: String,
+    guard: MutexGuard<'_, ()>,
+    send_counts: bool,
+) {
     flush_final_index_locked(shared, key);
     let mut reg = shared.lock();
-    // A setup failure has published no page list; a zero-total progress event would lie
-    // about the book. Only a job past publication sends terminal counts.
+    // Without a real page list, a zero-total progress event would lie about the book.
     let published = reg
         .books
         .get(key)
         .and_then(|book| book.job.as_ref())
         .is_some_and(|job| matches!(job.phase, Phase::Pages | Phase::Done));
-    if published {
+    if published || send_counts {
         push_progress_locked(&mut reg, key, true);
     }
     {

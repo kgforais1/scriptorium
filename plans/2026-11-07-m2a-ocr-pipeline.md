@@ -501,15 +501,16 @@ M2a adds only status, since showing text is M2b:
 - The home screen has no book list until M5, so status shows in the reader. `ReaderHeader`, beside the page indicator,
   shows "Reading text… 34 of 202" while the job runs, and "Text ready" or "Text ready, 1 page
   failed" after.
-- `ReaderHeader` gets a "Text" button with three actions. "Recognise text again" calls
+- `ReaderHeader` gets a **Text** menu with three items. **Recognise text again** calls
   `run_ocr` with `force: true`, so it redoes every page that is not skipped, even unchanged
-  ones. "Stop" calls `cancel_ocr`. "Resume" appears whenever no job is running or
-  cancelling, that is when the state is `idle`, `finished`, or `unavailable`, and some page is
-  `pending` or `failed`. That covers a stopped run, a finished run with failures, a crashed run, a
-  book that was never OCRed, and an engine or disk problem that has since been fixed. It calls `run_ocr` with
-  `force: false`, so it does only unfinished pages. A frontend test covers each action, that
-  Resume stays hidden while `cancelling` or `busy`, that Resume after `unavailable` calls
-  `run_ocr` with `force: false`, and that the 5-second poll replaces `idle` with `busy`.
+  ones. **Stop** calls `cancel_ocr`. **Resume** is enabled only in `idle`, `finished`, or
+  `unavailable` when some page is `pending` or `failed`, and is disabled while `running`,
+  `cancelling`, or `busy`. That covers a stopped run, a finished run with failures, a crashed
+  run, a book that was never OCRed, and an engine or disk problem that has since been fixed.
+  Resume calls `run_ocr` with `force: false`, so it does only unfinished pages. Frontend tests
+  cover each action, that Resume is disabled while `cancelling` or `busy`, that Resume after
+  `unavailable` calls `run_ocr` with `force: false`, and that the 5-second poll replaces
+  `idle` with `busy`.
 - Errors map through `src/lib/errors.ts` like the existing kinds.
 
 ### Bundling Tesseract

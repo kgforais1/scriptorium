@@ -17,7 +17,6 @@ use std::path::Path;
 /// A local job, a held `unavailable`, or a failed engine locate returns the registry snapshot.
 /// Otherwise the query opens and verifies the book, rebuilds the index under the per-book
 /// mutex, and reports `finished` when nothing is pending, `idle` when something is.
-#[cfg_attr(not(test), allow(dead_code))] // Phase 4 Chunk 5's `ocr_status` is the caller.
 pub(crate) fn book_status(root: &Path, jobs: &OcrJobs) -> Result<BookStatus, BookError> {
     let key = canonical_key(root)?;
     if let Some(status) = jobs.live_status(&key) {

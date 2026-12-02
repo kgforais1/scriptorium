@@ -9,6 +9,7 @@ import { ReaderHeader } from "./ReaderHeader";
 import { ReaderStatus } from "./ReaderStatus";
 import { useBookSession } from "./useBookSession";
 import { useEngine } from "./useEngine";
+import { useOcrStatus } from "./useOcrStatus";
 import { usePageNotes } from "./usePageNotes";
 import { useEscape, usePageKeys } from "./useReaderKeys";
 import { useReducedMotion } from "./useReducedMotion";
@@ -38,6 +39,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
   const { save } = session;
   const notes = usePageNotes(pageCount, openedSpread, change);
   const { spreadChanged } = notes;
+  const ocr = useOcrStatus(book.root);
 
   const onChange = useCallback(
     (next: EngineChange) => {
@@ -82,7 +84,17 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
         />
       )}
       <ReaderStatus empty={pageCount === 0} loading={status === "loading"} error={status === "error" ? error : null} />
-      <ReaderHeader title={book.title} indicator={indicator} closing={session.closing} onClose={() => void session.close()} />
+      <ReaderHeader
+        title={book.title}
+        indicator={indicator}
+        closing={session.closing}
+        onClose={() => void session.close()}
+        ocr={ocr.view}
+        ocrError={ocr.error}
+        onRerun={ocr.rerun}
+        onStop={ocr.stop}
+        onResume={ocr.resume}
+      />
       <ReaderBar
         spread={shown}
         spreads={spreads}

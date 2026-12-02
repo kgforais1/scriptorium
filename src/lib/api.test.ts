@@ -18,6 +18,11 @@ import {
   onIngestProgress,
   latestSaveSeq,
   onProgressSaved,
+  runOcr,
+  cancelOcr,
+  ocrStatus,
+  onOcrProgress,
+  onOcrState,
   openBook,
   pageUrl,
   pickFolder,
@@ -212,5 +217,50 @@ describe("pageUrl", () => {
     convertFileSrc.mockReturnValue("asset://localhost/x");
     expect(pageUrl("/x")).toBe("asset://localhost/x");
     expect(convertFileSrc).toHaveBeenCalledWith("/x");
+  });
+});
+
+
+describe("ocr commands", () => {
+  it("runOcr sends root and force", async () => {
+    invoke.mockResolvedValue({});
+    await runOcr("/r", true);
+    expect(invoke).toHaveBeenCalledWith("run_ocr", { root: "/r", force: true });
+  });
+
+  it("cancelOcr sends root", async () => {
+    invoke.mockResolvedValue({});
+    await cancelOcr("/r");
+    expect(invoke).toHaveBeenCalledWith("cancel_ocr", { root: "/r" });
+  });
+
+  it("ocrStatus sends root", async () => {
+    invoke.mockResolvedValue({});
+    await ocrStatus("/r");
+    expect(invoke).toHaveBeenCalledWith("ocr_status", { root: "/r" });
+  });
+});
+
+describe("ocr listeners", () => {
+  it("forwards progress and returns unlisten", async () => {
+    const unlisten = vi.fn();
+    listen.mockResolvedValue(unlisten);
+    const cb = vi.fn();
+    await expect(onOcrProgress(cb)).resolves.toBe(unlisten);
+    expect(listen.mock.calls[0][0]).toBe("ocr-progress");
+    const tick = { root: "/r", seq: 2, done: 1, failed: 0, total: 5 };
+    listen.mock.calls[0][1]({ payload: tick });
+    expect(cb).toHaveBeenCalledWith(tick);
+  });
+
+  it("forwards state events and returns unlisten", async () => {
+    const unlisten = vi.fn();
+    listen.mockResolvedValue(unlisten);
+    const cb = vi.fn();
+    await expect(onOcrState(cb)).resolves.toBe(unlisten);
+    expect(listen.mock.calls[0][0]).toBe("ocr-state");
+    const event = { root: "/r", seq: 3, state: "finished" };
+    listen.mock.calls[0][1]({ payload: event });
+    expect(cb).toHaveBeenCalledWith(event);
   });
 });

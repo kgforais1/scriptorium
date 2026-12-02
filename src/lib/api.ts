@@ -6,6 +6,9 @@ import type {
   CreateBookArgs,
   FolderInfo,
   IngestProgress,
+  OcrProgress,
+  OcrStateEvent,
+  OcrStatus,
   ProgressSaved,
   SaveOutcome,
 } from "./bookTypes";
@@ -190,4 +193,64 @@ export function pickFolder(): Promise<string | null> {
  */
 export function pageUrl(path: string): string {
   return convertFileSrc(path);
+}
+
+
+/**
+ * Starts OCR for an open book, or joins/upgrades its running job.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param force - Re-run every non-skipped page instead of only unfinished pages.
+ * @returns The book's OCR snapshot. Rejects with a `CommandError`.
+ */
+export function runOcr(root: string, force: boolean): Promise<OcrStatus> {
+  return call<OcrStatus>("run_ocr", { root, force });
+}
+
+/**
+ * Asks the book's OCR job to stop. With no local job this changes nothing.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @returns The book's OCR snapshot. Rejects with a `CommandError`.
+ */
+export function cancelOcr(root: string): Promise<OcrStatus> {
+  return call<OcrStatus>("cancel_ocr", { root });
+}
+
+/**
+ * Reads a book's OCR state without starting a job.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @returns The book's OCR snapshot. Rejects with a `CommandError`.
+ */
+export function ocrStatus(root: string): Promise<OcrStatus> {
+  return call<OcrStatus>("ocr_status", { root });
+}
+
+/**
+ * Listens for throttled OCR progress.
+ *
+ * @param cb - Called with every progress event.
+ * @returns A function that stops listening.
+ */
+export function onOcrProgress(cb: (progress: OcrProgress) => void): Promise<() => void> {
+  return guarded(() =>
+    listen<OcrProgress>("ocr-progress", (event) => {
+      cb(event.payload);
+    }),
+  );
+}
+
+/**
+ * Listens for OCR lifecycle changes.
+ *
+ * @param cb - Called with every state event.
+ * @returns A function that stops listening.
+ */
+export function onOcrState(cb: (state: OcrStateEvent) => void): Promise<() => void> {
+  return guarded(() =>
+    listen<OcrStateEvent>("ocr-state", (event) => {
+      cb(event.payload);
+    }),
+  );
 }
