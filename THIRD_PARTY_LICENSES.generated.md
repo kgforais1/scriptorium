@@ -7704,7 +7704,7 @@ the following restrictions:
 
 Each package's licence text is copied from the LICENSE file it ships.
 
-### @tauri-apps/api 2.12.4
+### @tauri-apps/api 2.12.5
 
 Licence: Apache-2.0 OR MIT (https://github.com/tauri-apps/tauri#readme)
 
