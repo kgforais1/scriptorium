@@ -100,8 +100,11 @@ python3 scripts/ocr_spike.py --score-book "tmp/fixtures/princess-and-goblin.book
 ```
 
 The package directory name is the book prefix; `--book <name>` overrides it when the package
-name differs from the fixture prefix. The command reads only the `<book>-<NNNN>.txt` files
-present under `--truth`, so a 202-page book with six checked pages scores those six. `NNNN` is
+name differs from the fixture prefix. The command reads only files literally named
+`<book>-<digits>.txt` under `--truth`, so a 202-page book with six checked pages scores those
+six and unrelated files are ignored. Score a preserved run while no OCR job is changing it:
+this scorer does not take the app's per-book book lock, so a concurrent job could mix text from
+two states. `NNNN` is
 the zero-based page index: corpus pages are imported in file order, and `originals/` is
 renumbered, so a stored original's filename is not a source leaf. Published text follows the
 app's order: a v0 `{source, text}` page is read as its text, then `curator`, `ocr`, `pdf`. Page

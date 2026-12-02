@@ -704,7 +704,9 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   `NNNN`: the corpus is imported in file order, while `originals/` is renumbered from zero and
   does not preserve a source leaf. An index outside the book is an error.
   It scores exactly the `<book>-<NNNN>.txt` files present under `--truth` for the requested
-  book; pages without a truth file are ignored.
+  book, matching the book name as a literal prefix and an ASCII decimal suffix; pages without
+  a truth file are ignored. `meta.json` is size- and shape-checked, and a malformed OCR or PDF
+  layer is an error rather than an empty page.
   It reads that page's `ocr/<page>.json` using the app's numbering, with width
   `max(4, len(str(page_count - 1)))` and `str(index).zfill(width)`, and takes the published text
   in the app's precedence order `curator`, `ocr`, `pdf`. A v0 `{source, text}` page file is read
@@ -712,16 +714,19 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   valid UTF-8 is exit 2; an empty layer is an empty page and scores as such. Both sides are
   whitespace-normalised, then it sums character and word edit distances and prints one row with
   the book name, page count, CER, and WER. An all-empty reference with non-empty output scores
-  100%, not 0%. `--json` writes the summary and per-page records. A truth file that maps outside
-  the book is an error. The 12 pages span two books, so the command is run once per book; the
-  engine-comparison mode is unchanged.
+  100%, not 0%. `--json` writes the summary and per-page records through a temporary sibling, so
+  an interruption cannot truncate an existing file. A truth file that maps outside the book, or
+  two paddings of one index, is an error. The 12 pages span two books, so the command is run
+  once per book; the engine-comparison mode is unchanged. The scorer is documented for a
+  preserved run with no job writing the package, because it does not take the app's book lock.
 - **Docs.** `docs/ocr.md` loses "No command or UI uses them yet", gains a "Scoring a book"
   section with the exact command and the page-index rule, and records the Chunk 5 CER/WER per
   book once the preserved 202-page run is available. If the run is not available, the section
   records that prerequisite rather than a number.
 - **Tests and checks.** Python unit tests cover page-index selection, book-prefix override,
-  `curator`/`ocr`/`pdf` and v0 text, out-of-range truth, duplicate page indices, missing page
-  files, bad metadata shapes, invalid UTF-8, zero-reference scoring, and CER/WER totals. Ruff and basedpyright cover the
+  `curator`/`ocr`/`pdf` and v0 text, literal truth selection, out-of-range and duplicate page
+  indices, missing page files, bad metadata shapes, invalid UTF-8, malformed OCR/PDF layers,
+  zero-reference scoring, atomic JSON output, and CER/WER totals. Ruff and basedpyright cover the
   script and tests.
   Rust: `cargo build --locked --features dev-tools --bin ocr_page` succeeds, and
   `cargo build --locked --release` succeeds and produces no `target/release/ocr_page`. The

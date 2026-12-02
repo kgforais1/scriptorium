@@ -305,6 +305,25 @@ class Main(unittest.TestCase):
             )
         self.assertIn("Rebuild them", out)
 
+    def test_score_book_book_override_from_cli(self) -> None:
+        """The --book override flows through main, not just score_book."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(
+                Path(tmp), "package-name", [{}], {0: "x"}, truth_name="fixture-book"
+            )
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            out, _ = self._run(
+                [
+                    "--score-book",
+                    str(package),
+                    "--book",
+                    "fixture-book",
+                    "--truth",
+                    str(truth),
+                ]
+            )
+        self.assertIn("fixture-book", out)
+
     def test_invalid_utf8_book_files_exit_two(self) -> None:
         """Invalid UTF-8 in metadata or a mapped page is a scoring error, not a traceback."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -330,7 +349,7 @@ class Main(unittest.TestCase):
 
     def test_bad_metadata_shapes_exit_two(self) -> None:
         """A non-object or page-less meta.json is a scoring error, not a traceback."""
-        for meta in ([], {"pages": 1}):
+        for meta in ([], {"pages": 1}, {"pages": [{}], "sources": 1}):
             with tempfile.TemporaryDirectory() as tmp:
                 package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
                 (package / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -411,6 +430,30 @@ class BookScoring(unittest.TestCase):
         self.assertEqual(spike.page_filename(5, 9), "0005.json")
         self.assertEqual(spike.page_filename(5, 10_001), "00005.json")
 
+    def test_published_text_malformed_ocr_or_pdf_errors(self) -> None:
+        """A malformed closed layer must not score as empty text."""
+        with self.assertRaisesRegex(spike.BookScoreError, "malformed ocr layer"):
+            spike.published_text({"layers": {"ocr": {}}})
+        with self.assertRaisesRegex(spike.BookScoreError, "malformed pdf layer"):
+            spike.published_text({"layers": {"pdf": {"text": 7}}})
+        self.assertEqual(
+            spike.published_text({"layers": {"ocr": {"text": "ok"}, "curator": {"not": "text"}}}),
+            "ok",
+        )
+
+    def test_select_truth_matches_only_exact_digit_suffixes(self) -> None:
+        """Literal enumeration ignores other books and nonnumeric book-prefixed names."""
+        with tempfile.TemporaryDirectory() as tmp:
+            truth = Path(tmp)
+            (truth / "my-book-0000.txt").write_text("x", encoding="utf-8")
+            (truth / "my-book-notes.txt").write_text("wrong", encoding="utf-8")
+            (truth / "my-book-two-0001.txt").write_text("wrong", encoding="utf-8")
+            (truth / "my-book-².txt").write_text("wrong", encoding="utf-8")
+            selected = spike.select_truth(truth, "my-book", 1)
+        self.assertEqual(
+            [(name, index, text) for name, index, text in selected], [("my-book-0000.txt", 0, "x")]
+        )
+
     def test_published_text_precedence(self) -> None:
         """Curator wins over OCR, which wins over PDF."""
         self.assertEqual(
@@ -444,6 +487,23 @@ class BookScoring(unittest.TestCase):
         self.assertAlmostEqual(result["cer"], 1 / 5)
         self.assertAlmostEqual(result["wer"], 1 / 2)
         self.assertEqual(result["pages"][0]["page"], 0)
+
+    def test_bad_sources_shape_exits_two(self) -> None:
+        """A non-list sources value is a scoring error."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+            meta = {"pages": [{}], "sources": 1}
+            (package / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+            with self.assertRaisesRegex(spike.BookScoreError, "sources is not a list"):
+                spike.score_book(package, truth, None)
+
+    def test_write_json_report_is_atomic(self) -> None:
+        """The report is replaced from a temporary sibling and leaves no temp file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report.json"
+            spike.write_json_report(report, {"ok": True})
+            self.assertEqual(json.loads(report.read_text(encoding="utf-8")), {"ok": True})
+            self.assertFalse((Path(tmp) / ".report.json.tmp").exists())
 
     def test_duplicate_page_indices_are_an_error(self) -> None:
         """Two paddings of one page index cannot both be scored."""

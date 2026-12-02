@@ -284,6 +284,17 @@ def reference_rate(num: int, den: int) -> float:
     return 0.0 if num == 0 else 1.0
 
 
+def write_json_report(path: Path, value: Any) -> None:
+    """Write JSON atomically, so an interruption cannot truncate an existing report."""
+    temp = path.with_name(f".{path.name}.tmp")
+    try:
+        temp.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+        temp.replace(path)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
 def format_table(results: List[EngineResult]) -> str:
     """Render the results as a fixed-width text table."""
     head = f"{'engine':<16}{'CER':>8}{'WER':>8}{'plain CER':>11}{'invented':>10}{'s/page':>9}"
@@ -324,10 +335,34 @@ class BookScoreError(Exception):
     """A book package or its ground-truth set cannot be scored."""
 
 
+META_MAX_BYTES = 1_000_000
+
+
 def page_filename(index: int, page_count: int) -> str:
     """The app's zero-padded page file name, at least four digits."""
     width = max(4, len(str(page_count - 1)))
     return f"{str(index).zfill(width)}.json"
+
+
+def curator_text(layer: Any) -> Optional[str]:
+    """The curator layer's text, or None; its shape is open, so absence is not malformed."""
+    return (
+        layer.get("text")
+        if isinstance(layer, dict) and isinstance(layer.get("text"), str)
+        else None
+    )
+
+
+def closed_layer_text(layers: Dict[str, Any]) -> str:
+    """OCR or PDF text; a present but malformed closed layer is an error."""
+    for name in ("ocr", "pdf"):
+        if name not in layers:
+            continue
+        layer = layers[name]
+        if not isinstance(layer, dict) or not isinstance(layer.get("text"), str):
+            raise BookScoreError(f"page file has a malformed {name} layer")
+        return layer["text"]
+    return ""
 
 
 def published_text(page: Dict[str, Any]) -> str:
@@ -337,18 +372,21 @@ def published_text(page: Dict[str, Any]) -> str:
         if "source" in page and isinstance(page.get("text"), str):
             return page["text"]
         raise BookScoreError("page file has no layers object")
-    for name in ("curator", "ocr", "pdf"):
-        layer = layers.get(name)
-        if isinstance(layer, dict) and isinstance(layer.get("text"), str):
-            return layer["text"]
-    return ""
+    if "curator" in layers:
+        curator = curator_text(layers["curator"])
+        if curator is not None:
+            return curator
+    return closed_layer_text(layers)
 
 
 def read_book(package: Path) -> List[Any]:
     """Read a book's pages, or raise a scoring error."""
     meta_path = package / "meta.json"
     try:
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        raw = meta_path.read_bytes()
+        if len(raw) > META_MAX_BYTES:
+            raise BookScoreError(f"{meta_path} is larger than {META_MAX_BYTES} bytes")
+        meta = json.loads(raw.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise BookScoreError(f"cannot read {meta_path}: {exc}") from exc
     if not isinstance(meta, dict):
@@ -356,21 +394,30 @@ def read_book(package: Path) -> List[Any]:
     pages = meta.get("pages")
     if not isinstance(pages, list) or not pages:
         raise BookScoreError(f"{meta_path} has no pages")
+    sources = meta.get("sources")
+    if sources is not None and not isinstance(sources, list):
+        raise BookScoreError(f"{meta_path} sources is not a list")
     return pages
 
 
 def select_truth(truth_dir: Path, name: str, page_count: int) -> List[Tuple[str, int, str]]:
     """Read the truth files for ``name``; each numeric suffix is its page index."""
-    truth_files = sorted(truth_dir.glob(f"{name}-*.txt"))
+    prefix = f"{name}-"
+    truth_files = sorted(
+        path
+        for path in truth_dir.iterdir()
+        if path.is_file()
+        and path.suffix == ".txt"
+        and path.stem.startswith(prefix)
+        and (suffix := path.stem[len(prefix) :]).isascii()
+        and suffix.isdigit()
+    )
     if not truth_files:
         raise BookScoreError(f"no ground-truth files named {name}-*.txt in {truth_dir}")
     selected: List[Tuple[str, int, str]] = []
     seen: set[int] = set()
     for path in truth_files:
-        suffix = path.stem[len(name) + 1 :]
-        if not suffix.isdigit():
-            raise BookScoreError(f"ground-truth file has no numeric leaf: {path.name}")
-        index = int(suffix)
+        index = int(path.stem[len(prefix) :])
         if index in seen:
             raise BookScoreError(f"duplicate ground-truth page {index}")
         seen.add(index)
@@ -494,7 +541,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             sys.exit(2)
         print(format_book_score(result))
         if args.json:
-            args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            write_json_report(args.json, result)
         return
     pages, missing = load_pages(args.truth, args.corpus)
     # An empty custom directory is a notice; the default set must be complete, so it falls
@@ -524,9 +571,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         results.append(score_engine(name, recognize, pages, args.plain))
     print(format_table(results))
     if args.json:
-        args.json.write_text(
-            json.dumps([r.__dict__ for r in results], indent=2) + "\n", encoding="utf-8"
-        )
+        write_json_report(args.json, [r.__dict__ for r in results])
 
 
 if __name__ == "__main__":
