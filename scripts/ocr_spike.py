@@ -41,7 +41,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import statistics
 import subprocess
@@ -278,6 +277,13 @@ def ratio(num: int, den: int) -> float:
     return num / den if den else 0.0
 
 
+def reference_rate(num: int, den: int) -> float:
+    """An error rate for scoring: a non-empty output over empty truth is 100%."""
+    if den:
+        return num / den
+    return 0.0 if num == 0 else 1.0
+
+
 def format_table(results: List[EngineResult]) -> str:
     """Render the results as a fixed-width text table."""
     head = f"{'engine':<16}{'CER':>8}{'WER':>8}{'plain CER':>11}{'invented':>10}{'s/page':>9}"
@@ -325,9 +331,11 @@ def page_filename(index: int, page_count: int) -> str:
 
 
 def published_text(page: Dict[str, Any]) -> str:
-    """The app's published text: curator, then OCR, then PDF; empty when none."""
+    """The app's published text: v0 text or curator, then OCR, then PDF."""
     layers = page.get("layers")
     if not isinstance(layers, dict):
+        if "source" in page and isinstance(page.get("text"), str):
+            return page["text"]
         raise BookScoreError("page file has no layers object")
     for name in ("curator", "ocr", "pdf"):
         layer = layers.get(name)
@@ -336,56 +344,23 @@ def published_text(page: Dict[str, Any]) -> str:
     return ""
 
 
-def source_leaf(index: int, page: Dict[str, Any], sources: Dict[str, Any]) -> int:
-    """The source leaf for a page: frame, then source-file digits, then page index."""
-    source = page.get("source")
-    if isinstance(source, dict):
-        frame = source.get("frame")
-        if isinstance(frame, int) and frame >= 0:
-            return frame
-        ref = source.get("ref")
-        entry = sources.get(ref) if isinstance(ref, str) else None
-        file_name = entry.get("file") if isinstance(entry, dict) else None
-        if isinstance(file_name, str):
-            digits = re.findall(r"\d+", Path(file_name).stem)
-            if digits:
-                return int(digits[-1])
-    return index
-
-
-def read_book(package: Path) -> Tuple[List[Any], Dict[str, Any]]:
-    """Read a book's pages and source map, or raise a scoring error."""
+def read_book(package: Path) -> List[Any]:
+    """Read a book's pages, or raise a scoring error."""
     meta_path = package / "meta.json"
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise BookScoreError(f"cannot read {meta_path}: {exc}") from exc
+    if not isinstance(meta, dict):
+        raise BookScoreError(f"{meta_path} is not a book object")
     pages = meta.get("pages")
     if not isinstance(pages, list) or not pages:
         raise BookScoreError(f"{meta_path} has no pages")
-    sources = {
-        entry["id"]: entry
-        for entry in (meta.get("sources") or [])
-        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
-    }
-    return pages, sources
+    return pages
 
 
-def leaf_map(meta_path: Path, pages: List[Any], sources: Dict[str, Any]) -> Dict[int, int]:
-    """Map every page's source leaf to its zero-based index."""
-    leaves: Dict[int, int] = {}
-    for index, page in enumerate(pages):
-        if not isinstance(page, dict):
-            raise BookScoreError(f"{meta_path} page {index} is not an object")
-        leaf = source_leaf(index, page, sources)
-        if leaf in leaves:
-            raise BookScoreError(f"two pages share source leaf {leaf}")
-        leaves[leaf] = index
-    return leaves
-
-
-def select_truth(truth_dir: Path, name: str, leaves: Dict[int, int]) -> List[Tuple[str, int, str]]:
-    """Read the truth files for ``name`` and pair each with its page index."""
+def select_truth(truth_dir: Path, name: str, page_count: int) -> List[Tuple[str, int, str]]:
+    """Read the truth files for ``name``; each numeric suffix is its page index."""
     truth_files = sorted(truth_dir.glob(f"{name}-*.txt"))
     if not truth_files:
         raise BookScoreError(f"no ground-truth files named {name}-*.txt in {truth_dir}")
@@ -395,17 +370,17 @@ def select_truth(truth_dir: Path, name: str, leaves: Dict[int, int]) -> List[Tup
         suffix = path.stem[len(name) + 1 :]
         if not suffix.isdigit():
             raise BookScoreError(f"ground-truth file has no numeric leaf: {path.name}")
-        leaf = int(suffix)
-        if leaf in seen:
-            raise BookScoreError(f"duplicate ground-truth leaf {leaf}")
-        seen.add(leaf)
-        if leaf not in leaves:
-            raise BookScoreError(f"{path.name} maps to no page (leaf {leaf})")
+        index = int(suffix)
+        if index in seen:
+            raise BookScoreError(f"duplicate ground-truth page {index}")
+        seen.add(index)
+        if index >= page_count:
+            raise BookScoreError(f"{path.name} maps to no page (leaf {index})")
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
             raise BookScoreError(f"cannot read {path}: {exc}") from exc
-        selected.append((path.name, leaves[leaf], text))
+        selected.append((path.name, index, text))
     return selected
 
 
@@ -447,17 +422,16 @@ def score_selected(
         )
     return {
         "pages": records,
-        "cer": ratio(totals["c_err"], totals["c_len"]),
-        "wer": ratio(totals["w_err"], totals["w_len"]),
+        "cer": reference_rate(totals["c_err"], totals["c_len"]),
+        "wer": reference_rate(totals["w_err"], totals["w_len"]),
     }
 
 
 def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str, Any]:
     """Score a package's published text against the matching ground-truth files."""
     name = book or package.name.removesuffix(".book")
-    pages, sources = read_book(package)
-    leaves = leaf_map(package / "meta.json", pages, sources)
-    selected = select_truth(truth_dir, name, leaves)
+    pages = read_book(package)
+    selected = select_truth(truth_dir, name, len(pages))
     result = score_selected(package, selected, len(pages))
     result["book"] = name
     return result

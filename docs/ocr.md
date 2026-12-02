@@ -101,12 +101,13 @@ python3 scripts/ocr_spike.py --score-book "tmp/fixtures/princess-and-goblin.book
 
 The package directory name is the book prefix; `--book <name>` overrides it when the package
 name differs from the fixture prefix. The command reads only the `<book>-<NNNN>.txt` files
-present under `--truth`, so a 202-page book with six checked pages scores those six. A page's
-source leaf comes from `source.frame` first (multi-frame originals), then the last digit run in
-the linked source file's basename, then the page index for a package with no source link.
-Published text follows the app's order: `curator`, then `ocr`, then `pdf`. Page files use the
-app's numbering (`max(4, pages - 1 digits)`), and both sides are whitespace-normalised before
-CER and WER are summed.
+present under `--truth`, so a 202-page book with six checked pages scores those six. `NNNN` is
+the zero-based page index: corpus pages are imported in file order, and `originals/` is
+renumbered, so a stored original's filename is not a source leaf. Published text follows the
+app's order: a v0 `{source, text}` page is read as its text, then `curator`, `ocr`, `pdf`. Page
+files use the app's numbering (`max(4, pages - 1 digits)`), and both sides are
+whitespace-normalised before CER and WER are summed. An all-empty reference with non-empty
+output scores 100%, not 0%.
 
 The 12 spike pages span two books, so run the command once per book. The Chunk 5 preserved
 202-page run has not been produced yet; once it exists, score both books with the commands above

@@ -700,29 +700,29 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   exits non-zero on failure. It reads no app state and calls no Tauri command.
 - **Book scorer.** `scripts/ocr_spike.py` gains `--score-book <package>` and an optional
   `--book <name>` (default: the package directory name, without a `.book` suffix). It reads
-  `meta.json`, maps each page's source leaf to its zero-based page index:
-  1. `source.frame` when present, which is the zero-based frame of a multi-frame original, such
-     as a PDF whose pages all share `originals/0000.pdf`;
-  2. otherwise the last digit run in the matching `sources[].file` basename, such as
-     `originals/...0013.jp2` → leaf `13`;
-  3. otherwise the page index itself when the package has no source link.
+  `meta.json` for the page count and treats `<book>-<NNNN>.txt` as the zero-based page index
+  `NNNN`: the corpus is imported in file order, while `originals/` is renumbered from zero and
+  does not preserve a source leaf. An index outside the book is an error.
   It scores exactly the `<book>-<NNNN>.txt` files present under `--truth` for the requested
-  book; pages without a truth file are ignored. Each selected file must map to exactly one page.
+  book; pages without a truth file are ignored.
   It reads that page's `ocr/<page>.json` using the app's numbering, with width
   `max(4, len(str(page_count - 1)))` and `str(index).zfill(width)`, and takes the published text
-  in the app's precedence order `curator`, `ocr`, `pdf`. A mapped page whose file is missing or
-  unreadable is exit 2; an empty layer is an empty page and scores as such. Both sides are
+  in the app's precedence order `curator`, `ocr`, `pdf`. A v0 `{source, text}` page file is read
+  as its text, like `store::read_page`. A mapped page whose file is missing, unreadable, or not
+  valid UTF-8 is exit 2; an empty layer is an empty page and scores as such. Both sides are
   whitespace-normalised, then it sums character and word edit distances and prints one row with
-  the book name, page count, CER, and WER. `--json` writes the summary and per-page records.
-  Duplicate leaf numbers or a truth file that maps to no page are errors. The 12 pages span two
-  books, so the command is run once per book; the engine-comparison mode is unchanged.
+  the book name, page count, CER, and WER. An all-empty reference with non-empty output scores
+  100%, not 0%. `--json` writes the summary and per-page records. A truth file that maps outside
+  the book is an error. The 12 pages span two books, so the command is run once per book; the
+  engine-comparison mode is unchanged.
 - **Docs.** `docs/ocr.md` loses "No command or UI uses them yet", gains a "Scoring a book"
-  section with the exact command and the source-leaf mapping rule, and records the Chunk 5
-  CER/WER per book once the preserved 202-page run is available. If the run is not available,
-  the section records that prerequisite rather than a number.
-- **Tests and checks.** Python unit tests cover source-leaf and frame mapping, the page-index
-  fallback, book-prefix selection, `curator`/`ocr`/`pdf` precedence, duplicate/missing leaves,
-  missing page files, and CER/WER totals. Ruff and basedpyright cover the script and tests.
+  section with the exact command and the page-index rule, and records the Chunk 5 CER/WER per
+  book once the preserved 202-page run is available. If the run is not available, the section
+  records that prerequisite rather than a number.
+- **Tests and checks.** Python unit tests cover page-index selection, book-prefix override,
+  `curator`/`ocr`/`pdf` and v0 text, out-of-range truth, duplicate page indices, missing page
+  files, bad metadata shapes, invalid UTF-8, zero-reference scoring, and CER/WER totals. Ruff and basedpyright cover the
+  script and tests.
   Rust: `cargo build --locked --features dev-tools --bin ocr_page` succeeds, and
   `cargo build --locked --release` succeeds and produces no `target/release/ocr_page`. The
   feature is not enabled in normal test or release builds.
