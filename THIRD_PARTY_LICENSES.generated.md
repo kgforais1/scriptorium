@@ -432,7 +432,7 @@ Used by:
 
 Used by:
 - dpi 0.1.2
-- tao 0.37.2
+- tao 0.37.3
 
 ~~~~text
 Apache License
@@ -773,7 +773,7 @@ Used by:
 
 Used by:
 - alloc-no-stdlib 3.0.0
-- brotli 9.1.1
+- brotli 9.1.3
 
 ~~~~text
 Copyright (c) 2016 Dropbox, Inc.
@@ -1032,7 +1032,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- brotli 9.1.1
+- brotli 9.1.3
 
 ~~~~text
 Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
@@ -1212,7 +1212,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- mio 1.2.4
+- mio 1.2.5
 
 ~~~~text
 Copyright (c) 2014 Carl Lerche and other MIO contributors
@@ -1316,7 +1316,7 @@ Used by:
 - num-traits 0.2.19
 - num 0.4.3
 - regex-automata 0.4.18
-- regex-syntax 0.8.11
+- regex-syntax 0.8.12
 - regex 1.13.1
 
 ~~~~text
@@ -1487,7 +1487,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- hyper 1.12.0
+- hyper 1.13.0
 
 ~~~~text
 Copyright (c) 2014-2026 Sean McArthur
@@ -1517,8 +1517,8 @@ THE SOFTWARE.
 Used by:
 - either 1.19.0
 - itertools 0.15.0
-- serde_with 3.24.0
-- serde_with_macros 3.24.0
+- serde_with 3.25.0
+- serde_with_macros 3.25.0
 
 ~~~~text
 Copyright (c) 2015
@@ -1552,7 +1552,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- plist 1.10.3
+- plist 1.10.5
 
 ~~~~text
 Copyright (c) 2015 Edward Barnard
@@ -2550,7 +2550,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- bytes 1.12.1
+- bytes 1.12.2
 
 ~~~~text
 Copyright (c) 2018 Carl Lerche
@@ -2680,7 +2680,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- ahash 0.8.12
+- ahash 0.8.15
 
 ~~~~text
 Copyright (c) 2018 Tom Kaitchuck
@@ -2974,7 +2974,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- bumpalo 3.20.3
+- bumpalo 3.20.4
 
 ~~~~text
 Copyright (c) 2019 Nick Fitzgerald
@@ -3538,7 +3538,7 @@ Used by:
 - toml_edit 0.19.15
 - toml_edit 0.20.2
 - toml_edit 0.25.13+spec-1.1.0
-- toml_parser 1.1.5+spec-1.1.0
+- toml_parser 1.1.7+spec-1.1.0
 - toml_writer 1.2.0+spec-1.1.0
 
 ~~~~text
@@ -3625,7 +3625,7 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- lcms2 6.2.0
+- lcms2 6.3.0
 
 ~~~~text
 Copyright (c) Kornel Lesiński
@@ -3783,8 +3783,8 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- zerocopy-derive 0.8.63
-- zerocopy 0.8.63
+- zerocopy-derive 0.8.66
+- zerocopy 0.8.66
 
 ~~~~text
 Copyright 2023 The Fuchsia Authors
@@ -3813,6 +3813,34 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+
+~~~~
+
+### MIT License
+
+Used by:
+- email_address 0.2.10
+
+~~~~text
+Copyright 2025 Simon Johnston <johnstonskj@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ~~~~
 
@@ -3960,12 +3988,12 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- tauri-codegen 2.7.4
-- tauri-macros 2.7.4
-- tauri-runtime-wry 2.12.3
-- tauri-runtime 2.12.2
-- tauri-utils 2.10.2
-- tauri 2.12.5
+- tauri-codegen 2.7.6
+- tauri-macros 2.7.6
+- tauri-runtime-wry 2.12.5
+- tauri-runtime 2.12.4
+- tauri-utils 2.10.4
+- tauri 2.12.7
 
 ~~~~text
 MIT License
@@ -4177,7 +4205,7 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- crc32fast 1.5.5
+- crc32fast 1.5.6
 
 ~~~~text
 MIT License
@@ -4323,36 +4351,6 @@ Used by:
 MIT License
 
 Copyright (c) 2019 Peter Glotfelty
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-~~~~
-
-### MIT License
-
-Used by:
-- email_address 0.2.9
-
-~~~~text
-MIT License
-
-Copyright (c) 2019 Simon Johnston
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -4866,7 +4864,7 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- lcms2-sys 4.0.7
+- lcms2-sys 4.2.0
 
 ~~~~text
 MIT License
@@ -4993,7 +4991,7 @@ SOFTWARE.
 
 Used by:
 - block2 0.6.2
-- brotli-decompressor 6.3.2
+- brotli-decompressor 6.4.1
 - cesu8 1.1.0
 - chrono 0.4.45
 - dispatch2 0.3.1
@@ -5023,7 +5021,7 @@ Used by:
 - objc2-user-notifications 0.3.2
 - objc2-web-kit 0.3.2
 - objc2 0.6.5
-- pdfium-render 0.9.5
+- pdfium-render 0.9.6
 - r-efi 5.3.0
 - r-efi 6.0.0
 - tauri-plugin-dialog 2.8.4
@@ -5341,7 +5339,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 - adler2 2.0.1
-- anyhow 1.0.104
+- anyhow 1.0.105
 - atomic-waker 1.1.2
 - camino 1.2.6
 - cargo-platform 0.1.9
@@ -5356,7 +5354,7 @@ Used by:
 - num_enum 0.7.6
 - num_enum_derive 0.7.6
 - once_cell 1.21.4
-- pin-project-lite 0.2.17
+- pin-project-lite 0.2.18
 - proc-macro-crate 1.3.1
 - proc-macro-crate 2.0.2
 - proc-macro-crate 3.5.0
@@ -5557,7 +5555,8 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- ctor 1.0.13
+- ctor 1.0.14
+- link-section 0.19.4
 
 ~~~~text
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -5853,7 +5852,7 @@ Used by:
 - byteorder-lite 0.1.0
 - byteorder 1.5.0
 - memchr 2.8.3
-- walkdir 2.5.0
+- walkdir 2.5.1
 
 ~~~~text
 The MIT License (MIT)
