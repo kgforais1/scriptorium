@@ -42,6 +42,7 @@ import argparse
 import json
 import os
 import shutil
+import tempfile
 import statistics
 import subprocess
 import sys
@@ -284,12 +285,38 @@ def reference_rate(num: int, den: int) -> float:
     return 0.0 if num == 0 else 1.0
 
 
+def report_path(path: Path) -> Path:
+    """Resolve a report path under the current directory or the system temp directory.
+
+    A report path is a CLI output, so it is allowed only inside those roots; traversal
+    outside them is refused before anything is written.
+    """
+    target = path if path.is_absolute() else Path.cwd() / path
+    target = Path(os.path.normpath(target)).resolve(strict=False)
+    roots = (Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve())
+    if not any(target == root or root in target.parents for root in roots):
+        raise BookScoreError(f"report path must be under the current directory or temp: {path}")
+    return target
+
+
 def write_json_report(path: Path, value: Any) -> None:
-    """Write JSON atomically, so an interruption cannot truncate an existing report."""
-    temp = path.with_name(f".{path.name}.tmp")
+    """Write JSON atomically, so an interruption cannot truncate an existing report.
+
+    The temporary file is created with ``O_EXCL`` beside the validated target, so a planted
+    symlink cannot redirect the write outside the allowed roots.
+    """
+    target = report_path(path)
+    payload = json.dumps(value, indent=2) + "\n"
+    descriptor, temp_name = tempfile.mkstemp(
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
+    )
+    temp = Path(temp_name)
     try:
-        temp.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
-        temp.replace(path)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, target)
     finally:
         if temp.exists():
             temp.unlink()
@@ -484,6 +511,15 @@ def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str,
     return result
 
 
+def emit_json_report(path: Path, value: Any) -> None:
+    """Write a report, or exit 2 with the scoring error."""
+    try:
+        write_json_report(path, value)
+    except BookScoreError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)
+
+
 def format_book_score(result: Dict[str, Any]) -> str:
     """Render a book score as a one-row table."""
     head = f"{'book':<28}{'pages':>7}{'CER':>8}{'WER':>8}"
@@ -541,7 +577,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             sys.exit(2)
         print(format_book_score(result))
         if args.json:
-            write_json_report(args.json, result)
+            emit_json_report(args.json, result)
         return
     pages, missing = load_pages(args.truth, args.corpus)
     # An empty custom directory is a notice; the default set must be complete, so it falls
@@ -571,7 +607,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         results.append(score_engine(name, recognize, pages, args.plain))
     print(format_table(results))
     if args.json:
-        write_json_report(args.json, [r.__dict__ for r in results])
+        emit_json_report(args.json, [r.__dict__ for r in results])
 
 
 if __name__ == "__main__":

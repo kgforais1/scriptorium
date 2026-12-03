@@ -305,6 +305,19 @@ class Main(unittest.TestCase):
             )
         self.assertIn("Rebuild them", out)
 
+    def test_invalid_report_path_exits_two(self) -> None:
+        """A refused report path is a clean scoring error, not a traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            outside = Path.cwd().parent / "not-allowed.json"
+            with self.assertRaises(SystemExit) as stop:
+                self._run(
+                    ["--score-book", str(package), "--truth", str(truth), "--json", str(outside)]
+                )
+            self.assertEqual(stop.exception.code, 2)
+            self.assertFalse(outside.exists())
+
     def test_score_book_book_override_from_cli(self) -> None:
         """The --book override flows through main, not just score_book."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -504,6 +517,28 @@ class BookScoring(unittest.TestCase):
             spike.write_json_report(report, {"ok": True})
             self.assertEqual(json.loads(report.read_text(encoding="utf-8")), {"ok": True})
             self.assertFalse((Path(tmp) / ".report.json.tmp").exists())
+
+    def test_write_json_report_ignores_planted_temp_symlink(self) -> None:
+        """A planted temp symlink cannot redirect the report write outside the roots."""
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "report.json"
+            outside = Path.cwd().parent / "victim-outside.txt"
+            planted = target.with_name(".report.json.tmp")
+            planted.symlink_to(outside)
+            try:
+                spike.write_json_report(target, {"ok": True})
+            finally:
+                if planted.exists() or planted.is_symlink():
+                    planted.unlink()
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"ok": True})
+            self.assertFalse(target.is_symlink())
+            self.assertFalse(outside.exists())
+
+    def test_write_json_report_refuses_paths_outside_allowed_roots(self) -> None:
+        """A traversal outside the current directory or temp is refused before writing."""
+        outside = Path.cwd().parent / "not-allowed.json"
+        with self.assertRaisesRegex(spike.BookScoreError, "report path"):
+            spike.write_json_report(outside, {"ok": True})
 
     def test_duplicate_page_indices_are_an_error(self) -> None:
         """Two paddings of one page index cannot both be scored."""
