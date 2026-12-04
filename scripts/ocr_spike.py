@@ -392,6 +392,16 @@ def closed_layer_text(layers: Dict[str, Any]) -> str:
     return ""
 
 
+def validate_closed_layers(layers: Dict[str, Any]) -> None:
+    """Reject a present OCR or PDF layer that is malformed, instead of scoring it empty."""
+    for name in ("ocr", "pdf"):
+        if name not in layers:
+            continue
+        layer = layers[name]
+        if not isinstance(layer, dict) or not isinstance(layer.get("text"), str):
+            raise BookScoreError(f"page file has a malformed {name} layer")
+
+
 def published_text(page: Dict[str, Any]) -> str:
     """The app's published text: v0 text or curator, then OCR, then PDF."""
     layers = page.get("layers")
@@ -399,6 +409,7 @@ def published_text(page: Dict[str, Any]) -> str:
         if "source" in page and isinstance(page.get("text"), str):
             return page["text"]
         raise BookScoreError("page file has no layers object")
+    validate_closed_layers(layers)
     if "curator" in layers:
         curator = curator_text(layers["curator"])
         if curator is not None:
@@ -430,15 +441,18 @@ def read_book(package: Path) -> List[Any]:
 def select_truth(truth_dir: Path, name: str, page_count: int) -> List[Tuple[str, int, str]]:
     """Read the truth files for ``name``; each numeric suffix is its page index."""
     prefix = f"{name}-"
-    truth_files = sorted(
-        path
-        for path in truth_dir.iterdir()
-        if path.is_file()
-        and path.suffix == ".txt"
-        and path.stem.startswith(prefix)
-        and (suffix := path.stem[len(prefix) :]).isascii()
-        and suffix.isdigit()
-    )
+    try:
+        truth_files = sorted(
+            path
+            for path in truth_dir.iterdir()
+            if path.is_file()
+            and path.suffix == ".txt"
+            and path.stem.startswith(prefix)
+            and (suffix := path.stem[len(prefix) :]).isascii()
+            and suffix.isdigit()
+        )
+    except OSError as exc:
+        raise BookScoreError(f"cannot list {truth_dir}: {exc}") from exc
     if not truth_files:
         raise BookScoreError(f"no ground-truth files named {name}-*.txt in {truth_dir}")
     selected: List[Tuple[str, int, str]] = []

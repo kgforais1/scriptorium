@@ -43,6 +43,12 @@ def _load_module() -> ModuleType:
 spike = _load_module()
 
 
+def _outside_report_path(name: str) -> Path:
+    """A path outside the checkout and temp roots, for report rejection tests."""
+    cwd = Path.cwd()
+    return Path(cwd.anchor) / f"{cwd.name or 'scriptorium'}-{name}"
+
+
 def _corpus(root: Path, pages: dict[str, str], with_images: bool = True) -> tuple[Path, Path]:
     """Write truth files (and, optionally, empty page images) under ``root``."""
     truth = root / "truth"
@@ -310,7 +316,7 @@ class Main(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
             _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
-            outside = Path.cwd().parent / "not-allowed.json"
+            outside = _outside_report_path("not-allowed.json")
             with self.assertRaises(SystemExit) as stop:
                 self._run(
                     ["--score-book", str(package), "--truth", str(truth), "--json", str(outside)]
@@ -449,10 +455,21 @@ class BookScoring(unittest.TestCase):
             spike.published_text({"layers": {"ocr": {}}})
         with self.assertRaisesRegex(spike.BookScoreError, "malformed pdf layer"):
             spike.published_text({"layers": {"pdf": {"text": 7}}})
+        with self.assertRaisesRegex(spike.BookScoreError, "malformed pdf layer"):
+            spike.published_text(
+                {"layers": {"pdf": {"text": 7}, "ocr": {"text": "ok"}, "curator": {"text": "cur"}}}
+            )
         self.assertEqual(
             spike.published_text({"layers": {"ocr": {"text": "ok"}, "curator": {"not": "text"}}}),
             "ok",
         )
+
+    def test_select_truth_directory_oserror_exits(self) -> None:
+        """An unreadable truth directory is a scoring error, not a traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(Path, "iterdir", side_effect=OSError("boom")):
+                with self.assertRaisesRegex(spike.BookScoreError, "cannot list"):
+                    spike.select_truth(Path(tmp), "my-book", 1)
 
     def test_select_truth_matches_only_exact_digit_suffixes(self) -> None:
         """Literal enumeration ignores other books and nonnumeric book-prefixed names."""
@@ -522,7 +539,7 @@ class BookScoring(unittest.TestCase):
         """A planted temp symlink cannot redirect the report write outside the roots."""
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "report.json"
-            outside = Path.cwd().parent / "victim-outside.txt"
+            outside = _outside_report_path("victim-outside.txt")
             planted = target.with_name(".report.json.tmp")
             planted.symlink_to(outside)
             try:
@@ -536,7 +553,7 @@ class BookScoring(unittest.TestCase):
 
     def test_write_json_report_refuses_paths_outside_allowed_roots(self) -> None:
         """A traversal outside the current directory or temp is refused before writing."""
-        outside = Path.cwd().parent / "not-allowed.json"
+        outside = _outside_report_path("not-allowed.json")
         with self.assertRaisesRegex(spike.BookScoreError, "report path"):
             spike.write_json_report(outside, {"ok": True})
 
