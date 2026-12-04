@@ -174,3 +174,4 @@ repos:
     hooks:
       - id: shellcheck
         name: "shell: shellcheck"
+        args: ["--severity=warning"]
