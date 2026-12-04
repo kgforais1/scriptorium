@@ -404,11 +404,13 @@ def validate_closed_layers(layers: Dict[str, Any]) -> None:
 
 def published_text(page: Dict[str, Any]) -> str:
     """The app's published text: v0 text or curator, then OCR, then PDF."""
-    layers = page.get("layers")
-    if not isinstance(layers, dict):
+    if "layers" not in page:
         if "source" in page and isinstance(page.get("text"), str):
             return page["text"]
         raise BookScoreError("page file has no layers object")
+    layers = page["layers"]
+    if not isinstance(layers, dict):
+        raise BookScoreError("page file layers must be an object")
     validate_closed_layers(layers)
     if "curator" in layers:
         curator = curator_text(layers["curator"])
@@ -526,10 +528,10 @@ def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str,
 
 
 def emit_json_report(path: Path, value: Any) -> None:
-    """Write a report, or exit 2 with the scoring error."""
+    """Write a report, or print the error and exit 2."""
     try:
         write_json_report(path, value)
-    except BookScoreError as exc:
+    except (BookScoreError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(2)
 

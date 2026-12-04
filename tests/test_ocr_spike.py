@@ -324,6 +324,21 @@ class Main(unittest.TestCase):
             self.assertEqual(stop.exception.code, 2)
             self.assertFalse(outside.exists())
 
+    def test_report_write_error_exits_two(self) -> None:
+        """A missing report directory is reported on stderr with exit status 2."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            report = Path(tmp) / "missing" / "report.json"
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                with self.assertRaises(SystemExit) as stop:
+                    spike.main(
+                        ["--score-book", str(package), "--truth", str(truth), "--json", str(report)]
+                    )
+            self.assertEqual(stop.exception.code, 2)
+            self.assertIn(str(report.parent), err.getvalue())
+
     def test_score_book_book_override_from_cli(self) -> None:
         """The --book override flows through main, not just score_book."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -463,6 +478,14 @@ class BookScoring(unittest.TestCase):
             spike.published_text({"layers": {"ocr": {"text": "ok"}, "curator": {"not": "text"}}}),
             "ok",
         )
+
+    def test_published_text_rejects_non_object_layers_with_legacy_fields(self) -> None:
+        """Present, malformed layers must not be scored using legacy fields."""
+        for layers in (None, [], "bad", 1, False):
+            with self.subTest(layers=layers), self.assertRaises(spike.BookScoreError):
+                spike.published_text(
+                    {"schema": 1, "layers": layers, "source": "pdf", "text": "old"}
+                )
 
     def test_select_truth_directory_oserror_exits(self) -> None:
         """An unreadable truth directory is a scoring error, not a traceback."""

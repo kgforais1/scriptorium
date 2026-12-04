@@ -93,6 +93,7 @@ and notarization check.
 against the ground-truth pages:
 
 ```sh
+mkdir -p tmp/ocr-spike
 python3 scripts/ocr_spike.py --score-book "tmp/fixtures/dulac-picture-book.book" \
   --json tmp/ocr-spike/dulac-score.json
 python3 scripts/ocr_spike.py --score-book "tmp/fixtures/princess-and-goblin.book" \
