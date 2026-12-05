@@ -6,8 +6,19 @@ authors = ["kgforais1"]
 # PolyForm Shield 1.0.0 has no SPDX identifier, so cargo points at the file.
 license-file = "../LICENSE"
 edition = "2021"
+# `cargo run` selects the app even though the `dev-tools` `ocr_page` target exists.
+default-run = "scriptorium"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+# The dev-only `ocr_page` binary and `ocr_dev` module. Never enabled in release builds.
+dev-tools = []
+
+[[bin]]
+name = "ocr_page"
+path = "src/bin/ocr_page.rs"
+required-features = ["dev-tools"]
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary

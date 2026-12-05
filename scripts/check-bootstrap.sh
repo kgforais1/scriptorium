@@ -83,7 +83,7 @@ if ! skip_guard P2; then
         remote=$(git remote get-url origin 2>/dev/null || echo "")
         if [ -z "$remote" ]; then
             miss "no 'origin' remote configured"
-        elif echo "$remote" | grep -qiE "template-repo|template-seed|project-seed"; then
+        elif grep -qiE "template-repo|template-seed|project-seed" <<< "$remote"; then
             miss "origin still points at the template: $remote"
         else
             pass "origin repointed: $remote"

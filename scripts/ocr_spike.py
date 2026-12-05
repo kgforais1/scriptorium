@@ -30,6 +30,13 @@ default ground-truth set is incomplete or empty, it names the missing files and 
 
 Usage:
     python3 scripts/ocr_spike.py [--json out.json]
+    python3 scripts/ocr_spike.py --score-book <package> [--book NAME] [--json out.json]
+
+The score-book mode reads an existing book package's published OCR text for the ground-truth
+pages and prints CER and WER. Run it once per book; the 12 spike pages span two books.
+
+A `--json` report is written atomically and only under the current directory or the system
+temporary directory; a path outside those roots exits 2.
 """
 
 from __future__ import annotations
@@ -38,6 +45,7 @@ import argparse
 import json
 import os
 import shutil
+import tempfile
 import statistics
 import subprocess
 import sys
@@ -273,6 +281,50 @@ def ratio(num: int, den: int) -> float:
     return num / den if den else 0.0
 
 
+def reference_rate(num: int, den: int) -> float:
+    """An error rate for scoring: a non-empty output over empty truth is 100%."""
+    if den:
+        return num / den
+    return 0.0 if num == 0 else 1.0
+
+
+def report_path(path: Path) -> Path:
+    """Resolve a report path under the current directory or the system temp directory.
+
+    A report path is a CLI output, so it is allowed only inside those roots; traversal
+    outside them is refused before anything is written.
+    """
+    target = path if path.is_absolute() else Path.cwd() / path
+    target = Path(os.path.normpath(target)).resolve(strict=False)
+    roots = (Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve())
+    if not any(target == root or root in target.parents for root in roots):
+        raise BookScoreError(f"report path must be under the current directory or temp: {path}")
+    return target
+
+
+def write_json_report(path: Path, value: Any) -> None:
+    """Write JSON atomically, so an interruption cannot truncate an existing report.
+
+    The temporary file is created with ``O_EXCL`` beside the validated target, so a planted
+    symlink cannot redirect the write outside the allowed roots.
+    """
+    target = report_path(path)
+    payload = json.dumps(value, indent=2) + "\n"
+    descriptor, temp_name = tempfile.mkstemp(
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
+    )
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, target)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
 def format_table(results: List[EngineResult]) -> str:
     """Render the results as a fixed-width text table."""
     head = f"{'engine':<16}{'CER':>8}{'WER':>8}{'plain CER':>11}{'invented':>10}{'s/page':>9}"
@@ -309,6 +361,193 @@ def inventory_problems(pages: List[Page], truth_dir: Path, plain: Sequence[str])
     return problems
 
 
+class BookScoreError(Exception):
+    """A book package or its ground-truth set cannot be scored."""
+
+
+META_MAX_BYTES = 1_000_000
+
+
+def page_filename(index: int, page_count: int) -> str:
+    """The app's zero-padded page file name, at least four digits."""
+    width = max(4, len(str(page_count - 1)))
+    return f"{str(index).zfill(width)}.json"
+
+
+def curator_text(layer: Any) -> Optional[str]:
+    """The curator layer's text, or None; its shape is open, so absence is not malformed."""
+    return (
+        layer.get("text")
+        if isinstance(layer, dict) and isinstance(layer.get("text"), str)
+        else None
+    )
+
+
+def closed_layer_text(layers: Dict[str, Any]) -> str:
+    """OCR or PDF text; a present but malformed closed layer is an error."""
+    for name in ("ocr", "pdf"):
+        if name not in layers:
+            continue
+        layer = layers[name]
+        if not isinstance(layer, dict) or not isinstance(layer.get("text"), str):
+            raise BookScoreError(f"page file has a malformed {name} layer")
+        return layer["text"]
+    return ""
+
+
+def validate_closed_layers(layers: Dict[str, Any]) -> None:
+    """Reject a present OCR or PDF layer that is malformed, instead of scoring it empty."""
+    for name in ("ocr", "pdf"):
+        if name not in layers:
+            continue
+        layer = layers[name]
+        if not isinstance(layer, dict) or not isinstance(layer.get("text"), str):
+            raise BookScoreError(f"page file has a malformed {name} layer")
+
+
+def published_text(page: Dict[str, Any]) -> str:
+    """The app's published text: v0 text or curator, then OCR, then PDF."""
+    if "layers" not in page:
+        if "source" in page and isinstance(page.get("text"), str):
+            return page["text"]
+        raise BookScoreError("page file has no layers object")
+    layers = page["layers"]
+    if not isinstance(layers, dict):
+        raise BookScoreError("page file layers must be an object")
+    validate_closed_layers(layers)
+    if "curator" in layers:
+        curator = curator_text(layers["curator"])
+        if curator is not None:
+            return curator
+    return closed_layer_text(layers)
+
+
+def read_book(package: Path) -> List[Any]:
+    """Read a book's pages, or raise a scoring error."""
+    meta_path = package / "meta.json"
+    try:
+        raw = meta_path.read_bytes()
+        if len(raw) > META_MAX_BYTES:
+            raise BookScoreError(f"{meta_path} is larger than {META_MAX_BYTES} bytes")
+        meta = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise BookScoreError(f"cannot read {meta_path}: {exc}") from exc
+    if not isinstance(meta, dict):
+        raise BookScoreError(f"{meta_path} is not a book object")
+    pages = meta.get("pages")
+    if not isinstance(pages, list) or not pages:
+        raise BookScoreError(f"{meta_path} has no pages")
+    sources = meta.get("sources")
+    if sources is not None and not isinstance(sources, list):
+        raise BookScoreError(f"{meta_path} sources is not a list")
+    return pages
+
+
+def select_truth(truth_dir: Path, name: str, page_count: int) -> List[Tuple[str, int, str]]:
+    """Read the truth files for ``name``; each numeric suffix is its page index."""
+    prefix = f"{name}-"
+    try:
+        truth_files = sorted(
+            path
+            for path in truth_dir.iterdir()
+            if path.is_file()
+            and path.suffix == ".txt"
+            and path.stem.startswith(prefix)
+            and (suffix := path.stem[len(prefix) :]).isascii()
+            and suffix.isdigit()
+        )
+    except OSError as exc:
+        raise BookScoreError(f"cannot list {truth_dir}: {exc}") from exc
+    if not truth_files:
+        raise BookScoreError(f"no ground-truth files named {name}-*.txt in {truth_dir}")
+    selected: List[Tuple[str, int, str]] = []
+    seen: set[int] = set()
+    for path in truth_files:
+        index = int(path.stem[len(prefix) :])
+        if index in seen:
+            raise BookScoreError(f"duplicate ground-truth page {index}")
+        seen.add(index)
+        if index >= page_count:
+            raise BookScoreError(f"{path.name} maps to no page (page {index})")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise BookScoreError(f"cannot read {path}: {exc}") from exc
+        selected.append((path.name, index, text))
+    return selected
+
+
+def read_page_text(package: Path, index: int, count: int) -> str:
+    """Read one mapped page's published text."""
+    page_path = package / "ocr" / page_filename(index, count)
+    try:
+        page = json.loads(page_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise BookScoreError(f"cannot read {page_path}: {exc}") from exc
+    if not isinstance(page, dict):
+        raise BookScoreError(f"{page_path} is not a page object")
+    return published_text(page)
+
+
+def score_selected(
+    package: Path, selected: List[Tuple[str, int, str]], count: int
+) -> Dict[str, Any]:
+    """Score the selected truth pages and return the summary and records."""
+    totals = {"c_err": 0, "c_len": 0, "w_err": 0, "w_len": 0}
+    records: List[Dict[str, Any]] = []
+    for file_name, index, truth in selected:
+        got = normalize(read_page_text(package, index, count))
+        want = normalize(truth)
+        c_err = edit_distance(want, got)
+        w_err = edit_distance(want.split(), got.split())
+        totals["c_err"] += c_err
+        totals["c_len"] += len(want)
+        totals["w_err"] += w_err
+        totals["w_len"] += len(want.split())
+        records.append(
+            {
+                "truth": file_name,
+                "page": index,
+                "truth_chars": len(want),
+                "char_errors": c_err,
+                "word_errors": w_err,
+            }
+        )
+    return {
+        "pages": records,
+        "cer": reference_rate(totals["c_err"], totals["c_len"]),
+        "wer": reference_rate(totals["w_err"], totals["w_len"]),
+    }
+
+
+def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str, Any]:
+    """Score a package's published text against the matching ground-truth files."""
+    name = book or package.name.removesuffix(".book")
+    pages = read_book(package)
+    selected = select_truth(truth_dir, name, len(pages))
+    result = score_selected(package, selected, len(pages))
+    result["book"] = name
+    return result
+
+
+def emit_json_report(path: Path, value: Any) -> None:
+    """Write a report, or print the error and exit 2."""
+    try:
+        write_json_report(path, value)
+    except (BookScoreError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)
+
+
+def format_book_score(result: Dict[str, Any]) -> str:
+    """Render a book score as a one-row table."""
+    head = f"{'book':<28}{'pages':>7}{'CER':>8}{'WER':>8}"
+    row = (
+        f"{result['book']:<28}{len(result['pages']):>7d}{result['cer']:>8.2%}{result['wer']:>8.2%}"
+    )
+    return "\n".join([head, "-" * len(head), row])
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     """Parse command-line flags; environment variables supply the defaults."""
     env = os.environ.get
@@ -323,6 +562,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p.add_argument("--ocrs", default=env("OCRS_BIN"))
     p.add_argument("--ocrs-detect-model", default=env("OCRS_DETECT_MODEL"))
     p.add_argument("--ocrs-rec-model", default=env("OCRS_REC_MODEL"))
+    p.add_argument(
+        "--score-book",
+        type=Path,
+        help="score an existing book package's published OCR text instead of running engines",
+    )
+    p.add_argument("--book", help="book name prefix for --score-book (default: package name)")
     p.add_argument("--json", type=Path, help="also write the full results to this file")
     return p.parse_args(argv)
 
@@ -343,6 +588,16 @@ def build_recognizers(args: argparse.Namespace) -> Dict[str, Tuple[Optional[Reco
 def main(argv: Optional[Sequence[str]] = None) -> None:
     """Entry point: score each available engine and print (and optionally save) the table."""
     args = parse_args(argv)
+    if args.score_book is not None:
+        try:
+            result = score_book(args.score_book, args.truth, args.book)
+        except BookScoreError as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(2)
+        print(format_book_score(result))
+        if args.json:
+            emit_json_report(args.json, result)
+        return
     pages, missing = load_pages(args.truth, args.corpus)
     # An empty custom directory is a notice; the default set must be complete, so it falls
     # through to the inventory check and fails there.
@@ -371,9 +626,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         results.append(score_engine(name, recognize, pages, args.plain))
     print(format_table(results))
     if args.json:
-        args.json.write_text(
-            json.dumps([r.__dict__ for r in results], indent=2) + "\n", encoding="utf-8"
-        )
+        emit_json_report(args.json, [r.__dict__ for r in results])
 
 
 if __name__ == "__main__":

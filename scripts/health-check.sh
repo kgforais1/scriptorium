@@ -33,7 +33,7 @@ if git rev-parse --git-dir > /dev/null 2>&1; then
 
     # Check for template remote
     current_remote=$(git remote get-url origin 2>/dev/null || echo "")
-    if echo "$current_remote" | grep -qiE "template-repo|template-seed|project-seed"; then
+    if grep -qiE "template-repo|template-seed|project-seed" <<< "$current_remote"; then
         warn "Remote still points to template: $current_remote"
     else
         check "Git remote configured (not template)"

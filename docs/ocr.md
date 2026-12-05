@@ -1,11 +1,11 @@
 # OCR engine
 
-Last reviewed: 2026-11-23
+Last reviewed: 2026-12-04
 
 Scriptorium bundles **Tesseract 5.5.4** with the `tessdata_fast` English model as its OCR
 engine. M2a Phase 3 adds it as a sidecar binary, so a crash on a bad page cannot take down the
-app. The bundle carries the binary and language data now. No command or UI uses them yet. This
-page records why Tesseract was chosen, how the binary is built, and how to bump it. The plan is
+app. The app uses it through the OCR job and reader commands. This page records why Tesseract
+was chosen, how the binary is built, how to score a book, and how to bump it. The plan is
 [M2a OCR engine and pipeline](../plans/2026-11-07-m2a-ocr-pipeline.md).
 
 ## Decision (2026-11-09)
@@ -86,6 +86,49 @@ for both the main binary and the sidecar. The plan expected the hardened runtime
 absent under an ad-hoc identity. On macOS 27 with the current toolchain it is present
 (`flags=0x10002(adhoc,runtime)`). A real signing identity is still needed for the full Gatekeeper
 and notarization check.
+
+## Scoring a book
+
+`scripts/ocr_spike.py --score-book <package>` scores an existing book package's published text
+against the ground-truth pages:
+
+```sh
+mkdir -p tmp/ocr-spike
+python3 scripts/ocr_spike.py --score-book "tmp/fixtures/dulac-picture-book.book" \
+  --json tmp/ocr-spike/dulac-score.json
+python3 scripts/ocr_spike.py --score-book "tmp/fixtures/princess-and-goblin.book" \
+  --json tmp/ocr-spike/princess-score.json
+```
+
+The package directory name is the book prefix; `--book <name>` overrides it when the package
+name differs from the fixture prefix. The command reads only files literally named
+`<book>-<digits>.txt` under `--truth`, so a 202-page book with six checked pages scores those
+six and unrelated files are ignored. Score a preserved run while no OCR job is changing it:
+this scorer does not take the app's per-book book lock, so a concurrent job could mix text from
+two states. `NNNN` is
+the zero-based page index: corpus pages are imported in file order, and `originals/` is
+renumbered, so a stored original's filename is not a source leaf. Published text follows the
+app's order: a v0 `{source, text}` page is read as its text, then `curator`, `ocr`, `pdf`. Page
+files use the app's numbering (`max(4, pages - 1 digits)`), and both sides are
+whitespace-normalised before CER and WER are summed. An all-empty reference with non-empty
+output scores 100%, not 0%.
+
+The 12 spike pages span two books, so run the command once per book. The Chunk 5 preserved
+202-page run has not been produced yet; once it exists, score both books with the commands above
+and record the CER/WER values here.
+
+## Single-page dev tool
+
+`ocr_page` runs one image through the real input step and Tesseract engine and prints its words
+as JSON, including confidence, pixel box, line, and paragraph:
+
+```sh
+cargo build --manifest-path src-tauri/Cargo.toml --features dev-tools --bin ocr_page
+src-tauri/target/debug/ocr_page tests/fixtures/ocr/smoke.png
+```
+
+It is behind the `dev-tools` feature and a required-feature binary target, so release builds do
+not contain it.
 
 ## Bumping
 

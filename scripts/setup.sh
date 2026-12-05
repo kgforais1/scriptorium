@@ -67,7 +67,7 @@ main() {
         current_remote=$(git remote get-url origin 2>/dev/null || echo "")
         template_keywords="template-repo|template-seed|project-seed"
 
-        if echo "$current_remote" | grep -qiE "$template_keywords"; then
+        if grep -qiE "$template_keywords" <<< "$current_remote"; then
             warn "Current remote appears to be the template repo: $current_remote"
             info "Before pushing, update to your project remote:"
             echo "  git remote set-url origin <your-project-remote-url>"

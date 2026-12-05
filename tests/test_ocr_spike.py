@@ -43,6 +43,12 @@ def _load_module() -> ModuleType:
 spike = _load_module()
 
 
+def _outside_report_path(name: str) -> Path:
+    """A path outside the checkout and temp roots, for report rejection tests."""
+    cwd = Path.cwd()
+    return Path(cwd.anchor) / f"{cwd.name or 'scriptorium'}-{name}"
+
+
 def _corpus(root: Path, pages: dict[str, str], with_images: bool = True) -> tuple[Path, Path]:
     """Write truth files (and, optionally, empty page images) under ``root``."""
     truth = root / "truth"
@@ -305,6 +311,86 @@ class Main(unittest.TestCase):
             )
         self.assertIn("Rebuild them", out)
 
+    def test_invalid_report_path_exits_two(self) -> None:
+        """A refused report path is a clean scoring error, not a traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            outside = _outside_report_path("not-allowed.json")
+            with self.assertRaises(SystemExit) as stop:
+                self._run(
+                    ["--score-book", str(package), "--truth", str(truth), "--json", str(outside)]
+                )
+            self.assertEqual(stop.exception.code, 2)
+            self.assertFalse(outside.exists())
+
+    def test_report_write_error_exits_two(self) -> None:
+        """A missing report directory is reported on stderr with exit status 2."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            report = Path(tmp) / "missing" / "report.json"
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                with self.assertRaises(SystemExit) as stop:
+                    spike.main(
+                        ["--score-book", str(package), "--truth", str(truth), "--json", str(report)]
+                    )
+            self.assertEqual(stop.exception.code, 2)
+            self.assertIn(str(report.parent), err.getvalue())
+
+    def test_score_book_book_override_from_cli(self) -> None:
+        """The --book override flows through main, not just score_book."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(
+                Path(tmp), "package-name", [{}], {0: "x"}, truth_name="fixture-book"
+            )
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            out, _ = self._run(
+                [
+                    "--score-book",
+                    str(package),
+                    "--book",
+                    "fixture-book",
+                    "--truth",
+                    str(truth),
+                ]
+            )
+        self.assertIn("fixture-book", out)
+
+    def test_invalid_utf8_book_files_exit_two(self) -> None:
+        """Invalid UTF-8 in metadata or a mapped page is a scoring error, not a traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package, truth = _book_package(root, "my-book", [{}], {0: "x"})
+            (package / "meta.json").write_bytes(b"\xff")
+            with self.assertRaises(SystemExit) as stop:
+                self._run(["--score-book", str(package), "--truth", str(truth)])
+            self.assertEqual(stop.exception.code, 2)
+
+            package, truth = _book_package(root / "page-case", "my-book", [{}], {0: "x"})
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            (package / "ocr" / "0000.json").write_bytes(b"\xff")
+            with self.assertRaises(SystemExit) as stop:
+                self._run(["--score-book", str(package), "--truth", str(truth)])
+            self.assertEqual(stop.exception.code, 2)
+
+            package, truth = _book_package(root / "truth-case", "my-book", [{}], {0: "x"})
+            (truth / "my-book-0000.txt").write_bytes(b"\xff")
+            with self.assertRaises(SystemExit) as stop:
+                self._run(["--score-book", str(package), "--truth", str(truth)])
+            self.assertEqual(stop.exception.code, 2)
+
+    def test_bad_metadata_shapes_exit_two(self) -> None:
+        """A non-object or page-less meta.json is a scoring error, not a traceback."""
+        for meta in ([], {"pages": 1}, {"pages": [{}], "sources": 1}):
+            with tempfile.TemporaryDirectory() as tmp:
+                package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+                (package / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+                with self.assertRaises(SystemExit) as stop:
+                    self._run(["--score-book", str(package), "--truth", str(truth)])
+                self.assertEqual(stop.exception.code, 2)
+
     def test_bad_plain_key_exits(self) -> None:
         """Bad plain key exits."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -341,6 +427,205 @@ class Main(unittest.TestCase):
         with mock.patch.object(spike, "which_or_none", return_value=None):
             made = spike.build_recognizers(args)
         self.assertEqual(set(made), {"tesseract-fast", "tesseract-best", "ocrs"})
+
+
+def _book_package(
+    root: Path,
+    name: str,
+    pages: list[dict[str, object]],
+    truth: dict[int, str],
+    truth_name: str | None = None,
+) -> tuple[Path, Path]:
+    """Write a minimal book package and its truth files under ``root``."""
+    package = root / name
+    (package / "ocr").mkdir(parents=True)
+    meta = {"pages": pages}
+    (package / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    truth_dir = root / "truth"
+    truth_dir.mkdir()
+    prefix = truth_name or name
+    for leaf, text in truth.items():
+        (truth_dir / f"{prefix}-{leaf:04d}.txt").write_text(text, encoding="utf-8")
+    return package, truth_dir
+
+
+def _ocr_page(package: Path, index: int, count: int, layers: dict[str, object]) -> None:
+    """Write one page file with the app's page naming."""
+    (package / "ocr" / spike.page_filename(index, count)).write_text(
+        json.dumps({"schema": 1, "layers": layers}), encoding="utf-8"
+    )
+
+
+class BookScoring(unittest.TestCase):
+    """The --score-book mapper and scorer."""
+
+    def test_page_filename_uses_at_least_four_digits(self) -> None:
+        """Page names match the app's width rule."""
+        self.assertEqual(spike.page_filename(5, 9), "0005.json")
+        self.assertEqual(spike.page_filename(5, 10_001), "00005.json")
+
+    def test_published_text_malformed_ocr_or_pdf_errors(self) -> None:
+        """A malformed closed layer must not score as empty text."""
+        with self.assertRaisesRegex(spike.BookScoreError, "malformed ocr layer"):
+            spike.published_text({"layers": {"ocr": {}}})
+        with self.assertRaisesRegex(spike.BookScoreError, "malformed pdf layer"):
+            spike.published_text({"layers": {"pdf": {"text": 7}}})
+        with self.assertRaisesRegex(spike.BookScoreError, "malformed pdf layer"):
+            spike.published_text(
+                {"layers": {"pdf": {"text": 7}, "ocr": {"text": "ok"}, "curator": {"text": "cur"}}}
+            )
+        self.assertEqual(
+            spike.published_text({"layers": {"ocr": {"text": "ok"}, "curator": {"not": "text"}}}),
+            "ok",
+        )
+
+    def test_published_text_rejects_non_object_layers_with_legacy_fields(self) -> None:
+        """Present, malformed layers must not be scored using legacy fields."""
+        for layers in (None, [], "bad", 1, False):
+            with self.subTest(layers=layers), self.assertRaises(spike.BookScoreError):
+                spike.published_text(
+                    {"schema": 1, "layers": layers, "source": "pdf", "text": "old"}
+                )
+
+    def test_select_truth_directory_oserror_exits(self) -> None:
+        """An unreadable truth directory is a scoring error, not a traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(Path, "iterdir", side_effect=OSError("boom")):
+                with self.assertRaisesRegex(spike.BookScoreError, "cannot list"):
+                    spike.select_truth(Path(tmp), "my-book", 1)
+
+    def test_select_truth_matches_only_exact_digit_suffixes(self) -> None:
+        """Literal enumeration ignores other books and nonnumeric book-prefixed names."""
+        with tempfile.TemporaryDirectory() as tmp:
+            truth = Path(tmp)
+            (truth / "my-book-0000.txt").write_text("x", encoding="utf-8")
+            (truth / "my-book-notes.txt").write_text("wrong", encoding="utf-8")
+            (truth / "my-book-two-0001.txt").write_text("wrong", encoding="utf-8")
+            (truth / "my-book-².txt").write_text("wrong", encoding="utf-8")
+            selected = spike.select_truth(truth, "my-book", 1)
+        self.assertEqual(
+            [(name, index, text) for name, index, text in selected], [("my-book-0000.txt", 0, "x")]
+        )
+
+    def test_published_text_precedence(self) -> None:
+        """Curator wins over OCR, which wins over PDF."""
+        self.assertEqual(
+            spike.published_text(
+                {
+                    "layers": {
+                        "pdf": {"text": "pdf"},
+                        "ocr": {"text": "ocr"},
+                        "curator": {"text": "curator"},
+                    }
+                }
+            ),
+            "curator",
+        )
+        self.assertEqual(
+            spike.published_text({"layers": {"pdf": {"text": "pdf"}, "ocr": {"text": "ocr"}}}),
+            "ocr",
+        )
+        self.assertEqual(spike.published_text({"layers": {"pdf": {"text": "pdf"}}}), "pdf")
+        self.assertEqual(spike.published_text({"layers": {"ocr": {"text": ""}}}), "")
+        self.assertEqual(spike.published_text({"source": "pdf", "text": "old"}), "old")
+
+    def test_scores_only_present_truth_by_page_index(self) -> None:
+        """The fixture leaf is the page index; pages without truth are ignored."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}, {}, {}], {0: "abc", 1: "de"})
+            _ocr_page(package, 0, 3, {"curator": {"text": "abc"}})
+            _ocr_page(package, 1, 3, {"ocr": {"text": "df"}})
+            result = spike.score_book(package, truth, None)
+        self.assertEqual(len(result["pages"]), 2)
+        self.assertAlmostEqual(result["cer"], 1 / 5)
+        self.assertAlmostEqual(result["wer"], 1 / 2)
+        self.assertEqual(result["pages"][0]["page"], 0)
+
+    def test_bad_sources_shape_exits_two(self) -> None:
+        """A non-list sources value is a scoring error."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+            meta = {"pages": [{}], "sources": 1}
+            (package / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+            with self.assertRaisesRegex(spike.BookScoreError, "sources is not a list"):
+                spike.score_book(package, truth, None)
+
+    def test_write_json_report_is_atomic(self) -> None:
+        """The report is replaced from a temporary sibling and leaves no temp file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report.json"
+            spike.write_json_report(report, {"ok": True})
+            self.assertEqual(json.loads(report.read_text(encoding="utf-8")), {"ok": True})
+            self.assertFalse((Path(tmp) / ".report.json.tmp").exists())
+
+    def test_write_json_report_ignores_planted_temp_symlink(self) -> None:
+        """A planted temp symlink cannot redirect the report write outside the roots."""
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "report.json"
+            outside = _outside_report_path("victim-outside.txt")
+            planted = target.with_name(".report.json.tmp")
+            planted.symlink_to(outside)
+            try:
+                spike.write_json_report(target, {"ok": True})
+            finally:
+                if planted.exists() or planted.is_symlink():
+                    planted.unlink()
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"ok": True})
+            self.assertFalse(target.is_symlink())
+            self.assertFalse(outside.exists())
+
+    def test_write_json_report_refuses_paths_outside_allowed_roots(self) -> None:
+        """A traversal outside the current directory or temp is refused before writing."""
+        outside = _outside_report_path("not-allowed.json")
+        with self.assertRaisesRegex(spike.BookScoreError, "report path"):
+            spike.write_json_report(outside, {"ok": True})
+
+    def test_duplicate_page_indices_are_an_error(self) -> None:
+        """Two paddings of one page index cannot both be scored."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}, {}], {1: "a"})
+            (truth / "my-book-01.txt").write_text("b", encoding="utf-8")
+            with self.assertRaisesRegex(spike.BookScoreError, "duplicate ground-truth page 1"):
+                spike.score_book(package, truth, None)
+
+    def test_blank_truth_with_output_is_not_perfect(self) -> None:
+        """An empty reference with hallucinated output scores 100%, not 0%."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: ""})
+            _ocr_page(package, 0, 1, {"ocr": {"text": "invented"}})
+            result = spike.score_book(package, truth, None)
+        self.assertEqual(result["cer"], 1.0)
+        self.assertEqual(result["wer"], 1.0)
+
+    def test_missing_page_file_is_an_error(self) -> None:
+        """A mapped truth page needs its OCR page file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}], {0: "x"})
+            with self.assertRaisesRegex(spike.BookScoreError, "cannot read"):
+                spike.score_book(package, truth, None)
+
+    def test_unmapped_truth_and_empty_set_are_errors(self) -> None:
+        """A truth file with no page, or no truth at all, fails."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package, truth = _book_package(root, "my-book", [{}], {2: "x"})
+            with self.assertRaisesRegex(spike.BookScoreError, "maps to no page"):
+                spike.score_book(package, truth, None)
+            empty = root / "empty"
+            package2, truth2 = _book_package(empty, "other-book", [{}], {})
+            with self.assertRaisesRegex(spike.BookScoreError, "no ground-truth"):
+                spike.score_book(package2, truth2, None)
+
+    def test_book_name_override_selects_truth(self) -> None:
+        """--book overrides a package directory name that differs from the fixture prefix."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(
+                Path(tmp), "package-name", [{}], {0: "x"}, truth_name="fixture-book"
+            )
+            _ocr_page(package, 0, 1, {"ocr": {"text": "x"}})
+            result = spike.score_book(package, truth, "fixture-book")
+        self.assertEqual(result["book"], "fixture-book")
+        self.assertEqual(result["cer"], 0.0)
 
 
 if __name__ == "__main__":

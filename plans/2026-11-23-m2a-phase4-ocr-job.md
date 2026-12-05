@@ -685,16 +685,52 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
 
 ### Chunk 6: the `ocr_page` dev binary and the book scorer
 
-- Add the `dev-tools` feature, `ocr_dev`, and `ocr_page` (decision 13). `ocr_page` prints the
-  TSV words with their confidences as JSON.
-- Add `--score-book <package>` to `scripts/ocr_spike.py`. It reads a book's `ocr/*.json` text for
-  the ground-truth pages of that book and prints CER and WER. A fixture named
-  `<book>-<NNNN>.txt` maps to the page whose source file has leaf number `NNNN`, found through
-  `meta.json`, because page files are numbered from zero. The 12 pages span two books, so the
-  script is run once per book. The Chunk 5 run is scored with it, and the
-  result is recorded in `docs/ocr.md`.
-- Checks: ruff, basedpyright, `cargo build --features dev-tools`, and a release `cargo build` that
-  contains no `ocr_page`.
+- **Feature gate (decision 13).** `src-tauri/Cargo.toml` gains an empty
+  `[features] dev-tools = []` and a `[[bin]]` for `src/bin/ocr_page.rs` with
+  `required-features = ["dev-tools"]`. `src-tauri/src/lib.rs` gains
+  `#[cfg(feature = "dev-tools")] pub mod ocr_dev;`. A release build therefore contains no
+  `ocr_page`, and the library has no dev-only public items.
+- **One page through the app path.** `ocr_dev` exposes
+  `recognize_page(image: &Path) -> Result<DevPage, String>` and serializable
+  `DevPage { width, height, words }` / `DevWord { text, conf, bbox: [x, y, w, h], line,
+  paragraph }`. It creates a `RunDir`, calls the real `prepare` input step with a fresh
+  `AtomicBool` stop flag, page index `0`, and the normal page deadline, locates the bundled
+  Tesseract engine with `TesseractEngine::locate(None)`, recognises with `langs()`, and flattens
+  the result's lines and words. `ocr_page <image>` prints that JSON to stdout, writes a one-line error to stderr and
+  exits non-zero on failure. It reads no app state and calls no Tauri command.
+- **Book scorer.** `scripts/ocr_spike.py` gains `--score-book <package>` and an optional
+  `--book <name>` (default: the package directory name, without a `.book` suffix). It reads
+  `meta.json` for the page count and treats `<book>-<NNNN>.txt` as the zero-based page index
+  `NNNN`: the corpus is imported in file order, while `originals/` is renumbered from zero and
+  does not preserve a source leaf. An index outside the book is an error.
+  It scores exactly the `<book>-<NNNN>.txt` files present under `--truth` for the requested
+  book, matching the book name as a literal prefix and an ASCII decimal suffix; pages without
+  a truth file are ignored. `meta.json` is size- and shape-checked, and a malformed OCR or PDF
+  layer is an error rather than an empty page.
+  It reads that page's `ocr/<page>.json` using the app's numbering, with width
+  `max(4, len(str(page_count - 1)))` and `str(index).zfill(width)`, and takes the published text
+  in the app's precedence order `curator`, `ocr`, `pdf`. A v0 `{source, text}` page file is read
+  as its text, like `store::read_page`. A mapped page whose file is missing, unreadable, or not
+  valid UTF-8 is exit 2; an empty layer is an empty page and scores as such. Both sides are
+  whitespace-normalised, then it sums character and word edit distances and prints one row with
+  the book name, page count, CER, and WER. An all-empty reference with non-empty output scores
+  100%, not 0%. `--json` writes the summary and per-page records through a temporary sibling, so
+  an interruption cannot truncate an existing file. A truth file that maps outside the book, or
+  two paddings of one index, is an error. The 12 pages span two books, so the command is run
+  once per book; the engine-comparison mode is unchanged. The scorer is documented for a
+  preserved run with no job writing the package, because it does not take the app's book lock.
+- **Docs.** `docs/ocr.md` loses "No command or UI uses them yet", gains a "Scoring a book"
+  section with the exact command and the page-index rule, and records the Chunk 5 CER/WER per
+  book once the preserved 202-page run is available. If the run is not available, the section
+  records that prerequisite rather than a number.
+- **Tests and checks.** Python unit tests cover page-index selection, book-prefix override,
+  `curator`/`ocr`/`pdf` and v0 text, literal truth selection, out-of-range and duplicate page
+  indices, missing page files, bad metadata shapes, invalid UTF-8, malformed OCR/PDF layers,
+  zero-reference scoring, atomic JSON output, and CER/WER totals. Ruff and basedpyright cover the
+  script and tests.
+  Rust: `cargo build --locked --features dev-tools --bin ocr_page` succeeds, and
+  `cargo build --locked --release` succeeds and produces no `target/release/ocr_page`. The
+  feature is not enabled in normal test or release builds.
 
 ### Chunk 7: the calibration set and the threshold
 
