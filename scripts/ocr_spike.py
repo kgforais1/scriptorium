@@ -34,6 +34,9 @@ Usage:
 
 The score-book mode reads an existing book package's published OCR text for the ground-truth
 pages and prints CER and WER. Run it once per book; the 12 spike pages span two books.
+
+A `--json` report is written atomically and only under the current directory or the system
+temporary directory; a path outside those roots exits 2.
 """
 
 from __future__ import annotations
@@ -465,7 +468,7 @@ def select_truth(truth_dir: Path, name: str, page_count: int) -> List[Tuple[str,
             raise BookScoreError(f"duplicate ground-truth page {index}")
         seen.add(index)
         if index >= page_count:
-            raise BookScoreError(f"{path.name} maps to no page (leaf {index})")
+            raise BookScoreError(f"{path.name} maps to no page (page {index})")
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:

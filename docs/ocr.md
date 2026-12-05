@@ -1,6 +1,6 @@
 # OCR engine
 
-Last reviewed: 2026-12-02
+Last reviewed: 2026-12-04
 
 Scriptorium bundles **Tesseract 5.5.4** with the `tessdata_fast` English model as its OCR
 engine. M2a Phase 3 adds it as a sidecar binary, so a crash on a bad page cannot take down the
