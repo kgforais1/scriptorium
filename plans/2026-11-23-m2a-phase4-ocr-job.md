@@ -744,7 +744,7 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   - At least 120 validated pages, at least 12 public-domain English books, at least 5 pages per
     book, spread across the late 18th to early 20th century, with the parent's content mix.
   - Query each `Page:<file>/<n>` with `action=query&prop=revisions|proofread` and keep a page only
-    when proofread quality is `4` (validated). Page `n` maps to scan page `n`, with no offset.
+    when proofread quality is `4` (validated; the response field is `proofread.quality`). Page `n` maps to scan page `n`, with no offset.
   - Fetch each page image from Commons with
     `action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url|timestamp|sha1|mime&iiurlwidth=2000&iiurlparam=page<n>-2000px`.
     `iiprop` must include `url`, because otherwise the API returns no `thumburl`. Use 2000 px
@@ -761,7 +761,7 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   - On initial manifest creation, fetch the rendered bytes, compute and record each image's
     SHA-256, and only then admit the page. On every later fetch, rebuild, or scoring run, require
     the bytes to match the manifest's SHA-256 before use. Fetch reference content by its pinned
-    revision with `rvrevids=<revision_id>&rvprop=ids|content&rvslots=main`, and require the
+    revision with `revids=<revision_id>&rvprop=ids|content&rvslots=main`, and require the
     returned page title and revision id to match the manifest; never silently score the latest
     revision. If the pinned revision cannot be retrieved, refuse and name the page.
   - Rebuild path: from the pinned manifest, re-check the Commons upload timestamp and SHA-1 before
@@ -781,7 +781,10 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   hyphenation on both sides. After normalisation, reference words are whitespace-delimited tokens;
   preserve case and punctuation otherwise, and dehyphenate only a hyphen at a line ending. Header
   and footer sections are kept separately for running-head removal. List the exact allowlist,
-  long-s/ligature mappings, and tokenisation rules in `docs/ocr.md`.
+  long-s/ligature mappings, and tokenisation rules in `docs/ocr.md`. Split each pinned `Page:`
+  revision into noinclude header, body, and footer sections before body normalization; write the
+  three normalized text files under gitignored `tmp/`, and store only their file names and
+  SHA-256 hashes in the manifest.
 - **Manifest check.** Add a check run in `Tests & coverage` for
   `tests/fixtures/ocr-calibration/manifest.json`: at least 120 pages, at least 12 books, at least
   5 pages per book, required licence/source/URL/revision fields, URL is the expected Wikimedia
@@ -789,7 +792,8 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   hex, page numbers are unique per book, and no duplicate image SHA-256. Every book has
   `language: "en"` and a publication year from 1750 through 1920. The set contains at least one
   book in each of 1750–1799, 1800–1849, 1850–1899, and 1900–1920. Every page has
-  `proofread_quality: 4` and `requested_width: 2000`. Aggregated page content tags cover roman,
+  `proofread_quality: 4`, `requested_width: 2000`, and the per-page body/header/footer text file
+  names and SHA-256 hashes. Aggregated page content tags cover roman,
   italic, verse, small caps, footnotes, two-column pages, captions, and worn-or-show-through print.
   The check rejects missing book-level US-public-domain licence evidence and unknown or empty
   content tags.
