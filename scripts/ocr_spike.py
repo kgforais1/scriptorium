@@ -43,7 +43,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
+import re
 import shutil
 import tempfile
 import statistics
@@ -51,8 +53,9 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_CORPUS = REPO / "tmp" / "fixtures" / "corpus"
@@ -528,6 +531,145 @@ def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str,
     result = score_selected(package, selected, len(pages))
     result["book"] = name
     return result
+
+
+def align_words(
+    reference_words: List[str], ocr_words: List[Tuple[str, float]]
+) -> Tuple[List[Tuple[str, float]], int]:
+    """Align OCR words to reference words and count wrong words and omissions.
+
+    Reference words are the left sequence, so `SequenceMatcher` `insert` spans OCR-only
+    words and `delete` spans reference-only words. A `replace` block pairs words up to the
+    shorter side, counts each pair as wrong, and counts leftovers as wrong OCR words or
+    omissions.
+    """
+    reference_tokens = list(reference_words)
+    ocr_tokens = [word for word, _ in ocr_words]
+    matcher = SequenceMatcher(None, reference_tokens, ocr_tokens)
+    wrong: List[Tuple[str, float]] = []
+    omissions = 0
+    for kind, i1, i2, j1, j2 in matcher.get_opcodes():
+        if kind == "equal":
+            continue
+        if kind == "replace":
+            length = min(i2 - i1, j2 - j1)
+            wrong.extend(ocr_words[j1 : j1 + length])
+            wrong.extend(ocr_words[j1 + length : j2])
+            omissions += (i2 - i1) - length
+        elif kind == "insert":
+            wrong.extend(ocr_words[j1:j2])
+        elif kind == "delete":
+            omissions += i2 - i1
+    return wrong, omissions
+
+
+def remove_running_heads(
+    ocr_lines: List[List[Tuple[str, float]]],
+    header_text: str,
+    footer_text: str,
+    body_first_text: str,
+    body_last_text: str,
+) -> Tuple[List[List[Tuple[str, float]]], List[str], List[str]]:
+    """Remove candidate running-head/footer lines and list ambiguous candidates.
+
+    A first or last OCR line is removed only when it matches the page's header or footer
+    unambiguously, or when it is only a number/roman numeral that equals the header/footer
+    page number. Ambiguous matches stay in the body and are listed for review.
+    """
+    if not ocr_lines:
+        return [], [], []
+    candidates = [(0, header_text, body_first_text)]
+    if len(ocr_lines) > 1:
+        candidates.append((len(ocr_lines) - 1, footer_text, body_last_text))
+    removed: List[str] = []
+    review: List[str] = []
+    removed_indexes: set[int] = set()
+    for index, section_text, body_text in candidates:
+        line = ocr_lines[index]
+        candidate = normalize(" ".join(word for word, _ in line))
+        decision = _running_head_decision(candidate, section_text, body_text)
+        if decision == "remove":
+            removed.append(candidate)
+            removed_indexes.add(index)
+        elif decision == "review":
+            review.append(candidate)
+    kept = [line for i, line in enumerate(ocr_lines) if i not in removed_indexes]
+    return kept, removed, review
+
+
+def _running_head_decision(candidate: str, section_text: str, body_text: str) -> str:
+    """Return `remove`, `review`, or `keep` for one candidate running-head line."""
+    if not candidate:
+        return "keep"
+    section = normalize(section_text)
+    body = normalize(body_text)
+    if SequenceMatcher(None, section, candidate).ratio() >= 0.8:
+        if body and SequenceMatcher(None, body, candidate).ratio() >= 0.8:
+            return "review"
+        return "remove"
+    if _is_number_token(candidate) and _has_number_token(section, candidate):
+        return "remove"
+    return "keep"
+
+
+def _is_number_token(text: str) -> bool:
+    """Return true for an Arabic number or single-letter Roman numeral token."""
+    return bool(re.fullmatch(r"\d+|[ivxlcdm]+", text))
+
+
+def _has_number_token(section: str, candidate: str) -> bool:
+    """Return true when a normalized section contains a page-number token."""
+    return candidate in section.split()
+
+
+def score_confidences(
+    wrong_confidences: Iterable[float],
+    right_confidences: Iterable[float],
+    total_errors: int,
+    threshold: float,
+) -> Dict[str, Any]:
+    """Return TP/FN/FP and catch/flag rates for a confidence threshold.
+
+    A word is flagged if and only if its confidence is strictly below the threshold.
+    """
+    wrong = list(wrong_confidences)
+    right = list(right_confidences)
+    tp = sum(1 for conf in wrong if conf < threshold)
+    fn = max(total_errors - tp, 0)
+    fp = sum(1 for conf in right if conf < threshold)
+    catch = reference_rate(tp, total_errors)
+    flagged = reference_rate(tp + fp, len(wrong) + len(right))
+    return {"tp": tp, "fn": fn, "fp": fp, "catch_rate": catch, "flagged_rate": flagged}
+
+
+def candidate_thresholds(confidences: Iterable[float]) -> List[float]:
+    """Return every distinct observed confidence plus one value above the highest."""
+    values = sorted(set(confidences))
+    if not values:
+        return []
+    return values + [math.nextafter(values[-1], math.inf)]
+
+
+def f2_score(tp: int, fn: int, fp: int) -> float:
+    """Return the F2 score, or zero when its denominator is zero."""
+    denominator = 5 * tp + 4 * fn + fp
+    if denominator == 0:
+        return 0.0
+    return 5 * tp / denominator
+
+
+def wilson_interval(
+    successes: int, total: int, z: float = 1.959963984540054
+) -> Optional[Tuple[float, float]]:
+    """Return the 95% Wilson score interval, or None when total is zero."""
+    if total == 0:
+        return None
+    p = successes / total
+    z2 = z * z
+    denominator = 1 + z2 / total
+    center = p + z2 / (2 * total)
+    margin = z * math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)
+    return ((center - margin) / denominator, (center + margin) / denominator)
 
 
 def emit_json_report(path: Path, value: Any) -> None:
