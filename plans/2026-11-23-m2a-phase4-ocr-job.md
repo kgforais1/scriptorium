@@ -771,6 +771,10 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
     release asset when one exists (decision 14); otherwise refuse and report. Never render a page
     locally. Every image, from either source, must match its pinned SHA-256 before it is used, and
     the script stops and reports any page it cannot verify.
+  - When the target manifest file already exists and `--check` is not set, rebuild gitignored
+    images and texts under `--images` and `--texts` from that manifest (pinned revisions,
+    Commons checks, release fallback), and ignore `--sources`. Read `--sources` only for initial
+    manifest creation when the committed manifest is not present yet.
   - Images and texts stay in gitignored `tmp/`; the committed manifest is the durable record.
 - **Reference text.** Normalise Wikisource body text into a reference the scorer can align. Use an
   explicit allowlist of supported templates and tags, unwrapping constructs such as `{{rh}}`,
@@ -797,6 +801,22 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   italic, verse, small caps, footnotes, two-column pages, captions, and worn-or-show-through print.
   The check rejects missing book-level US-public-domain licence evidence and unknown or empty
   content tags.
+- **CLI contract.** `scripts/ocr_spike.py --calibration <manifest> [--json out.json]` measures
+  the threshold from a committed calibration manifest. It reads pinned page images and
+  header/body/footer text by resolving each page's image_file, body_text_file, header_text_file,
+  and footer_text_file under `tmp/ocr-calibration/` (the fetcher's default `--images` and
+  `--texts` roots), verifying SHA-256 against the manifest before use. It runs each image through
+  `ocr_page`, and also scores the 12 committed spike pages using the existing
+  `tests/fixtures/ocr/` truth directory. `--corpus`, `--truth`, and `--engines` remain
+  engine-comparison flags and must not change calibration behaviour. If the manifest, a pinned
+  image, or a pinned text file is missing, print exactly
+  `python3 scripts/fetch_calibration_set.py --manifest <same path as --calibration> --images tmp/ocr-calibration --texts tmp/ocr-calibration`
+  (paths relative to the repo root) and exit `2`. That invocation must run the Fetcher rebuild
+  path below, not `--check`. The written 0.05 table has columns `threshold`, `wrong flagged`,
+  `errors missed`, `right flagged`, `F2`, `catch rate`, and `flagged rate`; the chosen
+  threshold, per-book sections, and spike section follow, each rate with its 95% Wilson score
+  interval. Curated rebuild input comes from the committed manifest; `--sources` is ignored once
+  that manifest exists.
 - **Threshold measurement.** Extend `scripts/ocr_spike.py` with `--calibration` measuring the
   threshold on the calibration pages through the app's own OCR path. It runs `ocr_page`, which
   already applies the engine-input step and Tesseract with `--psm 3 --oem 1` and `tessdata_fast`
@@ -845,6 +865,12 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
   `replace` blocks, insertions, and omissions, running-head removal including ambiguous and
   page-number-only cases, candidate threshold generation, strict-below flagging, F2 selection and
   ties, and zero-denominator intervals.
+  The curated sources file defaults to `tmp/calibration-sources.json`, is read only when no
+  committed manifest exists yet, and must be a JSON object `{"books":[...]}` with the book fields
+  validated by `fetch_calibration_set.py`. Missing calibration input exits `2` after printing exactly
+  `python3 scripts/fetch_calibration_set.py --manifest tests/fixtures/ocr-calibration/manifest.json --images tmp/ocr-calibration --texts tmp/ocr-calibration`
+  when no committed manifest exists yet, or the same `--manifest` path the caller used when a
+  manifest path was supplied; a live fetch remains opt-in under the user's approved download scope.
   `fetch_calibration_set.py` runs with no network in tests by injecting a fake session/response.
   Implement the committed-manifest validation as `tests/test_ocr_calibration_manifest.py`,
   requiring neither images nor network. Add fake-session cases for pinned-revision retrieval,
