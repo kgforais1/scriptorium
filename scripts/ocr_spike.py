@@ -31,9 +31,15 @@ default ground-truth set is incomplete or empty, it names the missing files and 
 Usage:
     python3 scripts/ocr_spike.py [--json out.json]
     python3 scripts/ocr_spike.py --score-book <package> [--book NAME] [--json out.json]
+    python3 scripts/ocr_spike.py --calibration <manifest> [--ocr-page BIN] [--json out.json]
 
 The score-book mode reads an existing book package's published OCR text for the ground-truth
 pages and prints CER and WER. Run it once per book; the 12 spike pages span two books.
+
+The calibration mode measures the OCR confidence threshold from a committed calibration
+manifest and applies it to the 12 spike pages; scripts/ocr_calibration.py does the work.
+`--corpus`, `--truth`, and `--engines` stay engine-comparison flags there, so `--truth` and
+`--corpus` never change which pages the threshold is measured on.
 
 A `--json` report is written atomically and only under the current directory or the system
 temporary directory; a path outside those roots exits 2.
@@ -43,23 +49,81 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
-import re
-import shutil
 import tempfile
 import statistics
 import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
-from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-REPO = Path(__file__).resolve().parent.parent
-DEFAULT_CORPUS = REPO / "tmp" / "fixtures" / "corpus"
-DEFAULT_TRUTH = REPO / "tests" / "fixtures" / "ocr"
+from ocr_calibration import (
+    MissingCalibrationInput,
+    calibration_rebuild_command,
+    format_calibration_report,
+    score_calibration,
+)
+from ocr_common import (
+    BATCH_SUFFIXES,
+    DEFAULT_CORPUS,
+    DEFAULT_TRUTH,
+    PAGE_TIMEOUT_S,
+    BookScoreError,
+    Page,
+    REPO,
+    edit_distance,
+    is_batch_file,
+    load_pages,
+    normalize,
+    single_thread_env,
+    which_or_none,
+)
+
+# Re-exported for callers and tests that import the shared pieces from this script.
+__all__ = [
+    "BATCH_SUFFIXES",
+    "BookScoreError",
+    "DEFAULT_CORPUS",
+    "DEFAULT_PLAIN",
+    "DEFAULT_TRUTH",
+    "ENGINES",
+    "EngineResult",
+    "EXPECTED_PAGES",
+    "PAGE_TIMEOUT_S",
+    "Page",
+    "REPO",
+    "Recognizer",
+    "build_recognizers",
+    "edit_distance",
+    "format_book_score",
+    "format_calibration_report",
+    "format_table",
+    "inventory_problems",
+    "is_batch_file",
+    "load_pages",
+    "main",
+    "make_ocrs",
+    "make_tesseract",
+    "normalize",
+    "page_filename",
+    "parse_args",
+    "published_text",
+    "ratio",
+    "reference_rate",
+    "run_calibration",
+    "run_engine",
+    "score_book",
+    "score_calibration",
+    "score_engine",
+    "score_page",
+    "select_truth",
+    "single_thread_env",
+    "which_or_none",
+    "write_json_report",
+]
+
 # Plain prose pages: no display type, drop cap, or plate. The 3% gate uses these.
 DEFAULT_PLAIN = ("dulac-picture-book-0109", "princess-and-goblin-0036")
 # The committed ground truth. A run on the default directory scores only this complete set.
@@ -80,17 +144,6 @@ EXPECTED_PAGES = frozenset(
     }
 )
 ENGINES = ("tesseract-fast", "tesseract-best", "ocrs")
-PAGE_TIMEOUT_S = 300
-BATCH_SUFFIXES = (".bat", ".cmd")
-
-
-@dataclass
-class Page:
-    """One ground-truth page and the image it transcribes."""
-
-    key: str
-    image: Path
-    truth: str
 
 
 @dataclass
@@ -108,37 +161,6 @@ class EngineResult:
 
 
 Recognizer = Callable[[Path], str]
-
-
-def normalize(text: str) -> str:
-    """Collapse whitespace runs to single spaces and trim the ends."""
-    return " ".join(text.split())
-
-
-def edit_distance(a: Sequence[str], b: Sequence[str]) -> int:
-    """Levenshtein distance between two sequences (insert, delete, substitute = 1)."""
-    if not a:
-        return len(b)
-    prev = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        cur = [i]
-        for j, y in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
-        prev = cur
-    return prev[-1]
-
-
-def load_pages(truth_dir: Path, corpus: Path) -> Tuple[List[Page], List[Path]]:
-    """Read every truth file and pair it with its image; also return missing images."""
-    pages: List[Page] = []
-    missing: List[Path] = []
-    for txt in sorted(truth_dir.glob("*.txt")):
-        book, _, num = txt.stem.rpartition("-")
-        image = corpus / book / "jpg" / f"{num}.jpg"
-        if not image.is_file():
-            missing.append(image)
-        pages.append(Page(txt.stem, image, txt.read_text(encoding="utf-8")))
-    return pages, missing
 
 
 def run_engine(cmd: List[str], env: Dict[str, str]) -> str:
@@ -160,24 +182,6 @@ def run_engine(cmd: List[str], env: Dict[str, str]) -> str:
     if proc.returncode != 0:
         raise RuntimeError(f"exit {proc.returncode}: {proc.stderr.strip()[:200]}")
     return proc.stdout
-
-
-def single_thread_env() -> Dict[str, str]:
-    """Environment that pins Tesseract (OpenMP) and ocrs (rten) to one thread."""
-    env = dict(os.environ)
-    env["OMP_THREAD_LIMIT"] = "1"
-    env["RTEN_NUM_THREADS"] = "1"
-    return env
-
-
-def which_or_none(name: str) -> Optional[str]:
-    """Resolve a binary name or path, or return None when it cannot be found."""
-    return shutil.which(name)
-
-
-def is_batch_file(exe: str) -> bool:
-    """True for a Windows .bat or .cmd file, which cmd.exe runs and re-parses."""
-    return Path(exe).suffix.lower() in BATCH_SUFFIXES
 
 
 def make_tesseract(
@@ -364,10 +368,6 @@ def inventory_problems(pages: List[Page], truth_dir: Path, plain: Sequence[str])
     return problems
 
 
-class BookScoreError(Exception):
-    """A book package or its ground-truth set cannot be scored."""
-
-
 META_MAX_BYTES = 1_000_000
 
 
@@ -533,145 +533,6 @@ def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str,
     return result
 
 
-def align_words(
-    reference_words: List[str], ocr_words: List[Tuple[str, float]]
-) -> Tuple[List[Tuple[str, float]], int]:
-    """Align OCR words to reference words and count wrong words and omissions.
-
-    Reference words are the left sequence, so `SequenceMatcher` `insert` spans OCR-only
-    words and `delete` spans reference-only words. A `replace` block pairs words up to the
-    shorter side, counts each pair as wrong, and counts leftovers as wrong OCR words or
-    omissions.
-    """
-    reference_tokens = list(reference_words)
-    ocr_tokens = [word for word, _ in ocr_words]
-    matcher = SequenceMatcher(None, reference_tokens, ocr_tokens)
-    wrong: List[Tuple[str, float]] = []
-    omissions = 0
-    for kind, i1, i2, j1, j2 in matcher.get_opcodes():
-        if kind == "equal":
-            continue
-        if kind == "replace":
-            length = min(i2 - i1, j2 - j1)
-            wrong.extend(ocr_words[j1 : j1 + length])
-            wrong.extend(ocr_words[j1 + length : j2])
-            omissions += (i2 - i1) - length
-        elif kind == "insert":
-            wrong.extend(ocr_words[j1:j2])
-        elif kind == "delete":
-            omissions += i2 - i1
-    return wrong, omissions
-
-
-def remove_running_heads(
-    ocr_lines: List[List[Tuple[str, float]]],
-    header_text: str,
-    footer_text: str,
-    body_first_text: str,
-    body_last_text: str,
-) -> Tuple[List[List[Tuple[str, float]]], List[str], List[str]]:
-    """Remove candidate running-head/footer lines and list ambiguous candidates.
-
-    A first or last OCR line is removed only when it matches the page's header or footer
-    unambiguously, or when it is only a number/roman numeral that equals the header/footer
-    page number. Ambiguous matches stay in the body and are listed for review.
-    """
-    if not ocr_lines:
-        return [], [], []
-    candidates = [(0, header_text, body_first_text)]
-    if len(ocr_lines) > 1:
-        candidates.append((len(ocr_lines) - 1, footer_text, body_last_text))
-    removed: List[str] = []
-    review: List[str] = []
-    removed_indexes: set[int] = set()
-    for index, section_text, body_text in candidates:
-        line = ocr_lines[index]
-        candidate = normalize(" ".join(word for word, _ in line))
-        decision = _running_head_decision(candidate, section_text, body_text)
-        if decision == "remove":
-            removed.append(candidate)
-            removed_indexes.add(index)
-        elif decision == "review":
-            review.append(candidate)
-    kept = [line for i, line in enumerate(ocr_lines) if i not in removed_indexes]
-    return kept, removed, review
-
-
-def _running_head_decision(candidate: str, section_text: str, body_text: str) -> str:
-    """Return `remove`, `review`, or `keep` for one candidate running-head line."""
-    if not candidate:
-        return "keep"
-    section = normalize(section_text)
-    body = normalize(body_text)
-    if SequenceMatcher(None, section, candidate).ratio() >= 0.8:
-        if body and SequenceMatcher(None, body, candidate).ratio() >= 0.8:
-            return "review"
-        return "remove"
-    if _is_number_token(candidate) and _has_number_token(section, candidate):
-        return "remove"
-    return "keep"
-
-
-def _is_number_token(text: str) -> bool:
-    """Return true for an Arabic number or single-letter Roman numeral token."""
-    return bool(re.fullmatch(r"\d+|[ivxlcdm]+", text))
-
-
-def _has_number_token(section: str, candidate: str) -> bool:
-    """Return true when a normalized section contains a page-number token."""
-    return candidate in section.split()
-
-
-def score_confidences(
-    wrong_confidences: Iterable[float],
-    right_confidences: Iterable[float],
-    total_errors: int,
-    threshold: float,
-) -> Dict[str, Any]:
-    """Return TP/FN/FP and catch/flag rates for a confidence threshold.
-
-    A word is flagged if and only if its confidence is strictly below the threshold.
-    """
-    wrong = list(wrong_confidences)
-    right = list(right_confidences)
-    tp = sum(1 for conf in wrong if conf < threshold)
-    fn = max(total_errors - tp, 0)
-    fp = sum(1 for conf in right if conf < threshold)
-    catch = reference_rate(tp, total_errors)
-    flagged = reference_rate(tp + fp, len(wrong) + len(right))
-    return {"tp": tp, "fn": fn, "fp": fp, "catch_rate": catch, "flagged_rate": flagged}
-
-
-def candidate_thresholds(confidences: Iterable[float]) -> List[float]:
-    """Return every distinct observed confidence plus one value above the highest."""
-    values = sorted(set(confidences))
-    if not values:
-        return []
-    return values + [math.nextafter(values[-1], math.inf)]
-
-
-def f2_score(tp: int, fn: int, fp: int) -> float:
-    """Return the F2 score, or zero when its denominator is zero."""
-    denominator = 5 * tp + 4 * fn + fp
-    if denominator == 0:
-        return 0.0
-    return 5 * tp / denominator
-
-
-def wilson_interval(
-    successes: int, total: int, z: float = 1.959963984540054
-) -> Optional[Tuple[float, float]]:
-    """Return the 95% Wilson score interval, or None when total is zero."""
-    if total == 0:
-        return None
-    p = successes / total
-    z2 = z * z
-    denominator = 1 + z2 / total
-    center = p + z2 / (2 * total)
-    margin = z * math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)
-    return ((center - margin) / denominator, (center + margin) / denominator)
-
-
 def emit_json_report(path: Path, value: Any) -> None:
     """Write a report, or print the error and exit 2."""
     try:
@@ -710,6 +571,16 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="score an existing book package's published OCR text instead of running engines",
     )
     p.add_argument("--book", help="book name prefix for --score-book (default: package name)")
+    p.add_argument(
+        "--calibration",
+        type=Path,
+        help="measure the OCR confidence threshold from a committed calibration manifest",
+    )
+    p.add_argument(
+        "--ocr-page",
+        type=Path,
+        help="an already built ocr_page binary; default: decision 13's cargo run invocation",
+    )
     p.add_argument("--json", type=Path, help="also write the full results to this file")
     return p.parse_args(argv)
 
@@ -727,19 +598,44 @@ def build_recognizers(args: argparse.Namespace) -> Dict[str, Tuple[Optional[Reco
     return made
 
 
-def main(argv: Optional[Sequence[str]] = None) -> None:
-    """Entry point: score each available engine and print (and optionally save) the table."""
-    args = parse_args(argv)
-    if args.score_book is not None:
-        try:
-            result = score_book(args.score_book, args.truth, args.book)
-        except BookScoreError as exc:
-            print(str(exc), file=sys.stderr)
-            sys.exit(2)
-        print(format_book_score(result))
-        if args.json:
-            emit_json_report(args.json, result)
-        return
+def run_calibration(manifest: Path, ocr_page: Optional[Path], json_path: Optional[Path]) -> None:
+    """Measure the threshold, print the report, and optionally save the full result.
+
+    A missing manifest or pinned file prints the fetcher's rebuild command and exits 2:
+    the committed manifest is the durable record and the gitignored pages are rebuilt from
+    it, so the scorer never creates them itself. The detail goes to stderr, which leaves
+    stdout carrying exactly the command to run.
+    """
+    try:
+        result = score_calibration(manifest, ocr_page)
+    except MissingCalibrationInput as exc:
+        print(str(exc), file=sys.stderr)
+        print(calibration_rebuild_command(manifest))
+        sys.exit(2)
+    except BookScoreError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)
+    print(format_calibration_report(result))
+    if json_path:
+        emit_json_report(json_path, result)
+
+
+def run_book_score(
+    package: Path, truth_dir: Path, book: Optional[str], json_path: Optional[Path]
+) -> None:
+    """Score one published book package and print or save its CER and WER."""
+    try:
+        result = score_book(package, truth_dir, book)
+    except BookScoreError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)
+    print(format_book_score(result))
+    if json_path:
+        emit_json_report(json_path, result)
+
+
+def run_engine_comparison(args: argparse.Namespace) -> None:
+    """Score every available engine on the ground-truth pages and print the table."""
     pages, missing = load_pages(args.truth, args.corpus)
     # An empty custom directory is a notice; the default set must be complete, so it falls
     # through to the inventory check and fails there.
@@ -769,6 +665,17 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     print(format_table(results))
     if args.json:
         emit_json_report(args.json, [r.__dict__ for r in results])
+
+
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    """Entry point: run the one requested mode; engine comparison is the default."""
+    args = parse_args(argv)
+    if args.calibration is not None:
+        run_calibration(args.calibration, args.ocr_page, args.json)
+    elif args.score_book is not None:
+        run_book_score(args.score_book, args.truth, args.book, args.json)
+    else:
+        run_engine_comparison(args)
 
 
 if __name__ == "__main__":

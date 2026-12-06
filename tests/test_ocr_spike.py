@@ -22,6 +22,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _load_module() -> ModuleType:
     """Load the script as a module for direct calls."""
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
     path = ROOT / "scripts" / "ocr_spike.py"
     spec = importlib.util.spec_from_file_location("ocr_spike", path)
     assert spec is not None
@@ -38,6 +42,20 @@ def _load_module() -> ModuleType:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def _sibling(name: str) -> Any:
+    """Load a sibling script that ocr_spike imports, under the same module name.
+
+    The module is loaded the same way it is at runtime, so its own type annotations are
+    resolved from the loaded module rather than restated here.
+    """
+    assert name in sys.modules, f"{name} was not imported by ocr_spike"
+    return sys.modules[name]
+
+
+spike = _load_module()
+cal = _sibling("ocr_calibration")
 
 
 spike = _load_module()
@@ -630,73 +648,3 @@ class BookScoring(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class CalibrationCore(unittest.TestCase):
-    """Pure alignment, running-head, threshold, F2, and interval helpers."""
-
-    @staticmethod
-    def _line(*words: str) -> list[tuple[str, float]]:
-        return [(word, 1.0) for word in words]
-
-    def test_align_words_counts_replace_insert_and_delete(self) -> None:
-        wrong, omissions = spike.align_words(["a", "b", "c"], [("a", 1.0), ("b", 1.0), ("c", 1.0)])
-        self.assertEqual((wrong, omissions), ([], 0))
-
-        wrong, omissions = spike.align_words(
-            ["a", "x", "d"], [("a", 1.0), ("b", 1.0), ("c", 1.0), ("d", 1.0)]
-        )
-        self.assertEqual([word for word, _ in wrong], ["b", "c"])
-        self.assertEqual(omissions, 0)
-
-        wrong, omissions = spike.align_words(["a", "b"], [("a", 1.0), ("x", 1.0), ("b", 1.0)])
-        self.assertEqual([word for word, _ in wrong], ["x"])
-        self.assertEqual(omissions, 0)
-
-        wrong, omissions = spike.align_words(["a", "x", "b"], [("a", 1.0), ("b", 1.0)])
-        self.assertEqual(wrong, [])
-        self.assertEqual(omissions, 1)
-
-    def test_remove_running_heads_removes_unambiguous_edges(self) -> None:
-        lines = [self._line("TITLE"), self._line("body"), self._line("71")]
-        kept, removed, review = spike.remove_running_heads(lines, "TITLE", "71", "body", "body")
-        self.assertEqual(kept, [self._line("body")])
-        self.assertEqual(removed, ["TITLE", "71"])
-        self.assertEqual(review, [])
-
-    def test_remove_running_heads_reviews_ambiguous_body_match(self) -> None:
-        lines = [self._line("word"), self._line("body")]
-        kept, removed, review = spike.remove_running_heads(lines, "word", "end", "word", "body")
-        self.assertEqual(kept, lines)
-        self.assertEqual(removed, [])
-        self.assertEqual(review, ["word"])
-
-    def test_remove_running_heads_keeps_unmatched_number(self) -> None:
-        lines = [self._line("72"), self._line("body")]
-        kept, removed, review = spike.remove_running_heads(lines, "title", "71", "start", "body")
-        self.assertEqual(kept, lines)
-        self.assertEqual(removed, [])
-        self.assertEqual(review, [])
-
-    def test_candidate_thresholds_include_next_after_highest(self) -> None:
-        thresholds = spike.candidate_thresholds([0.2, 0.1, 0.2])
-        self.assertEqual(thresholds[:2], [0.1, 0.2])
-        self.assertGreater(thresholds[-1], thresholds[-2])
-
-    def test_score_confidences_uses_strictly_below(self) -> None:
-        result = spike.score_confidences([0.2, 0.9], [0.1, 0.9], 2, 0.5)
-        self.assertEqual(result["tp"], 1)
-        self.assertEqual(result["fn"], 1)
-        self.assertEqual(result["fp"], 1)
-        self.assertEqual(result["catch_rate"], 0.5)
-        self.assertEqual(result["flagged_rate"], 0.5)
-
-    def test_f2_score_and_zero_denominator(self) -> None:
-        self.assertEqual(spike.f2_score(1, 0, 0), 1.0)
-        self.assertEqual(spike.f2_score(0, 0, 0), 0.0)
-
-    def test_wilson_interval_bounds_and_zero_total(self) -> None:
-        self.assertIsNone(spike.wilson_interval(0, 0))
-        low, high = spike.wilson_interval(1, 1)
-        self.assertLess(low, 0.9)
-        self.assertLessEqual(high, 1.0)

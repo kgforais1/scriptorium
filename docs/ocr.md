@@ -130,6 +130,71 @@ src-tauri/target/debug/ocr_page tests/fixtures/ocr/smoke.png
 It is behind the `dev-tools` feature and a required-feature binary target, so release builds do
 not contain it.
 
+## Confidence calibration
+
+OCR confidence is only useful once a cutoff is chosen: below it, a word is presumed wrong. The
+cutoff is measured, not guessed, on a public-domain calibration set held in a committed
+manifest, and then applied to the 12 committed spike pages.
+
+**No calibration run has happened yet, so there is no threshold to record here.** Two inputs are
+missing: a curated source list and the manifest the fetcher writes from it. Both are below, so
+the run is reproducible by whoever has the approved download scope.
+
+### Fetcher
+
+`scripts/fetch_calibration_set.py` builds the set and commits only the manifest. Images and
+texts stay in gitignored `tmp/ocr-calibration/` and are rebuilt from the pinned revisions and
+hashes, so the manifest is the durable record:
+
+```sh
+# Curate first. The file is a JSON object {"books":[...]} naming public-domain scans and
+# which validated pages of each to keep. Page selection and content tags are curation work,
+# not something the API can infer, so this file is written by hand.
+python3 scripts/fetch_calibration_set.py --sources tmp/calibration-sources.json
+python3 scripts/fetch_calibration_set.py --manifest tests/fixtures/ocr-calibration/manifest.json
+```
+
+The second command is the rebuild path the scorer demands when a pinned file is missing: the
+manifest exists, so `--sources` is ignored and the pages are refetched from the pinned Commons
+checks. A page whose bytes, upload timestamp, or SHA-1 no longer matches is reported and
+stopped, never silently rescored.
+
+### Measuring
+
+```sh
+python3 scripts/ocr_spike.py --calibration tests/fixtures/ocr-calibration/manifest.json
+python3 scripts/ocr_spike.py --calibration <manifest> --ocr-page src-tauri/target/debug/ocr_page
+```
+
+The default reader is decision 13's `cargo run --manifest-path src-tauri/Cargo.toml
+--features dev-tools --bin ocr_page`; `--ocr-page` names an already built binary instead. Each
+page is read through the app's own OCR path, so the measurement uses the engine the app ships
+with, `--psm 3 --oem 1` on `tessdata_fast`.
+
+Every page's image, body, header, and footer text is checked against its SHA-256 before use.
+Running heads are removed before alignment, and each page is aligned with
+`SequenceMatcher(None, reference_words, ocr_words).get_opcodes()`: an `insert` block is OCR-only
+wrong words, a `delete` block is reference-only omissions, and a `replace` block pairs words up
+to the shorter side and counts the leftovers on both sides. An omission is an error no
+confidence can catch.
+
+Every distinct observed confidence is tried as a cutoff, plus one value above the highest so
+the "flag nothing" cut is included. A word is flagged **only** when its confidence is strictly
+below the cutoff. The winner maximises `F2 = 5TP / (5TP + 4FN + FP)`, where TP are wrong words
+flagged, FN are errors missed (omissions included), and FP are right words flagged; a tie goes
+to the lower cutoff. Catch rate is `TP / (TP + FN)`, flagged-word rate is
+`(TP + FP) / total OCR words`, both with a 95% Wilson score interval, overall and per book, on
+the calibration set and on the spike pages. A zero denominator is reported as `N/A`, never as
+0% or 100%.
+
+Report here when a run exists: the chosen threshold, the per-book table for both sets, the
+method above, the intervals, and the normalisation rules in
+[`scripts/fetch_calibration_reference.py`](../scripts/fetch_calibration_reference.py) (template
+allowlist, long-s and ligature mappings, dehyphenation at a line ending, `<ref>` bodies
+appended once at the end). The threshold holds only when both overall catch rates are defined
+and the spike share falls inside the calibration interval; if it does not, the plan requires
+reporting that to the user before M2c adopts anything.
+
 ## Bumping
 
 1. Change the version and SHA-256 in `build_tesseract.sh`. Check the hash against the
