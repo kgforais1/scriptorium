@@ -29,27 +29,158 @@ RFC3339_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
 WIKISOURCE_URL_PREFIX = "https://en.wikisource.org/wiki/Page:"
 UPLOAD_URL_PREFIX = "https://upload.wikimedia.org/"
 COMMONS_URL_PREFIX = "https://commons.wikimedia.org/wiki/File:"
+# Wikitext templates that render no visible text: page furniture, running heads, rules, and
+# block delimiters. Everything else a page uses has to be unwrapped, because silently
+# deleting visible text would invent omissions the OCR did not make.
 ALLOWED_TEMPLATES = frozenset(
     {
         "rh",
+        "rvh",
+        "runningheader",
+        "running header",
         "c",
         "sc",
         "small-caps",
+        "smallcaps",
+        "uc",
+        "asc",
         "center",
         "xx-larger",
+        "xxx-larger",
+        "xxxx-larger",
+        "x-larger",
+        "m-larger",
         "larger",
         "smaller",
+        "x-smaller",
+        "xx-smaller",
         "pagequality",
         "rule",
         "c/s",
         "c/e",
         "nop",
+        "nopt",
+        "italic block/s",
+        "italic block/e",
+        "anchor",
+        "right",
+        "ts",
+        "dhr",
+        "em",
+        "bl",
+        "l",
+        "sp",
+        "fine",
+        "hi",
+        "sq",
+        "blackletter",
+        "sm",
+        "di",
+        "dropinitial",
+        "fs",
+        "smaller block",
+        "lsp",
+        "hws",
+        "hyphenated word start",
+        "hyphenated word end",
+        "block center",
+        "block center/s",
+        "block center/e",
+        "fis",
+        "gap",
+        "ls",
+        "bar",
+        "border",
+        "brace2",
+        "smallrefs",
+        "sic",
+        "center/s",
+        "longdash",
+        "the macmillan company logo",
+        "djvu page link",
+        "!",
+        "dotted toc page listing",
     }
 )
-NO_TEXT_TEMPLATES = frozenset({"pagequality", "rule", "c/s", "c/e", "rh", "nop"})
-VISIBLE_TEXT_TEMPLATES = frozenset(
-    {"c", "sc", "small-caps", "center", "xx-larger", "larger", "smaller"}
+NO_TEXT_TEMPLATES = frozenset(
+    {
+        "pagequality",
+        "rule",
+        "c/s",
+        "c/e",
+        "nop",
+        "nopt",
+        "italic block/s",
+        "italic block/e",
+        "anchor",
+        "right",
+        "ts",
+        "dhr",
+        "em",
+        "hws",
+        "hyphenated word start",
+        "hyphenated word end",
+        "block center",
+        "block center/s",
+        "block center/e",
+        "fis",
+        "gap",
+        "ls",
+        "bar",
+        "border",
+        "brace2",
+        "smallrefs",
+        "sic",
+        "center/s",
+        "longdash",
+        "the macmillan company logo",
+        "djvu page link",
+        "!",
+        "dotted toc page listing",
+    }
 )
+VISIBLE_TEXT_TEMPLATES = frozenset(
+    {
+        "c",
+        "sc",
+        "small-caps",
+        "smallcaps",
+        "uc",
+        "asc",
+        "center",
+        "xx-larger",
+        "xxx-larger",
+        "xxxx-larger",
+        "x-larger",
+        "m-larger",
+        "larger",
+        "smaller",
+        "smaller block",
+        "x-smaller",
+        "xx-smaller",
+        "bl",
+        "l",
+        "sp",
+        "fine",
+        "hi",
+        "sq",
+        "blackletter",
+        "sm",
+        "di",
+        "dropinitial",
+        "fs",
+        "lsp",
+    }
+)
+# A tag's name, at the start of a tag body: an optional closing slash, then the name.
+TAG_NAME_RE = re.compile(r"/?([a-zA-Z][a-zA-Z0-9_-]*)")
+# Templates that render a running head: visible in the header and footer sections, and
+# dropped from the body, where a running head is furniture rather than reference text.
+RUNNING_HEAD_TEMPLATES = frozenset({"rh", "rvh", "runningheader", "running header"})
+# Templates whose first positional parameter is a size and whose text comes after it.
+SIZE_FIRST_TEMPLATES = frozenset({"fs", "lsp"})
+# A drop initial is followed by its size, as in `{{dropinitial|A|4em}}`.
+DROP_INITIAL_SIZE_RE = re.compile(r"^\d+(?:\.\d+)?(?:em|px|ex|ch|%)?$")
 STYLE_PARAMETERS = frozenset({"style", "width", "align", "fontsize", "font-size"})
 ALLOWED_TAGS = frozenset(
     {
@@ -68,8 +199,14 @@ ALLOWED_TAGS = frozenset(
         "includeonly",
         "onlyinclude",
         "font",
+        "i",
+        "section",
+        "pagequality",
+        "references",
     }
 )
+# A link to a file, image, or category shows no text, so it contributes no reference words.
+NON_TEXT_NAMESPACES = ("File:", "Image:", "Category:")
 DJVU_PDF_MIME = frozenset({"application/pdf", "image/vnd.djvu"})
 LIGATURES = {
     "ﬀ": "ff",
@@ -83,6 +220,9 @@ LIGATURES = {
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 NOINCLUDE_SECTION_RE = re.compile(r"(?is)<noinclude>(.*?)</noinclude>")
 NOINCLUDE_RE = re.compile(r"(?is)<noinclude>.*?</noinclude>")
+# A section count of one means the page puts its whole running-head block in a single
+# noinclude, which is what Wikisource emits today; two is the older header-and-footer pair.
+ALLOWED_SECTION_COUNTS = (0, 1, 2)
 REF_BODY_RE = re.compile(r"(?is)<ref\b[^>]*>(.*?)</ref>")
 REF_SELF_RE = re.compile(r"(?is)<ref\b[^>]*/>")
 REF_PAIR_RE = re.compile(r"(?is)<ref\b[^>]*>.*?</ref>")

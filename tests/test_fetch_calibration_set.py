@@ -467,3 +467,106 @@ class TemplateSections(unittest.TestCase):
     def test_unsupported_extra_positional_parameter_is_rejected(self) -> None:
         with self.assertRaisesRegex(cal.CalibrationError, "unsupported parameters"):
             cal.normalise_reference("{{center|TITLE|EXTRA}}")
+
+
+class ModernWikisourceMarkup(unittest.TestCase):
+    """The markup Wikisource actually emits today, which the allowlist must cover."""
+
+    def test_one_noinclude_section_is_furniture_at_either_edge(self) -> None:
+        """A single merged noinline section carries the page's running-head furniture."""
+        text = (
+            '<noinclude><pagequality level="4" user="N" />'
+            "{{RunningHeader|10|CHAPTER I. CONDITION-OF-ENGLAND QUESTION.|10}}</noinclude>Body\n"
+        )
+        header, body, footer = cal.split_reference_sections(text)
+        self.assertEqual(cal.normalise_reference(body), "Body")
+        # The running head sits in the body's only noinline section, so it can be printed
+        # at either edge and is used as both the header and the footer.
+        self.assertEqual(
+            cal.normalise_reference(header, include_running_heads=True),
+            "10 CHAPTER I. CONDITION-OF-ENGLAND QUESTION. 10",
+        )
+        self.assertEqual(
+            cal.normalise_reference(footer, include_running_heads=True),
+            "10 CHAPTER I. CONDITION-OF-ENGLAND QUESTION. 10",
+        )
+
+    def test_three_noinline_sections_are_still_refused(self) -> None:
+        with self.assertRaisesRegex(cal.CalibrationError, "unexpected noinclude"):
+            cal.split_reference_sections(
+                "<noinclude>a</noinclude>b<noinclude>c</noinclude>d<noinclude>e</noinclude>"
+            )
+
+    def test_nested_templates_are_normalized_innermost_first(self) -> None:
+        self.assertEqual(cal.normalise_reference("{{c|{{smaller|THE}}}}"), "THE")
+        self.assertEqual(
+            cal.normalise_reference(
+                "{{block center/s}}{{c|{{xx-larger|{{bl|Black Man's Lament;}}}}}}{{block center/e}}"
+            ),
+            "Black Man's Lament;",
+        )
+
+    def test_size_first_templates_keep_the_text_they_carry(self) -> None:
+        self.assertEqual(cal.normalise_reference("{{fs|180%|AN INDEX}}"), "AN INDEX")
+        self.assertEqual(
+            cal.normalise_reference("{{lsp|.2em|DUNCAN AND MALCOLM}}"), "DUNCAN AND MALCOLM"
+        )
+
+    def test_drop_initial_keeps_the_letter_and_ignores_its_size(self) -> None:
+        self.assertEqual(
+            cal.normalise_reference("{{dropinitial|A|4em}}NCE upon a time."), "ANCE upon a time."
+        )
+
+    def test_modern_style_wrappers_keep_visible_text(self) -> None:
+        self.assertEqual(
+            cal.normalise_reference("{{asc|OR THE}} {{l|ARTICLE II.}} {{sm|OF}} {{uc|o}}"),
+            "OR THE ARTICLE II. OF o",
+        )
+        self.assertEqual(
+            cal.normalise_reference("{{smaller block|LONDON:{{smaller|PRINTED BY}}}}"),
+            "LONDON:PRINTED BY",
+        )
+
+    def test_modern_furniture_templates_have_no_visible_text(self) -> None:
+        for template in (
+            "{{gap}}",
+            "{{ls}}",
+            "{{bar|2}}",
+            "{{longdash}}",
+            "{{center/s}}",
+            "{{sic}}",
+            "{{smallrefs}}",
+            "{{ts|ARTICLE II.}}",
+            "{{dhr}}",
+            "{{nopt}}",
+            "{{block center|<poem>line one</poem>}}",
+            "{{the macmillan company logo}}",
+            "{{!}}",
+        ):
+            self.assertEqual(cal.normalise_reference(template), "", template)
+
+    def test_running_head_templates_have_no_body_text(self) -> None:
+        for template in (
+            "{{RunningHeader|4|TITLE|4}}",
+            "{{rvh|8|{{asc|ASTRONOMICAL DISCOVERIES.}}}}",
+            "{{em}}",
+        ):
+            self.assertEqual(cal.normalise_reference(template), "", template)
+
+    def test_a_file_link_contributes_no_text_or_display_parameter(self) -> None:
+        self.assertEqual(
+            cal.normalise_reference(
+                "[[File:Some image.jpg|center|300px]] and [[Author:X|X]] wrote"
+            ),
+            "and X wrote",
+        )
+
+    def test_smaller_and_running_head_blocks_are_refused_when_ambiguous(self) -> None:
+        """A float box or a two-line divider carries text this reader cannot place."""
+        for template in ("{{float right|Page 1}}", "{{dual line|'''OF'''|'''THE'''|style=x:1}}"):
+            with self.assertRaisesRegex(cal.CalibrationError, "unsupported", msg=template):
+                cal.normalise_reference(template)
+
+    def test_an_unterminated_template_is_reported_not_swallowed(self) -> None:
+        with self.assertRaisesRegex(cal.CalibrationError, "unterminated template"):
+            cal.normalise_reference("{{c|text")
