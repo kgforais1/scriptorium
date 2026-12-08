@@ -136,9 +136,10 @@ OCR confidence is only useful once a cutoff is chosen: below it, a word is presu
 cutoff is measured, not guessed, on a public-domain calibration set held in a committed
 manifest, and then applied to the 12 committed spike pages.
 
-**No calibration run has happened yet, so there is no threshold to record here.** Two inputs are
-missing: a curated source list and the manifest the fetcher writes from it. Both are below, so
-the run is reproducible by whoever has the approved download scope.
+**A calibration run has happened, and its threshold does not hold.** See
+[The measured cutoff](#the-measured-cutoff) below for what it measures and why it is not
+adopted: the spike set falls well outside the calibration interval, and eight books catch far
+fewer errors than the set as a whole.
 
 ### Fetcher
 
@@ -194,6 +195,40 @@ allowlist, long-s and ligature mappings, dehyphenation at a line ending, `<ref>`
 appended once at the end). The threshold holds only when both overall catch rates are defined
 and the spike share falls inside the calibration interval; if it does not, the plan requires
 reporting that to the user before M2c adopts anything.
+
+### The measured cutoff
+
+Measured 2026-12-08 on the 143-page committed manifest, through
+`src-tauri/target/debug/ocr_page`, with the 12 committed spike pages scored at the same
+cutoff.
+
+| Set | TP | FN | FP | Errors | OCR words | Catch rate (95% CI) | Flagged rate (95% CI) |
+|---|---|---|---|---|---|---|---|
+| Calibration | 5618 | 2539 | 6699 | 8157 | 39461 | 68.87% (67.86-69.87) | 31.21% (30.76-31.67) |
+| Spike | 82 | 151 | 223 | 233 | 1610 | 35.19% (29.35-41.52) | 18.94% (17.10-20.93) |
+
+**The chosen cutoff is 0.9454.** It maximises F2 over every distinct confidence in the set.
+
+It does not hold, for all three reasons the plan names:
+
+- The spike catch rate, 35.19%, falls far outside the calibration interval, 67.86-69.87%. The
+  two sets do not agree on how often a wrong word carries low confidence.
+- Eight of the eighteen books catch fewer errors than the calibration set's lower bound:
+  The Clipper Ship Era 47.73%, Some Aspects of the Victorian Age 56.08%, An Index of
+  Prohibited Books 24.74%, Washington's State of the Union 63.57%, Chartism 62.94%, The
+  Doctrine of State Rights 64.83%, Petty's Place in the History of Economic Theory 65.32%,
+  and Marriage as a Trade 67.86%. The set's own pages therefore do not behave alike.
+- The flagged-word rate at this cutoff is 31%, so nearly a third of the words OCR was right
+  about would be flagged for review.
+
+Neither catch rate is `N/A` and the calibration interval does not include zero, so the
+condition that forces user reporting is the spike set lying outside the interval, plus the
+eight books. The plan requires that report before M2c adopts a value, and this is it. No
+production cutoff is set by this measurement.
+
+Per-book detail is in the run's `--json` output; the scorer prints it as its own per-book
+table. The 91 running-head and page-number lines it removed are listed in the same output, so
+the alignment is auditable page by page.
 
 ## Bumping
 
