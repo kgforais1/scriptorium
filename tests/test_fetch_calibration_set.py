@@ -570,3 +570,23 @@ class ModernWikisourceMarkup(unittest.TestCase):
     def test_an_unterminated_template_is_reported_not_swallowed(self) -> None:
         with self.assertRaisesRegex(cal.CalibrationError, "unterminated template"):
             cal.normalise_reference("{{c|text")
+
+
+class UrlHandling(unittest.TestCase):
+    """The image and API transfers stay on allowlisted Wikimedia hosts."""
+
+    def test_thumbnail_host_is_allowlisted(self) -> None:
+        """Commons serves thumbnails from thumb.wikimedia.org as often as upload."""
+        for host in (
+            "https://upload.wikimedia.org/wikipedia/commons/a.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a.jpg",
+        ):
+            self.assertEqual(cal.check_url(host), host)
+
+    def test_non_wikimedia_host_is_refused(self) -> None:
+        with self.assertRaisesRegex(cal.CalibrationError, "refusing non-Wikimedia URL"):
+            cal.check_url("https://example.com/a.jpg")
+
+    def test_insecure_url_is_refused(self) -> None:
+        with self.assertRaises(cal.CalibrationError):
+            cal.check_url("http://upload.wikimedia.org/a.jpg")

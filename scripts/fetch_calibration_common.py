@@ -15,19 +15,29 @@ from typing import Any
 
 WIKISOURCE_API = "https://en.wikisource.org/w/api.php"
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
-ALLOWED_HOSTS = frozenset({"en.wikisource.org", "commons.wikimedia.org", "upload.wikimedia.org"})
+# `thumb.wikimedia.org` is the same Wikimedia CDN as `upload.wikimedia.org`; the API
+# returns links on either, depending on how a file's thumbnails are served.
+ALLOWED_HOSTS = frozenset(
+    {"en.wikisource.org", "commons.wikimedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"}
+)
 USER_AGENT = "scriptorium-calibration/0.2 (test fixtures; contact maintainer)"
 MAX_JSON_BYTES = 32 * 2**20
 MAX_IMAGE_BYTES = 200 * 2**20
 IMAGE_WIDTH = 2000
 RETRIES = 5
-BACKOFF_S = 0.5
+# A Wikimedia limit lasts about a minute, so the backoff has to reach that far; a client
+# that gives up sooner just has to re-fetch every page it had already finished.
+BACKOFF_S = 5.0
 TIMEOUT_S = 60
+# Wikimedia throttles bursts, so each transfer takes its turn rather than racing the limit.
+REQUEST_PAUSE_S = 1.0
 SCHEMA_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 SCHEMA_SHA1 = re.compile(r"^[0-9a-f]{40}$")
 RFC3339_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
 WIKISOURCE_URL_PREFIX = "https://en.wikisource.org/wiki/Page:"
 UPLOAD_URL_PREFIX = "https://upload.wikimedia.org/"
+# Wikimedia serves rendered thumbnails from either host; the API returns both.
+THUMB_URL_PREFIXES = ("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/")
 COMMONS_URL_PREFIX = "https://commons.wikimedia.org/wiki/File:"
 # Wikitext templates that render no visible text: page furniture, running heads, rules, and
 # block delimiters. Everything else a page uses has to be unwrapped, because silently
@@ -100,6 +110,14 @@ ALLOWED_TEMPLATES = frozenset(
         "djvu page link",
         "!",
         "dotted toc page listing",
+        "multicol",
+        "reflist",
+        "refbegin",
+        "refend",
+        "refs",
+        "multicol-break",
+        "multicol-end",
+        "multicol-start",
     }
 )
 NO_TEXT_TEMPLATES = frozenset(
@@ -137,6 +155,14 @@ NO_TEXT_TEMPLATES = frozenset(
         "djvu page link",
         "!",
         "dotted toc page listing",
+        "multicol",
+        "multicol-break",
+        "multicol-end",
+        "multicol-start",
+        "reflist",
+        "refbegin",
+        "refend",
+        "refs",
     }
 )
 VISIBLE_TEXT_TEMPLATES = frozenset(
@@ -179,7 +205,8 @@ TAG_NAME_RE = re.compile(r"/?([a-zA-Z][a-zA-Z0-9_-]*)")
 RUNNING_HEAD_TEMPLATES = frozenset({"rh", "rvh", "runningheader", "running header"})
 # Templates whose first positional parameter is a size and whose text comes after it.
 SIZE_FIRST_TEMPLATES = frozenset({"fs", "lsp"})
-# A drop initial is followed by its size, as in `{{dropinitial|A|4em}}`.
+# A drop initial is followed by its size, as in `{{di|K|4.5em}}` or `{{dropinitial|A|4em}}`.
+DROP_INITIAL_TEMPLATES = frozenset({"di", "dropinitial"})
 DROP_INITIAL_SIZE_RE = re.compile(r"^\d+(?:\.\d+)?(?:em|px|ex|ch|%)?$")
 STYLE_PARAMETERS = frozenset({"style", "width", "align", "fontsize", "font-size"})
 ALLOWED_TAGS = frozenset(

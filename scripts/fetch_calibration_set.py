@@ -40,6 +40,7 @@ from fetch_calibration_common import (
     IMAGE_WIDTH,
     MAX_IMAGE_BYTES,
     MAX_JSON_BYTES,
+    REQUEST_PAUSE_S,
     RETRIES,
     SCHEMA_SHA1,
     TIMEOUT_S,
@@ -136,6 +137,9 @@ class HttpClient:
     def get_bytes(self, url: str, limit: int) -> bytes:
         """Read a byte response, rejecting oversized or off-host responses."""
         check_url(url)
+        # One request at a time, with a pause between them: a burst is what gets a client
+        # refused, and a refused page stops the run and has to be fetched again.
+        time.sleep(REQUEST_PAUSE_S)
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
             with self._opener.open(request, timeout=TIMEOUT_S) as response:

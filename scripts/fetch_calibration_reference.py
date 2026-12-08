@@ -14,6 +14,7 @@ from fetch_calibration_common import (
     ALLOWED_TEMPLATES,
     CalibrationError,
     DROP_INITIAL_SIZE_RE,
+    DROP_INITIAL_TEMPLATES,
     HTML_COMMENT_RE,
     LIGATURES,
     NOINCLUDE_RE,
@@ -100,8 +101,12 @@ def _visible_template_text(name: str, raw_parameters: str) -> str:
         if len(positional) > 3:
             raise CalibrationError("running-head template has too many fields")
         return " ".join(positional)
-    if name == "dropinitial" and len(positional) == 2 and DROP_INITIAL_SIZE_RE.match(positional[1]):
-        # `{{dropinitial|A|4em}}`: the letter is the text, the second field is its size.
+    if (
+        name in DROP_INITIAL_TEMPLATES
+        and len(positional) == 2
+        and DROP_INITIAL_SIZE_RE.match(positional[1])
+    ):
+        # `{{di|K|4.5em}}`: the letter is the text, the second field is its size.
         return positional[0]
     if len(positional) > 1:
         raise CalibrationError(f"template {{{{{name}}}}} has unsupported parameters")

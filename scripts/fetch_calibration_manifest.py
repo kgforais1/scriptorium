@@ -13,7 +13,7 @@ from fetch_calibration_common import (
     PAGE_FIELDS,
     SCHEMA_SHA1,
     SCHEMA_SHA256,
-    UPLOAD_URL_PREFIX,
+    THUMB_URL_PREFIXES,
     WIKISOURCE_URL_PREFIX,
     YEAR_RANGES,
     is_nonnegative_int,
@@ -122,7 +122,8 @@ def _validate_page_fields(page: Any, key: tuple[Any, Any], errors: list[str]) ->
         errors.append(f"page {key} proofread quality is not 4")
     if not str(page.get("wikisource_url", "")).startswith(WIKISOURCE_URL_PREFIX):
         errors.append(f"page {key} Wikisource URL is invalid")
-    if not str(page.get("thumb_url", "")).startswith(UPLOAD_URL_PREFIX):
+    thumb_url = str(page.get("thumb_url", ""))
+    if not thumb_url.startswith(THUMB_URL_PREFIXES):
         errors.append(f"page {key} thumbnail URL is invalid")
     width = page.get("requested_width")
     if not (isinstance(width, int) and not isinstance(width, bool) and width == IMAGE_WIDTH):
