@@ -23,6 +23,11 @@ uses [Semantic Versioning](https://semver.org/).
 - The macOS app is now signed ad hoc. macOS no longer calls the downloaded app damaged, and lets you open it through **Privacy & Security → Open Anyway**.
 
 ### Security
+- The `serde_json` crate is now 1.0.157. Reading a JSON document into a `Value` from
+  untrusted input could overflow the stack (RUSTSEC-2026-0650), and a `RawValue` nested
+  inside a map skipped JSON validation (RUSTSEC-2026-0649). Both are fixed by refusing
+  nested raw values rather than re-interpreting them, so a hand-edited book file can no
+  longer do either.
 - JSON Schema validation no longer links an HTTP client or AWS-LC. Book schemas are compiled from files embedded in the binary. Desktop builds do not link `reqwest`. Android and iOS still link Tauri's `reqwest` (no `rustls`, no AWS-LC).
 - JPEG 2000 decoding now uses OpenJPEG 2.5.4, which fixes CVE-2025-54874.
 - The `url` crate is now 2.5.9, which fixes a stack overflow on nested `blob:` URLs (RUSTSEC-2026-0592).
