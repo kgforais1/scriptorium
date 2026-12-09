@@ -1,6 +1,10 @@
 allowBuilds:
   esbuild: true
 
-# minimatch <11.0.1 has a glob DoS (Dependabot #23). ESLint pins 10.x; it is dev-only. 11.0.3 is the first fixed release.
+# minimatch <11.0.1 has a glob DoS (Dependabot #23); ESLint pins 10.x; it is dev-only.
+# 11.0.10 is the first release without the proto cache-key bypass (Dependabot #35).
+# cross-spawn 7.0.x has Windows command/argument injection advisories (Dependabot #32-#34);
+# ESLint is the only consumer here and it is dev-only.
 overrides:
-  minimatch@<11.0.3: ^11.0.3
+  minimatch@<11.0.10: ^11.0.10
+  cross-spawn: 7.1.2
