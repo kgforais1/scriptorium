@@ -64,7 +64,10 @@ def _fake_ocr_page(root: Path, payload: str, code: int = 0) -> Path:
         f"raise SystemExit({code})\n",
         encoding="utf-8",
     )
-    os.chmod(script, 0o700)
+    # The stub stands in for the ocr_page binary, so it has to carry the executable bit.
+    # 0o500 is read and execute for the owner alone: 0o644 would strip the bit and break
+    # the test, and nothing wider is needed because only this process runs the stub.
+    os.chmod(script, 0o500)
     return script
 
 
