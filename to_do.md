@@ -25,6 +25,8 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 ## Unplanned / small
 
 - **Drop the openjpeg-sys patch** — `src-tauri/Cargo.toml` patches `openjpeg-sys` 1.0.12 to a fork commit that bundles OpenJPEG 2.5.4 (fixes CVE-2025-54874). Upstream PR [Enet4/openjpeg-sys#5](https://github.com/Enet4/openjpeg-sys/pull/5) asks for a release with 2.5.4. When one ships, bump the crate, delete the `[patch.crates-io]` block, and update `THIRD_PARTY_NOTICES.md`.
+- **Calibration reference: figure captions** — `{{fis|caption=...}}` prints a caption under a figure, but the reader treats `fis` as furniture and drops it, so a caption would be lost from the reference. No page in the committed 143-page corpus uses one. Fix by giving `fis` a caption-printing rule when a calibration page that carries one is added. See
+  [`scripts/fetch_calibration_common.py`](scripts/fetch_calibration_common.py) `METADATA_TEMPLATES` and [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py) `_printed_word`.
 - **Cap decoded scan size** — Cap decoded scan size (createImageBitmap resize) so huge scans don't spike memory — CodeRabbit #68.
 - **Sonar backlog (22 local issues)** — all in template hook and CI scripts (complexity, regexes, duplicated literals). See
   `tmp/sonar-latest-issues.md` after a scan.

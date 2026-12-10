@@ -103,6 +103,9 @@ ALLOWED_TEMPLATES = frozenset(
         "ls",
         "bar",
         "border",
+        "border/s",
+        "border/e",
+        "hwe",
         "brace2",
         "smallrefs",
         "sic",
@@ -133,26 +136,19 @@ NO_TEXT_TEMPLATES = frozenset(
         "italic block/s",
         "italic block/e",
         "anchor",
-        "right",
         "ts",
         "dhr",
         "em",
-        "hws",
-        "hyphenated word start",
-        "hyphenated word end",
-        "block center",
         "block center/s",
         "block center/e",
         "fis",
-        "gap",
-        "ls",
         "bar",
         "border",
         "brace2",
         "smallrefs",
-        "sic",
         "center/s",
-        "longdash",
+        "border/s",
+        "border/e",
         "the macmillan company logo",
         "djvu page link",
         "!",
@@ -198,6 +194,16 @@ VISIBLE_TEXT_TEMPLATES = frozenset(
         "dropinitial",
         "fs",
         "lsp",
+        "gap",
+        "longdash",
+        "sic",
+        "ls",
+        "hws",
+        "hyphenated word start",
+        "hwe",
+        "hyphenated word end",
+        "block center",
+        "right",
     }
 )
 # A tag's name, at the start of a tag body: an optional closing slash, then the name.
@@ -207,10 +213,108 @@ TAG_NAME_RE = re.compile(r"/?([a-zA-Z][a-zA-Z0-9_-]*)")
 RUNNING_HEAD_TEMPLATES = frozenset({"rh", "rvh", "runningheader", "running header"})
 # Templates whose first positional parameter is a size and whose text comes after it.
 SIZE_FIRST_TEMPLATES = frozenset({"fs", "lsp"})
+# Templates that print a word: `{{SIC|tho|though}}` prints `tho`, `{{ls}}` prints a long s,
+# and `{{hws|sleep|sleeping}}` prints the start of a word broken across a line.
+SIC_TEMPLATES = frozenset({"sic"})
+LONG_S_TEMPLATES = frozenset({"ls"})
+HYPHEN_START_TEMPLATES = frozenset({"hws", "hyphenated word start"})
+HYPHEN_END_TEMPLATES = frozenset({"hwe", "hyphenated word end"})
+# Templates that print a visual space between two words, which is still a word break.
+SPACING_TEMPLATES = frozenset({"gap"})
+# Templates that print a dash: `{{longdash}}` prints an em dash.
+DASH_TEMPLATES = frozenset({"longdash"})
+LONG_DASH = "\u2014"
+# The long s these templates print, which the folding rules then map to `s`.
+LONG_S = "\u017f"
+# Templates whose only positional field is a size or a length, never text:
+# `{{gap|1em}}`, `{{bar|2}}`, `{{brace2|2|r}}`, `{{longdash}}`.
+# Templates whose positional fields are declared metadata rather than text: a quality
+# and a reviewer, an anchor name, a direction, a block delimiter. Anything else in the
+# no-text set is either a size or a refusal.
+METADATA_TEMPLATES = frozenset(
+    {
+        "!",
+        "anchor",
+        "block center/e",
+        "block center/s",
+        "c/e",
+        "c/s",
+        "center/s",
+        "dhr",
+        "djvu page link",
+        "dotted toc page listing",
+        "em",
+        "fis",
+        "italic block/e",
+        "italic block/s",
+        "multicol",
+        "multicol-break",
+        "multicol-end",
+        "multicol-start",
+        "nop",
+        "nopt",
+        "pagequality",
+        "refbegin",
+        "refend",
+        "reflist",
+        "refs",
+        "rh",
+        "rule",
+        "rvh",
+        "runningheader",
+        "running header",
+        "smallrefs",
+        "the macmillan company logo",
+        "ts",
+        "border/e",
+        "border/s",
+    }
+)
+SIZE_ONLY_TEMPLATES = frozenset({"bar", "brace2"})
+# Templates whose text comes first and whose second positional field is a size, as in
+# `{{right|5|2em}}`.
+TRAILING_SIZE_TEMPLATES = frozenset({"right"})
+
+SIZE_RE = re.compile(r"^\d+(?:\.\d+)?(?:em|px|ex|ch|%)?$")
+# A `<nowiki>` span prints its contents literally, markup included.
+NOWIKI_RE = re.compile(r"(?is)<nowiki>(.*?)</nowiki>")
+# An HTML entity stands for a printed character, so it is decoded rather than treated as
+# text. The pattern covers a named, decimal, or hexadecimal reference; anything the
+# standard library cannot resolve is refused instead of guessed at.
+ENTITY_RE = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
+# Wiki emphasis. A run of two, three, or five apostrophes opens or closes italic and
+# bold and prints nothing; four print one apostrophe, and a longer run prints the excess
+# over five. This is what MediaWiki renders, so the run length decides the replacement.
+EMPHASIS_RE = re.compile(r"'{2,}")
+
 # A drop initial is followed by its size, as in `{{di|K|4.5em}}` or `{{dropinitial|A|4em}}`.
 DROP_INITIAL_TEMPLATES = frozenset({"di", "dropinitial"})
 DROP_INITIAL_SIZE_RE = re.compile(r"^\d+(?:\.\d+)?(?:em|px|ex|ch|%)?$")
-STYLE_PARAMETERS = frozenset({"style", "width", "align", "fontsize", "font-size"})
+# A template parameter name is an identifier; text carrying an HTML attribute is not.
+PARAMETER_NAME_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]*")
+# Named template parameters that carry layout rather than text. The list is explicit and
+# closed: an unnamed name could carry text, so it refuses the page instead of being
+# dropped, and adding a name here is a one-line, reviewable act.
+STYLE_PARAMETERS = frozenset(
+    {
+        "style",
+        "width",
+        "max-width",
+        "align",
+        "align-last",
+        "fontsize",
+        "font-size",
+        "float",
+        "margin",
+        "padding",
+        "upright",
+        "alt",
+        "bstyle",
+        "bthickness",
+        "background",
+        "border",
+    }
+)
 ALLOWED_TAGS = frozenset(
     {
         "poem",

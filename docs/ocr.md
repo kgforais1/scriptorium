@@ -188,13 +188,51 @@ to the lower cutoff. Catch rate is `TP / (TP + FN)`, flagged-word rate is
 the calibration set and on the spike pages. A zero denominator is reported as `N/A`, never as
 0% or 100%.
 
+The normalisation rules the two sets are scored under are in
+[`scripts/fetch_calibration_reference.py`](../scripts/fetch_calibration_reference.py) and
+[`scripts/fetch_calibration_common.py`](../scripts/fetch_calibration_common.py) (the template
+sets). They are:
+
+**Templates.** Every template is classified by what it prints.
+
+- *visible* keeps its text: `{{c}}`, `{{sc}}`, `{{right}}`, `{{block center}}`, and the
+  `larger`/`smaller` family.
+- *sized* keeps the text and drops the size: `{{fs|180%|AN INDEX}}` gives `AN INDEX` and
+  `{{right|5|2em}}` gives `5`.
+- *printing* prints the parameter the page shows: `{{SIC|tho|though}}` gives `tho`, `{{ls}}`
+  gives a long s, and `{{hws|sleep|sleeping}}` gives `sleep-`.
+- *spacing* prints blank space, so it is a word break: `{{gap}}`, `{{gap|3em}}`.
+- *metadata* prints nothing whatever it carries: `{{pagequality}}`, `{{anchor}}`, `{{ts}}`,
+  and `{{rh}}` in the body.
+- *delimiter* opens or closes a block and prints nothing: `{{c/s}}`, `{{block center/s}}`,
+  `{{border/s}}`.
+
+A template outside the allowlist is refused with its page, and so is a template this reader
+treats as furniture that turns out to carry a word, such as `{{border|{{smaller|THE WORDS}}}}`,
+because deleting it would lose printed text. `1=` is the first positional parameter spelled
+out, and only an identifier-shaped field is a named parameter, so `<poem style="...">` inside a
+parameter stays text.
+
+**Emphasis.** A run of two, three, or five apostrophes opens or closes italic or bold and prints
+nothing; four print one apostrophe, and a longer run prints the excess over five. A single
+apostrophe inside a word, as in `don't`, is printed text and survives. A `<nowiki>` span is set
+aside before these rules and restored after the entities, because it prints its contents
+literally.
+
+**Entities.** Every named, decimal, or hexadecimal HTML entity MediaWiki recognises is decoded
+with the standard library's HTML5 table, so `&eacute;` becomes `é`: an entity stands for a
+printed character, and decoding it reproduces the page. A reference the table cannot resolve is
+refused rather than left as literal text.
+
+**The rest.** Long s and the ligatures fold to plain letters; a hyphen at a line ending — and a
+`<br>`, which is a line break — rejoins the word it splits; `<ref>` bodies are appended once at
+the end of that page in printed order; and reference words are whitespace-delimited tokens that
+keep their case and punctuation.
+
 Report here when a run exists: the chosen threshold, the per-book table for both sets, the
-method above, the intervals, and the normalisation rules in
-[`scripts/fetch_calibration_reference.py`](../scripts/fetch_calibration_reference.py) (template
-allowlist, long-s and ligature mappings, dehyphenation at a line ending, `<ref>` bodies
-appended once at the end). The threshold holds only when both overall catch rates are defined
-and the spike share falls inside the calibration interval; if it does not, the plan requires
-reporting that to the user before M2c adopts anything.
+method above, and the intervals. The threshold holds only when both overall catch rates are
+defined and the spike share falls inside the calibration interval; if it does not, the plan
+requires reporting that to the user before M2c adopts anything.
 
 ### The measured cutoff
 

@@ -530,23 +530,66 @@ class ModernWikisourceMarkup(unittest.TestCase):
             "LONDON:PRINTED BY",
         )
 
-    def test_modern_furniture_templates_have_no_visible_text(self) -> None:
+    def test_furniture_templates_carrying_only_metadata_have_no_text(self) -> None:
+        """Furniture whose parameters are a size, a direction, or a reviewer name."""
         for template in (
             "{{gap}}",
-            "{{ls}}",
             "{{bar|2}}",
-            "{{longdash}}",
             "{{center/s}}",
             "{{sic}}",
             "{{smallrefs}}",
             "{{ts|ARTICLE II.}}",
             "{{dhr}}",
             "{{nopt}}",
-            "{{block center|<poem>line one</poem>}}",
+            "{{pagequality|4|Reviewer}}",
+            "{{anchor|cross-reference-name}}",
             "{{the macmillan company logo}}",
             "{{!}}",
         ):
             self.assertEqual(cal.normalise_reference(template), "", template)
+
+    def test_templates_that_print_a_word_keep_it(self) -> None:
+        """Each of these prints real text, so dropping it would delete printed words."""
+        self.assertEqual(cal.normalise_reference("{{SIC|tho|though}}"), "tho")
+        # The long s a page prints folds to plain `s`, like the rest of the corpus.
+        self.assertEqual(cal.normalise_reference("{{ls}}ame"), "same")
+        self.assertEqual(cal.normalise_reference("{{hws|sleep|sleeping}}"), "sleep-")
+        self.assertEqual(cal.normalise_reference("{{hwe|ing|sleeping}}"), "ing")
+
+    def test_a_parameter_name_is_only_an_identifier(self) -> None:
+        """`1=` carries text, a style name does not, and a tag attribute is text."""
+        self.assertEqual(cal.normalise_reference("{{c|1=text}}"), "text")
+        self.assertEqual(cal.normalise_reference("{{c|text|style=x}}"), "text")
+        self.assertEqual(
+            cal.normalise_reference(
+                '{{block center|width=350px|<poem style="font-size:x">y</poem>}}'
+            ),
+            "y",
+        )
+        self.assertEqual(cal.normalise_reference("{{block center|width=350px|words}}"), "words")
+
+    def test_a_long_dash_prints_itself(self) -> None:
+        """`{{longdash}}` prints an em dash, so the words either side stay separate."""
+        self.assertEqual(cal.normalise_reference("one{{longdash}}two"), "one\u2014two")
+
+    def test_a_gap_separates_the_words_either_side(self) -> None:
+        """`{{gap}}` prints blank space, so it is a word break, not nothing."""
+        self.assertEqual(cal.normalise_reference("got{{gap}}That"), "got That")
+        self.assertEqual(cal.normalise_reference("got{{gap|3em}}That"), "got That")
+        self.assertEqual(cal.normalise_reference("be.{{gap|3em}}Shaks"), "be. Shaks")
+
+    def test_text_bearing_templates_keep_their_words(self) -> None:
+        """A block or a right-aligned wrapper prints the words it wraps."""
+        self.assertEqual(
+            cal.normalise_reference("{{block center|<poem>line one</poem>}}"), "line one"
+        )
+        self.assertEqual(cal.normalise_reference("{{right|5|2em}}"), "5")
+        self.assertEqual(cal.normalise_reference("{{right|8}}"), "8")
+
+    def test_a_furniture_template_carrying_text_is_refused(self) -> None:
+        """A bordered block prints its contents, so deleting them would be wrong."""
+        with self.assertRaisesRegex(cal.CalibrationError, "carries text"):
+            cal.normalise_reference("{{border|{{smaller|THE WORDS}}}}")
 
     def test_running_head_templates_have_no_body_text(self) -> None:
         for template in (
@@ -593,6 +636,56 @@ class UrlHandling(unittest.TestCase):
     def test_insecure_url_is_refused(self) -> None:
         with self.assertRaises(cal.CalibrationError):
             cal.check_url("http://upload.wikimedia.org/a.jpg")
+
+
+class PrintedTextForms(unittest.TestCase):
+    """Markup that stands for printed text, not metadata about the page."""
+
+    def test_emphasis_markers_decode_to_the_words_they_wrap(self) -> None:
+        """Two, three, and five apostrophes wrap words; the markers are not words."""
+        self.assertEqual(cal.normalise_reference("''italic'' plain"), "italic plain")
+        self.assertEqual(cal.normalise_reference("'''bold''' plain"), "bold plain")
+        self.assertEqual(cal.normalise_reference("'''''both''''' plain"), "both plain")
+
+    def test_a_single_apostrophe_is_printed_text(self) -> None:
+        """One apostrophe prints, so it stays; two or more never do, so they go."""
+        self.assertEqual(cal.normalise_reference("don't and O'Brien"), "don't and O'Brien")
+        self.assertEqual(cal.normalise_reference("it's a dog's life"), "it's a dog's life")
+
+    def test_emphasis_around_punctuation_and_line_breaks(self) -> None:
+        """The markers are markup wherever they sit, so no apostrophe pair survives."""
+        self.assertEqual(cal.normalise_reference("''i. e.'', 1777"), "i. e., 1777")
+        self.assertEqual(
+            cal.normalise_reference("|''January 8th, 1790'' |"), "|January 8th, 1790 |"
+        )
+        self.assertEqual(cal.normalise_reference("''''four''''"), "'four'")
+        self.assertEqual(cal.normalise_reference("''''''six''''''"), "'six'")
+
+    def test_nowiki_prints_its_contents_literally(self) -> None:
+        """Nowiki suppresses markup, so its contents reach the reference untouched."""
+        self.assertEqual(cal.normalise_reference("<nowiki>''literal''</nowiki>"), "''literal''")
+
+    def test_supported_entities_decode(self) -> None:
+        """An entity stands for the printed character the page shows, so it is decoded.
+
+        The decode is faithful rather than a rewriting: `&hellip;` becomes the ellipsis
+        character a reader sees, not three full stops, because inventing a different form
+        would be guessing at the print.
+        """
+        self.assertEqual(cal.normalise_reference("Fish & Chips"), "Fish & Chips")
+        self.assertEqual(cal.normalise_reference("&hellip;and more"), "…and more")
+        self.assertEqual(cal.normalise_reference("caf&eacute;"), "café")
+        self.assertEqual(cal.normalise_reference("&#8212;dash"), "—dash")
+
+    def test_an_unsupported_entity_is_refused(self) -> None:
+        """An entity this reader does not know cannot be guessed at."""
+        with self.assertRaisesRegex(cal.CalibrationError, "unsupported entity"):
+            cal.normalise_reference("&faketext;")
+
+    def test_a_line_break_separates_words(self) -> None:
+        """<br> ends a line, so the words either side of it stay separate."""
+        self.assertEqual(cal.normalise_reference("one<br/>two"), "one two")
+        self.assertEqual(cal.normalise_reference("one<br />two"), "one two")
 
 
 if __name__ == "__main__":

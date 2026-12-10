@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -12,21 +13,37 @@ from fetch_calibration_common import (
     ALLOWED_SECTION_COUNTS,
     ALLOWED_TAGS,
     ALLOWED_TEMPLATES,
+    EMPHASIS_RE,
+    ENTITY_RE,
+    NOWIKI_RE,
+    METADATA_TEMPLATES,
     CalibrationError,
+    DASH_TEMPLATES,
     DROP_INITIAL_SIZE_RE,
     DROP_INITIAL_TEMPLATES,
     HTML_COMMENT_RE,
     LIGATURES,
+    LONG_DASH,
+    SPACING_TEMPLATES,
+    SIC_TEMPLATES,
+    LONG_S_TEMPLATES,
+    LONG_S,
+    HYPHEN_START_TEMPLATES,
+    HYPHEN_END_TEMPLATES,
     NOINCLUDE_RE,
     NOINCLUDE_SECTION_RE,
     NON_TEXT_NAMESPACES,
+    PARAMETER_NAME_RE,
     REF_BODY_RE,
     REF_PAIR_RE,
     REF_SELF_RE,
     RUNNING_HEAD_TEMPLATES,
     SIZE_FIRST_TEMPLATES,
+    SIZE_ONLY_TEMPLATES,
+    SIZE_RE,
     STYLE_PARAMETERS,
     TAG_NAME_RE,
+    TRAILING_SIZE_TEMPLATES,
     VISIBLE_TEXT_TEMPLATES,
     page_title,
     safe_file_name,
@@ -79,21 +96,63 @@ def _replace_templates(text: str, replace: Callable[[str, str], str]) -> str:
 
 
 def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
-    """Split template parameters into positional fields and style names."""
+    """Split template parameters into positional fields and style names.
+
+    `1=` is the first positional parameter spelled out, so `{{c|1=text}}` carries text just
+    as `{{c|text}}` does. Every other named parameter on these wrapper templates is layout:
+    a width, an alignment, an alt text, and so on.
+    """
     fields = [field.strip() for field in raw_parameters.split("|")]
-    positional = [field for field in fields if field and "=" not in field]
-    named = [field.split("=", 1)[0].strip() for field in fields if "=" in field]
+    positional = []
+    named = []
+    for field in fields:
+        if not field:
+            continue
+        name, sep, value = field.partition("=")
+        # A parameter name is an identifier. Anything else that happens to contain `=` is
+        # text carrying an attribute, such as `<poem style="font-size:smaller">`, so the
+        # whole field is text. `1=` is the first positional parameter spelled out.
+        if sep and PARAMETER_NAME_RE.fullmatch(name.strip()) and name.strip() != "1":
+            named.append(name.strip())
+        else:
+            positional.append(value.strip() if name.strip() == "1" else field)
     return positional, named
 
 
-def _visible_template_text(name: str, raw_parameters: str) -> str:
-    """Return a supported template's visible parameter or reject the form."""
-    positional, named = _template_fields(raw_parameters)
-    if any(item not in STYLE_PARAMETERS for item in named):
-        raise CalibrationError(f"unsupported template parameter in {{{{{name}}}}}")
+def _printed_word(name: str, positional: list[str]) -> str | None:
+    """Return what a template that prints one of its words prints, or None if it is not one.
+
+    `{{SIC|tho|though}}` prints the reading the page carries, `{{ls}}` prints a long s, and
+    the hyphenated-word pair print the two halves of a word broken across a line. These all
+    print text, so dropping them would delete printed words from the reference.
+    """
+    if name in SIC_TEMPLATES:
+        # A bare `{{sic}}` marks the preceding word and prints nothing of its own.
+        return positional[0] if positional else ""
+    if name in LONG_S_TEMPLATES:
+        return LONG_S
+    if name in HYPHEN_START_TEMPLATES:
+        if not positional:
+            raise CalibrationError("hyphenated word start has no word")
+        # The break prints a hyphen, which the dehyphenation rule then rejoins.
+        return positional[0] + "-"
+    if name in HYPHEN_END_TEMPLATES:
+        if not positional:
+            raise CalibrationError("hyphenated word end has no word")
+        return positional[0]
+    if name in SPACING_TEMPLATES:
+        # Blank space separates the words either side of it.
+        return " "
+    if name in DASH_TEMPLATES:
+        # `{{longdash}}` prints an em dash, which the page shows as punctuation.
+        return LONG_DASH
+    return None
+
+
+def _sized_template_text(name: str, positional: list[str]) -> str:
+    """Return the text a sized wrapper prints, whose text sits first or last."""
     if name in SIZE_FIRST_TEMPLATES:
-        # `{{fs|180%|AN INDEX}}` and `{{lsp|.2em|DUNCAN AND MALCOLM}}` size the text they
-        # carry, so the text comes last.
+        # `{{fs|180%|AN INDEX}}` sizes the text it carries, so the text comes last.
         if len(positional) > 2:
             raise CalibrationError(f"template {{{{{name}}}}} has unsupported parameters")
         return positional[-1] if positional else ""
@@ -108,9 +167,23 @@ def _visible_template_text(name: str, raw_parameters: str) -> str:
     ):
         # `{{di|K|4.5em}}`: the letter is the text, the second field is its size.
         return positional[0]
+    if name in TRAILING_SIZE_TEMPLATES and len(positional) == 2 and SIZE_RE.match(positional[1]):
+        # `{{right|5|2em}}`: the text is first, the second field is its size.
+        return positional[0]
     if len(positional) > 1:
         raise CalibrationError(f"template {{{{{name}}}}} has unsupported parameters")
     return positional[0] if positional else ""
+
+
+def _visible_template_text(name: str, raw_parameters: str) -> str:
+    """Return a supported template's visible text or reject the form."""
+    positional, named = _template_fields(raw_parameters)
+    if any(item not in STYLE_PARAMETERS for item in named):
+        raise CalibrationError(f"unsupported template parameter in {{{{{name}}}}}")
+    printed = _printed_word(name, positional)
+    if printed is not None:
+        return printed
+    return _sized_template_text(name, positional)
 
 
 def _link_target(target: str) -> str:
@@ -146,9 +219,59 @@ def _replace_tags(text: str, check: Callable[[str], str]) -> str:
         cursor = end + 1
 
 
+def _decode_entities(text: str) -> str:
+    """Decode every HTML entity MediaWiki recognises, or refuse an unresolvable one.
+
+    An entity stands for a printed character, so decoding it reproduces the page rather
+    than guessing at it. The standard library's HTML5 table is the authority; a reference
+    it cannot resolve is refused instead of being left as literal text, because literal
+    `&eacute;` is not what the page prints.
+    """
+
+    def replace(match: re.Match[str]) -> str:
+        """Return the character an entity stands for."""
+        token = match.group(0)
+        decoded = html.unescape(token)
+        if decoded == token:
+            raise CalibrationError(f"unsupported entity: {token}")
+        return decoded
+
+    return ENTITY_RE.sub(replace, text)
+
+
+def _decode_emphasis(text: str) -> str:
+    """Replace a run of apostrophes with what MediaWiki prints for it.
+
+    Two, three, and five apostrophes open or close italic and bold and print nothing; four
+    print one apostrophe, and a longer run prints the excess over five. Getting this wrong
+    silently deletes printed text, so the run length decides the replacement.
+    """
+
+    def printed(match: re.Match[str]) -> str:
+        """Return the apostrophes a run of this length leaves on the page."""
+        length = len(match.group(0))
+        if length in (2, 3, 5):
+            return ""
+        return "'" if length == 4 else "'" * (length - 5)
+
+    return EMPHASIS_RE.sub(printed, text)
+
+
 def _normalise_text(text: str, include_running_heads: bool = False) -> str:
     """Normalise wikitext fragment text with conservative template semantics."""
     text = HTML_COMMENT_RE.sub("", text)
+    # `<nowiki>` prints its contents literally, markup included, so it is set aside before
+    # the emphasis, link, and template rules run and restored once they are done. The
+    # placeholders are control characters, which no page carries.
+    literal: list[str] = []
+
+    def shield(match: re.Match[str]) -> str:
+        """Hold one nowiki span aside and return the placeholder that stands for it."""
+        literal.append(match.group(1))
+        return chr(0xE000 + len(literal) - 1)
+
+    text = NOWIKI_RE.sub(shield, text)
+    text = _decode_emphasis(text)
     text = re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
 
     def replace_template(raw_name: str, raw_parameters: str) -> str:
@@ -161,6 +284,19 @@ def _normalise_text(text: str, include_running_heads: bool = False) -> str:
             # header and footer sections.
             return _visible_template_text(name, raw_parameters) if include_running_heads else ""
         if name not in VISIBLE_TEXT_TEMPLATES:
+            positional, _named = _template_fields(raw_parameters)
+            if name in SIZE_ONLY_TEMPLATES:
+                # These render spacing or a rule, never words, so they are dropped whatever
+                # their parameters say. Refusing on an unrecognised value would break the
+                # page over a typo like `{{gap|1en}}` that prints nothing either way.
+                return ""
+            if positional and name not in METADATA_TEMPLATES:
+                # A template this reader treats as furniture cannot also carry text: the
+                # text would be deleted from the reference and the OCR would then be marked
+                # wrong for words the page really printed.
+                raise CalibrationError(
+                    f"template {{{{{name}}}}} carries text this reader cannot place"
+                )
             return ""
         return _visible_template_text(name, raw_parameters)
 
@@ -173,12 +309,17 @@ def _normalise_text(text: str, include_running_heads: bool = False) -> str:
         name = TAG_NAME_RE.match(body.strip())
         if name is None or name.group(1).lower() not in ALLOWED_TAGS:
             raise CalibrationError(f"unsupported tag: <{body.strip()}>")
-        return ""
+        # `<br>` is a line break on the printed page. Keeping it as one separates two words
+        # that were on separate lines, and lets dehyphenation rejoin a word broken across
+        # that break, which a space would leave as `build- ers` instead of `builders`.
+        return "\n" if name.group(1).lower() == "br" else ""
 
     # A self-closing tag such as `<pagequality level="4" user="N" />` is removed whole, so
     # its attributes never leak into the reference words.
     text = _replace_tags(text, check_tag)
-    text = text.replace("&nbsp;", " ")
+    text = _decode_entities(text)
+    for index, original in enumerate(literal):
+        text = text.replace(chr(0xE000 + index), original)
     text = text.replace("ſ", "s").replace("ẞ", "ss")
     for source, target in LIGATURES.items():
         text = text.replace(source, target)

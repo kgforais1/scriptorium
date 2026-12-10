@@ -375,7 +375,7 @@
     },
     {
       "body_text_file": "fe9adb4fb5c24051-0003.body.txt",
-      "body_text_sha256": "8c6cf94681d9ae11e003af17e181b290c03770b5a0e98a2a71ef15b994746329",
+      "body_text_sha256": "470c9be571d2684267099e2e40a25d27b8b418714d28ecc5fdf4ac933a2e7f1d",
       "book": "Washington - State of the Union.djvu",
       "content_tags": [
         "captions",
@@ -475,7 +475,7 @@
     },
     {
       "body_text_file": "fe9adb4fb5c24051-0007.body.txt",
-      "body_text_sha256": "0e543cee55cb08b864a3def0b00290868063f635c9352c3dac7c4e3d6cd56010",
+      "body_text_sha256": "0d2ef53acb4cccacf37f3e0d35f4fd2e9726c8c591ca26e2036efd45266a479b",
       "book": "Washington - State of the Union.djvu",
       "content_tags": [
         "captions",
@@ -500,7 +500,7 @@
     },
     {
       "body_text_file": "c90665dc11b1c271-0005.body.txt",
-      "body_text_sha256": "9741c13b9c93c99fdb9e182accef60c68a5355359c04651d96190c29f92aa6c4",
+      "body_text_sha256": "23ff277a950c4a2dc451c7db40cdea1650243ab8828e42f14e212e43c4e1fa04",
       "book": "England's alarm!.djvu",
       "content_tags": [
         "captions",
@@ -567,7 +567,7 @@
         "worn_or_show_through"
       ],
       "footer_text_file": "c90665dc11b1c271-0008.footer.txt",
-      "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "footer_text_sha256": "d647c45f19fb49d3654f16b4c70af5a553ea733c8b7cd4e11d470c4ad5776ba0",
       "header_text_file": "c90665dc11b1c271-0008.header.txt",
       "header_text_sha256": "b0d945209673aee440103d5e082cd0f66a04f9f8863a5da84d1770f17a94fcd5",
       "image_file": "c90665dc11b1c271-0008.img",
@@ -595,7 +595,7 @@
         "worn_or_show_through"
       ],
       "footer_text_file": "c90665dc11b1c271-0009.footer.txt",
-      "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "footer_text_sha256": "0cdc9cd0eedb6bf2b8677cfed401e8c2273dac1bb1c209452e5a714760666587",
       "header_text_file": "c90665dc11b1c271-0009.header.txt",
       "header_text_sha256": "60bd4ea02629566e0369da7d270af077a7ec5564a191adb28b0ace0e5a0b83b2",
       "image_file": "c90665dc11b1c271-0009.img",
@@ -623,7 +623,7 @@
         "worn_or_show_through"
       ],
       "footer_text_file": "c90665dc11b1c271-0010.footer.txt",
-      "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "footer_text_sha256": "2395b9ca88c61c0b7db69c2da80736ef016223da7a2f38fb1ac8b29d91cb7353",
       "header_text_file": "c90665dc11b1c271-0010.header.txt",
       "header_text_sha256": "ca29f5297c7294af2d872a28079a87e0e80a1102eab7338d57bbe52d7f3be243",
       "image_file": "c90665dc11b1c271-0010.img",
@@ -640,7 +640,7 @@
     },
     {
       "body_text_file": "c90665dc11b1c271-0011.body.txt",
-      "body_text_sha256": "11d437930911cf4bc06933734588bb18ce19507a78d55a4b4a8082aa17a5d4d1",
+      "body_text_sha256": "86aa6d348a4d0d97b2d7d9632bcfd9e98710c58543b00c65e0a04fa33c9538d6",
       "book": "England's alarm!.djvu",
       "content_tags": [
         "captions",
@@ -651,7 +651,7 @@
         "worn_or_show_through"
       ],
       "footer_text_file": "c90665dc11b1c271-0011.footer.txt",
-      "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "footer_text_sha256": "273e95fd9b08a65570e4024d01fb59802732a8b582851edfcbedfb8214f02070",
       "header_text_file": "c90665dc11b1c271-0011.header.txt",
       "header_text_sha256": "2cdab43c1db379ce6f9757b6a80ea4a236a3c73ebd07a930fd9569b53a6ce813",
       "image_file": "c90665dc11b1c271-0011.img",
@@ -668,7 +668,7 @@
     },
     {
       "body_text_file": "c90665dc11b1c271-0012.body.txt",
-      "body_text_sha256": "96d58c8abeb0b5ebdca916ed44e1ef240c26e02ccd228ac0d8727a3e9350f347",
+      "body_text_sha256": "de37e7bac66883a3a03a2ce40fe64d3bfd113ccda47449511c01cec79345a7d1",
       "book": "England's alarm!.djvu",
       "content_tags": [
         "captions",
@@ -679,7 +679,7 @@
         "worn_or_show_through"
       ],
       "footer_text_file": "c90665dc11b1c271-0012.footer.txt",
-      "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "footer_text_sha256": "d8e0eea4dc91ae5ab3766175e3f94229812cd70d47c889301a2135ff4f51f99a",
       "header_text_file": "c90665dc11b1c271-0012.header.txt",
       "header_text_sha256": "60c38b2140e120cf0c226ec4af4a9ac6149cedd991f51ea0f00ec8738b41cca4",
       "image_file": "c90665dc11b1c271-0012.img",
@@ -744,7 +744,7 @@
     },
     {
       "body_text_file": "54c838d5e71e701d-0004.body.txt",
-      "body_text_sha256": "1b76db7c600e31c3ab38bd1e06f3cec49b27e3c920a4dc95dcdb4edfafb9483e",
+      "body_text_sha256": "623b3ac77bd77659de9d2a65463c017d62b49dbb3c342a868311fd64b2643022",
       "book": "Arraigning and indicting of Sir John Barleycorn (1).pdf",
       "content_tags": [
         "captions",
@@ -840,7 +840,7 @@
     },
     {
       "body_text_file": "54c838d5e71e701d-0009.body.txt",
-      "body_text_sha256": "772fd104d26ae711cc88b6ea553d230cc863e31d5a04290aab6be051494f4008",
+      "body_text_sha256": "b82943446f0e4f3fa94d8445776e097f87f6637fad2fa608cae5a9b081fbc07d",
       "book": "Arraigning and indicting of Sir John Barleycorn (1).pdf",
       "content_tags": [
         "captions",
@@ -936,7 +936,7 @@
     },
     {
       "body_text_file": "2e81ee2211d13687-0002.body.txt",
-      "body_text_sha256": "1e84d380feee67066fdf4272431f7077c06a7df752bcb1d71f70146e4106af7b",
+      "body_text_sha256": "332b23844862a68fb7fc6d42123f70740aa3a877ad850e49664d4f28369d20cd",
       "book": "Mother goose's fairy tales (2).pdf",
       "content_tags": [
         "captions",
@@ -961,7 +961,7 @@
     },
     {
       "body_text_file": "2e81ee2211d13687-0003.body.txt",
-      "body_text_sha256": "38bdecb764e8a8e56a0b251f4ae3df2a31b59c032a6fdc466f95ca84790b0e9f",
+      "body_text_sha256": "8cd438096a25681ae06bc685c55dc93d62c667e42fe7bfc013111c2f7c5bf438",
       "book": "Mother goose's fairy tales (2).pdf",
       "content_tags": [
         "captions",
@@ -986,7 +986,7 @@
     },
     {
       "body_text_file": "2e81ee2211d13687-0004.body.txt",
-      "body_text_sha256": "2d36322630df3490cf1306aafa48e02a293e89d3e66a85a6bff0576611767707",
+      "body_text_sha256": "23701352cc54095db5219a6a5a71858138280eff195c280bc2b9915a5f721233",
       "book": "Mother goose's fairy tales (2).pdf",
       "content_tags": [
         "captions",
@@ -1086,7 +1086,7 @@
     },
     {
       "body_text_file": "2e81ee2211d13687-0008.body.txt",
-      "body_text_sha256": "bf1fad9cce096f89538c29f27c104c1239cca662f0ac65c638b5f52e5001ff57",
+      "body_text_sha256": "5bb33b2ae017d2e02668e453657806b4cf38e53cc2793a4bdb2fb773ce4378a4",
       "book": "Mother goose's fairy tales (2).pdf",
       "content_tags": [
         "captions",
@@ -1111,7 +1111,7 @@
     },
     {
       "body_text_file": "2e81ee2211d13687-0010.body.txt",
-      "body_text_sha256": "0e09a0f90e524636ecb439a82898cfbdf1ef45e8e4daf7587bc3786f5a85cada",
+      "body_text_sha256": "36bd2dac7dc0c2b7279f8aa67a0b34a8edbee18fa1183f5f6b031a7811aa0a24",
       "book": "Mother goose's fairy tales (2).pdf",
       "content_tags": [
         "captions",
@@ -1136,7 +1136,7 @@
     },
     {
       "body_text_file": "2e81ee2211d13687-0011.body.txt",
-      "body_text_sha256": "e8041c68e9d1e3336e4ba91bf7554f7bc12c05fa793cbb69349799adf6e44905",
+      "body_text_sha256": "f7fc7dd473683ee4913fe43804cee2e235e9b139dac5500f32969d57c552fad8",
       "book": "Mother goose's fairy tales (2).pdf",
       "content_tags": [
         "captions",
@@ -1212,7 +1212,7 @@
     },
     {
       "body_text_file": "fc06464664493f60-0008.body.txt",
-      "body_text_sha256": "d1345518f14ea9be01fd4d0c55c073ee35ddf37bab137f83a0feaa8839f693e2",
+      "body_text_sha256": "3e2c9500b3c963cf4c14f3bdd08a3ced671881d8d2f62febc85ec440b0757c3a",
       "book": "Chartism.djvu",
       "content_tags": [
         "captions",
@@ -1238,7 +1238,7 @@
     },
     {
       "body_text_file": "fc06464664493f60-0009.body.txt",
-      "body_text_sha256": "419960328c4824d50e06a95b907fd5c7d42deb115de418a58b355f899e2dcd13",
+      "body_text_sha256": "8dd98533fc30d30483884f263070589b71dc7cfa75719d831ccb5ab1ee4d17cd",
       "book": "Chartism.djvu",
       "content_tags": [
         "captions",
@@ -1290,7 +1290,7 @@
     },
     {
       "body_text_file": "fc06464664493f60-0011.body.txt",
-      "body_text_sha256": "8b160eb993ecba77a97e5b69685a0d45536c354f61a89ccba33a2fe97f0e1f2c",
+      "body_text_sha256": "c401f0bb6a5ffd0997afcc602b83d1acb7655b3dc6ecfcd5325fe8e7a321b74d",
       "book": "Chartism.djvu",
       "content_tags": [
         "captions",
@@ -1342,7 +1342,7 @@
     },
     {
       "body_text_file": "1b0a7b1bf7e67960-0007.body.txt",
-      "body_text_sha256": "41c11f31e6ed37674ad1e9767523d698024a5af99631ef2da4344430b3440544",
+      "body_text_sha256": "e36696e2264f516270be42d4bf91e158e57964096080dd4962a0e1958f46fa19",
       "book": "An Index of Prohibited Books (1840).djvu",
       "content_tags": [
         "captions",
@@ -1369,7 +1369,7 @@
     },
     {
       "body_text_file": "1b0a7b1bf7e67960-0009.body.txt",
-      "body_text_sha256": "4f33186988680a6c6edda7d284ec3c69ecff0319e9a05b3ce76170c0ad8b3ba6",
+      "body_text_sha256": "a5ca56337dbd6ae3ad17522110e09f6e3178e23346182195bf0fa88513a8cd26",
       "book": "An Index of Prohibited Books (1840).djvu",
       "content_tags": [
         "captions",
@@ -1450,7 +1450,7 @@
     },
     {
       "body_text_file": "1b0a7b1bf7e67960-0012.body.txt",
-      "body_text_sha256": "b4956aff02e0b22355ba5d65a326a1ef05becf185f0ff8d07ae32065c400c91f",
+      "body_text_sha256": "8048d92099ab2e63a8670df35ed7c292e741436936c58d16596a01a08bfadf8b",
       "book": "An Index of Prohibited Books (1840).djvu",
       "content_tags": [
         "captions",
@@ -1477,7 +1477,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0001.body.txt",
-      "body_text_sha256": "a92736e3b5754a8b4d568579a2b6e5bc9f95ae13ea298304f35e21b126041731",
+      "body_text_sha256": "21b3fb548b916115f42e5da520d63a84fbd6b9d05e46237f16a1faf810fc03f8",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1503,7 +1503,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0002.body.txt",
-      "body_text_sha256": "fb1663121b2b9a9700c409c8825d5075a95477ea0f402846807f55a26cbaf51c",
+      "body_text_sha256": "345d0294d5ea7fe1c68a91ebfb09344ac7421b4f2f0b2da2bf2860ccd64cb965",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1514,7 +1514,7 @@
       "footer_text_file": "6efc3741a6e2b210-0002.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0002.header.txt",
-      "header_text_sha256": "e23854e4252695e3123abab594977464247cdb3cdcb697110e3608c7e3d2696b",
+      "header_text_sha256": "7728e5d53667d64522a4e0bff77d42183baba043babeae3ec864c70abb4f41ba",
       "image_file": "6efc3741a6e2b210-0002.img",
       "image_sha256": "3790615f1dfde4d686d9a004f363ca99caab37f7c4043551c1015db1bce4f28d",
       "page": 2,
@@ -1529,7 +1529,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0003.body.txt",
-      "body_text_sha256": "2bec7268ae62e2c90d632383324711bb4128cefa40d124de637738ada3322b41",
+      "body_text_sha256": "50a51a9e85174b92cd9281ddab3b846b3bb271ac43408d7309e73d74a10af13b",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1540,7 +1540,7 @@
       "footer_text_file": "6efc3741a6e2b210-0003.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0003.header.txt",
-      "header_text_sha256": "75b3bde4577194c4bfac394333ae2cf5336d0cae68cbb74a0106db58eb0b2adb",
+      "header_text_sha256": "288d9c18e97ec2972e948ef0a5387c85138e1f2f4b5e6a17a3fac3e823b6b558",
       "image_file": "6efc3741a6e2b210-0003.img",
       "image_sha256": "6e453384e740d86f404b5d847f360a09c41b451501c9060839bbff923bf17373",
       "page": 3,
@@ -1555,7 +1555,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0004.body.txt",
-      "body_text_sha256": "ef27fb7da97d1611a3d2bbb5cabc1b8338dc908f5fd8cdd02cf17992576faff2",
+      "body_text_sha256": "664f7a4f58ac3d4946bcf1cde4ba20fffa2a4c8cf821e10bff80d19f0b559138",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1566,7 +1566,7 @@
       "footer_text_file": "6efc3741a6e2b210-0004.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0004.header.txt",
-      "header_text_sha256": "f9c14964fa756a684d8102892f8d3c33fa12e89072a642e9d56c65fb5ce35c08",
+      "header_text_sha256": "7fbff5ea1e1b34519380280500cad358fddea022f3bf700283272185d08f48eb",
       "image_file": "6efc3741a6e2b210-0004.img",
       "image_sha256": "6e82df0fdd6505112cedad7f5661c2dad3547a5790141c8b97e64ca5a1e15ee8",
       "page": 4,
@@ -1581,7 +1581,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0005.body.txt",
-      "body_text_sha256": "2d1f18bde959ba394d18e1ef35b70b7ef30d02f9acffc0bafb735352b3b191a7",
+      "body_text_sha256": "f6ecd88919c61dac1c444aa04e2af31effb8f1a6e3c299e27c159f86e3789d1b",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1592,7 +1592,7 @@
       "footer_text_file": "6efc3741a6e2b210-0005.footer.txt",
       "footer_text_sha256": "b7dbee93fd965daa1fb88291feb888e15c4eafc1a9d75de2353bcfe83d13c376",
       "header_text_file": "6efc3741a6e2b210-0005.header.txt",
-      "header_text_sha256": "a33569af3c51377b53d43f5449ff1bcb16f5c3be422726a1ee929059a8ef53ab",
+      "header_text_sha256": "83cfb4b79efd90ed9da7df2544383b1ad1d3748be7df59fb1730e62e0c863357",
       "image_file": "6efc3741a6e2b210-0005.img",
       "image_sha256": "8d93f5b48c2a66e4ae226520a8c260a6698e349049f78d7f3a977d38c277e7a0",
       "page": 5,
@@ -1618,7 +1618,7 @@
       "footer_text_file": "6efc3741a6e2b210-0006.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0006.header.txt",
-      "header_text_sha256": "63b41856345005d9763167defbf8b3379826a145a314ab2c6dff25f4afb2325b",
+      "header_text_sha256": "f6359d65ed0d56614ffdf04d7d28560403e298e2d66da21715640f0d8be731aa",
       "image_file": "6efc3741a6e2b210-0006.img",
       "image_sha256": "2bcc59843134604f29ea6cd79c52bb21646201ec50a517f4bfac63e9fbfc34cd",
       "page": 6,
@@ -1633,7 +1633,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0007.body.txt",
-      "body_text_sha256": "03ddbece0963545133d571634413d5a7c63fb6507b7b64e7a0ccecb25b6fb557",
+      "body_text_sha256": "b5fde3cd15c9d3b9e0985855cd3e2262b9e2e447783df844c86b4ce9c34e9f4c",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1644,7 +1644,7 @@
       "footer_text_file": "6efc3741a6e2b210-0007.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0007.header.txt",
-      "header_text_sha256": "b5b2fb4cfe68130ada74cd5e32884c16e31f0b9416da294f1eeab2e272745071",
+      "header_text_sha256": "eb20b9130dafea6a527669f42a2db16d76e02efe5e2c56d9fb0b82c0be3ec51a",
       "image_file": "6efc3741a6e2b210-0007.img",
       "image_sha256": "00b08d6cd8e30c9ce74c5ba6e4e1db5d72ea5db2be897051ffc4387855a44c3d",
       "page": 7,
@@ -1659,7 +1659,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0008.body.txt",
-      "body_text_sha256": "d8e51e98f83c096ad7ea2b9dfea829357a3b725eb15c31a7d8fac40a909fc0ec",
+      "body_text_sha256": "3477708b151a5caa8856d32443a1d546ac326e3f333d1005785b8a1a1e6e066d",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1670,7 +1670,7 @@
       "footer_text_file": "6efc3741a6e2b210-0008.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0008.header.txt",
-      "header_text_sha256": "b67da0d8c01584cb0ee22f24c8d26e1873d7908db699c332d2ecf46c16e161f7",
+      "header_text_sha256": "0c00e59c1a355b7a4cb6e28487e279997cdad52ab2ecd18f407a090d57f56776",
       "image_file": "6efc3741a6e2b210-0008.img",
       "image_sha256": "10dd196c2cd912509b67040dd2ec76c6f5d6f47ccad6d167e68563437f923195",
       "page": 8,
@@ -1685,7 +1685,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0009.body.txt",
-      "body_text_sha256": "074d79144693de79c3a5831d0e287e11629ffc945a8a2f55149ef5ae43d50683",
+      "body_text_sha256": "c76c1354aa6aecfc4115a9efe37f9bae8c7412bfbd5af1141bb21aaf6ce62a04",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1696,7 +1696,7 @@
       "footer_text_file": "6efc3741a6e2b210-0009.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0009.header.txt",
-      "header_text_sha256": "8a092bfb0f2beba627d2671b1265d63447b355e3e1e3aadb3661e70ebe0c5784",
+      "header_text_sha256": "550c2ca560b548907fe58c34f32f5aa4bd22f9f5b9273c3de4dd3d0f5f7f2b80",
       "image_file": "6efc3741a6e2b210-0009.img",
       "image_sha256": "327bce678f46fdf63ace3e243936e7685cef2daeccd25a1594c7b2fbf2b54613",
       "page": 9,
@@ -1711,7 +1711,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0010.body.txt",
-      "body_text_sha256": "a9c2c6994be5cc78039c3125e7dc58d36ab93bd5e532a9a84e269052326e1a8b",
+      "body_text_sha256": "7e402f7201a4e838490c047a0a9897fd3f6959ef9ef391b382068f47033a0e0b",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1722,7 +1722,7 @@
       "footer_text_file": "6efc3741a6e2b210-0010.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0010.header.txt",
-      "header_text_sha256": "2feccf018b8b3303a33d0cf83d8631b2dae7d28575a37dea8a04ec8124da381b",
+      "header_text_sha256": "b7c5c67dbf0c4a659fb969051fdf148a47af948fa504b785bd5c6dda5709adc1",
       "image_file": "6efc3741a6e2b210-0010.img",
       "image_sha256": "0eaa5b08a132ae3ae75097fcc91c9f38e7b84ab2d044e77b069d0151321bc39a",
       "page": 10,
@@ -1748,7 +1748,7 @@
       "footer_text_file": "6efc3741a6e2b210-0011.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0011.header.txt",
-      "header_text_sha256": "88f82ec7e8282d1ece60afa857aaf2cf93881724bbcd9b37a89e92e6ba548d7b",
+      "header_text_sha256": "74035e382cab6ced1ed4de5ca506b851f55108e9bbe606064a6eed997e832f1f",
       "image_file": "6efc3741a6e2b210-0011.img",
       "image_sha256": "276da0873642df9c6bb10339254b13609edb6a9ae785acfc75a16f0e20a9a021",
       "page": 11,
@@ -1774,7 +1774,7 @@
       "footer_text_file": "6efc3741a6e2b210-0012.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "6efc3741a6e2b210-0012.header.txt",
-      "header_text_sha256": "49f58ff285be7ea7d75f9730746bae2b011e6d45757dc41071ee7bd101ec36e2",
+      "header_text_sha256": "3e4f8562fd90452abe8139cf28f6bf1d41b3a54271c55cb28e92475fd3eda619",
       "image_file": "6efc3741a6e2b210-0012.img",
       "image_sha256": "5b90fdaa4162190f8b17423eb6880238c43bb3eb2dcdd5dfd2b62f32b100c643",
       "page": 12,
@@ -1789,7 +1789,7 @@
     },
     {
       "body_text_file": "c0e85f6699bd4cf5-0001.body.txt",
-      "body_text_sha256": "9e5e9131b3dfa9ae0c3d578eaa3033570e67c117f0701b78a79b4d93673d4ed5",
+      "body_text_sha256": "7bafdf574e2304a88298794d90460890809f3780ed0de51e715a5379ce5dab8a",
       "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
       "content_tags": [
         "captions",
@@ -1816,7 +1816,7 @@
     },
     {
       "body_text_file": "c0e85f6699bd4cf5-0002.body.txt",
-      "body_text_sha256": "43b7ebaa7946d802a17cc54c59f8cb1fdd6c5d335f1542a057a8141253f1c22a",
+      "body_text_sha256": "27611c34821e7f93b3f93a5114a03b7cd183177a1fc0b0c3c0a43b6b9f1d5a99",
       "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
       "content_tags": [
         "captions",
@@ -1870,7 +1870,7 @@
     },
     {
       "body_text_file": "c0e85f6699bd4cf5-0004.body.txt",
-      "body_text_sha256": "834116349d0e2b0b76aae60ffd09a7cc95f22a3c21f6eaec477ca95f007176e0",
+      "body_text_sha256": "a745e3aa689539298bbe800d11176244e43751e82e241d907bb34424e9048c59",
       "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
       "content_tags": [
         "captions",
@@ -1897,7 +1897,7 @@
     },
     {
       "body_text_file": "c0e85f6699bd4cf5-0005.body.txt",
-      "body_text_sha256": "3d76490528fccc955abc62d3de330a1dace241d75b678e11535bb2eb3c3a92cc",
+      "body_text_sha256": "f20ae0e9f731c0816eeb74b3386f8d78dd48eae63568a7903df4e99fe20c4197",
       "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
       "content_tags": [
         "captions",
@@ -1924,7 +1924,7 @@
     },
     {
       "body_text_file": "c0e85f6699bd4cf5-0006.body.txt",
-      "body_text_sha256": "699837861826ca830408565750f273986757226d5b191e41423f221425cdbf93",
+      "body_text_sha256": "37af6344bc94e6aa7e3fb5e9cffd336fde71e376545b7b3e98a0d0e358488ed3",
       "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
       "content_tags": [
         "captions",
@@ -1978,7 +1978,7 @@
     },
     {
       "body_text_file": "c0e85f6699bd4cf5-0008.body.txt",
-      "body_text_sha256": "46be1167082e5f4b1b9f6c5769fb98e75f9fef1cdd8cdff2fa5c8dd848775c0f",
+      "body_text_sha256": "ca652fb8ccc71b7083d947ac2e955f911191fa525b429478b9ff42e50fb74f86",
       "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
       "content_tags": [
         "captions",
@@ -2005,7 +2005,7 @@
     },
     {
       "body_text_file": "c0e85f6699bd4cf5-0009.body.txt",
-      "body_text_sha256": "67de526547fc19379c05831788ef7556d0b4a715727c636fbc3379326a0e5763",
+      "body_text_sha256": "bbfa376873e1124c3792eb7426986cf410ee73de4c7bf1d2c52106baf5661c03",
       "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
       "content_tags": [
         "captions",
@@ -2032,7 +2032,7 @@
     },
     {
       "body_text_file": "c0e85f6699bd4cf5-0010.body.txt",
-      "body_text_sha256": "c33a06866a9b7cba8a0ccdf34f87076d076344e8cdb56560de09c461a44e232e",
+      "body_text_sha256": "2026d7e7bdbeb60bfd752afa3601d402ab5c4d595ceb7708385583c0cbee1960",
       "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
       "content_tags": [
         "captions",
@@ -2163,7 +2163,7 @@
     },
     {
       "body_text_file": "22e407d82e3bce9a-0009.body.txt",
-      "body_text_sha256": "2cb2400a9bc297fb67774ae09d1549ad3b38246f05a24ebdada81cdf6eaec4df",
+      "body_text_sha256": "53768e7686b48c9fce15a427b899f52cae989eaee8a38a2a53cc9a5a1025b51d",
       "book": "On Liberty (4th Edition).djvu",
       "content_tags": [
         "captions",
@@ -2189,7 +2189,7 @@
     },
     {
       "body_text_file": "22e407d82e3bce9a-0010.body.txt",
-      "body_text_sha256": "7851d48bc9127cdef0c98b3245189a37fdb2f9d96c6a05a0a7e54aa55571a588",
+      "body_text_sha256": "f12743710b8c46737b77f636cb61d99b01b0abf8618726090a62dbb6d43c19ca",
       "book": "On Liberty (4th Edition).djvu",
       "content_tags": [
         "captions",
@@ -2241,7 +2241,7 @@
     },
     {
       "body_text_file": "22e407d82e3bce9a-0012.body.txt",
-      "body_text_sha256": "c6b4a5086fb339ceddf306499b7ec2b15d989c243f065fa5a3ba21bbe41b74bd",
+      "body_text_sha256": "365a967e0b4b22d84f52e24b38c221afcfb166b844a92bc2d9ff0b68c6e3c58e",
       "book": "On Liberty (4th Edition).djvu",
       "content_tags": [
         "captions",
@@ -2267,7 +2267,7 @@
     },
     {
       "body_text_file": "aea27f87e9f33180-0001.body.txt",
-      "body_text_sha256": "81dbdc0df951bcb89d6b741b82fe4c2c0129c5c9e523f136eaa2f7e9119dcd00",
+      "body_text_sha256": "b564b637a9f2e887792394c16fc81921f0ff30b9cfb657aed7e6dc3adafdafde",
       "book": "Onthetendencyofspecies.pdf",
       "content_tags": [
         "captions",
@@ -2294,7 +2294,7 @@
     },
     {
       "body_text_file": "aea27f87e9f33180-0003.body.txt",
-      "body_text_sha256": "7709a0d771738574f58184d5d82aec247ff6693980e3f9107d50e27f940e5ec6",
+      "body_text_sha256": "0bdd9ecd2f0b27ec2738e72ba30712cf02292cda8bfd6415198432a64959fb61",
       "book": "Onthetendencyofspecies.pdf",
       "content_tags": [
         "captions",
@@ -2321,7 +2321,7 @@
     },
     {
       "body_text_file": "aea27f87e9f33180-0004.body.txt",
-      "body_text_sha256": "9be5898a88c4b7a8be01512d435f0e44a2d1cddfb3b408973a93b15bfbcb5817",
+      "body_text_sha256": "0da8c9f597f0815d5b0dd3d606548d7e62e1b640dd51940d6f6c54b72112a514",
       "book": "Onthetendencyofspecies.pdf",
       "content_tags": [
         "captions",
@@ -2348,7 +2348,7 @@
     },
     {
       "body_text_file": "aea27f87e9f33180-0005.body.txt",
-      "body_text_sha256": "27ec8c8fd26266844188758484985a940b14c4eeb5f48786f4e9cc959db94664",
+      "body_text_sha256": "ae9600926621aeeb4a728fac59c8cad4ca019c7aeede4a36820e659e51f3420a",
       "book": "Onthetendencyofspecies.pdf",
       "content_tags": [
         "captions",
@@ -2375,7 +2375,7 @@
     },
     {
       "body_text_file": "aea27f87e9f33180-0010.body.txt",
-      "body_text_sha256": "07a0554d15563460ade30648676a6cad5a6907389d73d00f6ecefc25721ca1e4",
+      "body_text_sha256": "bb4d8ab904583e73bb63ca2e05b2d1b12068fa0d72af587d4a9524390cb1d30c",
       "book": "Onthetendencyofspecies.pdf",
       "content_tags": [
         "captions",
@@ -2402,7 +2402,7 @@
     },
     {
       "body_text_file": "aea27f87e9f33180-0011.body.txt",
-      "body_text_sha256": "222556eb088f7144d4f9d68f5d38bf20f1f80eb5b48a7de4a815ce71dd153635",
+      "body_text_sha256": "e73e207428ce8b5cfb842901f22cf3b5742d238d41559157ec8942a9b4de761b",
       "book": "Onthetendencyofspecies.pdf",
       "content_tags": [
         "captions",
@@ -2456,7 +2456,7 @@
     },
     {
       "body_text_file": "5d34777cc203158f-0006.body.txt",
-      "body_text_sha256": "5b3a3daaa91d0474ddb1c29712c08ec3dff8e00a101dfa8dc3f1aa843cf77505",
+      "body_text_sha256": "e467202f838dfc6a65ea9319dee21b4601c02d99d937dd9941ebdf0ae2561d23",
       "book": "Electoral purity and economy.djvu",
       "content_tags": [
         "captions",
@@ -2510,7 +2510,7 @@
     },
     {
       "body_text_file": "5d34777cc203158f-0008.body.txt",
-      "body_text_sha256": "9de7fa195ecb832543270c2eecb97672af7dd5600a37585d8f652e8051af0130",
+      "body_text_sha256": "01ba25d7822656773af0842580e661bb9c1727f6a2126528d48cde1a55cdb1e6",
       "book": "Electoral purity and economy.djvu",
       "content_tags": [
         "captions",
@@ -2537,7 +2537,7 @@
     },
     {
       "body_text_file": "5d34777cc203158f-0009.body.txt",
-      "body_text_sha256": "656fefb7169fa99b2f150fb7bf0a29158d6d67269336181d5350b40eef04012c",
+      "body_text_sha256": "1f61ca72b79ed0418a15f18cc186bca7c5ae595c6ed088acaf8f7e3d2593b99b",
       "book": "Electoral purity and economy.djvu",
       "content_tags": [
         "captions",
@@ -2645,7 +2645,7 @@
     },
     {
       "body_text_file": "c1a9311c666e8aa4-0003.body.txt",
-      "body_text_sha256": "3e06a0afa209cfd60c3f57956db99173bfab03654a8e0bf6b5f8ee31d49302b6",
+      "body_text_sha256": "c35741a1b1cb3a77fba38df33d0846c78f5fb273ea36d22702364f223a26cafa",
       "book": "Sturla the Historian.djvu",
       "content_tags": [
         "footnotes",
@@ -2671,7 +2671,7 @@
     },
     {
       "body_text_file": "c1a9311c666e8aa4-0004.body.txt",
-      "body_text_sha256": "494c317712d82c55d83f6e4f5898fd2593e7a7ee01c0ca1810b950db7e11449f",
+      "body_text_sha256": "6eeb6c1d3582b069f60810b3f6a3322673f44f8cbecb9e63f4ebc89e34cc2801",
       "book": "Sturla the Historian.djvu",
       "content_tags": [
         "footnotes",
@@ -2682,7 +2682,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0004.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0004.header.txt",
-      "header_text_sha256": "9c5a40cfdbff055ddbafe0d4caa1fb4db85f1fc6ead28c6b1d0fcf1a187d2992",
+      "header_text_sha256": "d9833258e2222c2cd878e09774b088a451f549316a6eb555de53a87a78389e9c",
       "image_file": "c1a9311c666e8aa4-0004.img",
       "image_sha256": "bbf200a7c2c00f948f2bec75493b7f77803670c27b25be5aacaec55a9ffbb3b2",
       "page": 4,
@@ -2697,7 +2697,7 @@
     },
     {
       "body_text_file": "c1a9311c666e8aa4-0005.body.txt",
-      "body_text_sha256": "3971939ce6d4051f9e4443312c02b80cd19ab67daa60df7292554a5b9d4fba86",
+      "body_text_sha256": "1698b505cb7399ead0d09ea75928b8076ba16828a52c36c9f4f5a5ea0273f384",
       "book": "Sturla the Historian.djvu",
       "content_tags": [
         "footnotes",
@@ -2708,7 +2708,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0005.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0005.header.txt",
-      "header_text_sha256": "11e61d3c43f410eeabd5d11e2620a80c7dbdfa7b06f80e0469739b3e2e57b70d",
+      "header_text_sha256": "d410b9694b2c6b616c44c7c192dfcc1525bc84be3f32c8f2d94cdf2eee5ee072",
       "image_file": "c1a9311c666e8aa4-0005.img",
       "image_sha256": "4e2c0a2e75ef8bfe3827d403ce88c977ee42515fdc174ba4c0af67f44b84f671",
       "page": 5,
@@ -2723,7 +2723,7 @@
     },
     {
       "body_text_file": "c1a9311c666e8aa4-0006.body.txt",
-      "body_text_sha256": "a5842480e5a8f2da1c23cfd1ef01fb5b6cb64f53a986f4bfc2ad12ff68eb92c7",
+      "body_text_sha256": "43147b1b0ef50c4273f6d2d2f65c75f18e9ce74b09b27b9f47391f003b6d2429",
       "book": "Sturla the Historian.djvu",
       "content_tags": [
         "footnotes",
@@ -2734,7 +2734,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0006.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0006.header.txt",
-      "header_text_sha256": "f7552e826ae5ce2790fb0a7d6d7b297278b4bd3f7923a8f038c15beb6a7780c0",
+      "header_text_sha256": "70660cfc337bec488a136dc4abc8e087262a604b2ff8e014c1a70e1a2faadb1f",
       "image_file": "c1a9311c666e8aa4-0006.img",
       "image_sha256": "2b0071a8b41f4b441844a47aa6d539d4abfd7e0c218cc04892870731913af217",
       "page": 6,
@@ -2749,7 +2749,7 @@
     },
     {
       "body_text_file": "c1a9311c666e8aa4-0007.body.txt",
-      "body_text_sha256": "4673dcfb1793df7d771e802778bdb6c0b6992a047ff0e992acdfe38175243ff7",
+      "body_text_sha256": "40fcac2486724241b976aa58cc04e8685255337ed3bb8bbdd610c0a6588ed23f",
       "book": "Sturla the Historian.djvu",
       "content_tags": [
         "footnotes",
@@ -2760,7 +2760,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0007.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0007.header.txt",
-      "header_text_sha256": "e0a220e7506d8d7475c2999ccd73d1bd8ba5317f805b370eb286b12f3715af51",
+      "header_text_sha256": "aaaeb206a58585d60379cd6ef4b79ac19766e69237dfe2198037282af096d870",
       "image_file": "c1a9311c666e8aa4-0007.img",
       "image_sha256": "325f39f3608edb5c1c8884bd4e3115593ce0733f92bf8a201f5c4853857a8a5f",
       "page": 7,
@@ -2775,7 +2775,7 @@
     },
     {
       "body_text_file": "c1a9311c666e8aa4-0008.body.txt",
-      "body_text_sha256": "4953ab76fad1a135944fbd8d7d2a3d2c1f1c318fcd3f8b99495e91189f186f66",
+      "body_text_sha256": "ccddda2b01d060f8f310ef82414175b139fa9804fe06516435f4d3d82b426967",
       "book": "Sturla the Historian.djvu",
       "content_tags": [
         "footnotes",
@@ -2786,7 +2786,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0008.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0008.header.txt",
-      "header_text_sha256": "50fb7a7d96a303576b368a87749892df5b2f572b316f431846708afd012f426b",
+      "header_text_sha256": "95e1f0f5f49c1d4e0199e9361afea70d3e9b4295791f450feff0dd09c468a6e0",
       "image_file": "c1a9311c666e8aa4-0008.img",
       "image_sha256": "2710daa5144982e1b268e5b2e05df759727cba32c9e8ca118e9a19810d14b445",
       "page": 8,
@@ -2801,7 +2801,7 @@
     },
     {
       "body_text_file": "c1a9311c666e8aa4-0009.body.txt",
-      "body_text_sha256": "0278f4c6ca28efbcb1054cb5816b0cb0984ea453dcf5610d05952f2a17af55f1",
+      "body_text_sha256": "621a2d8525015e3de94889f4554a586db555374249c37418c645abc6508bd914",
       "book": "Sturla the Historian.djvu",
       "content_tags": [
         "footnotes",
@@ -2812,7 +2812,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0009.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0009.header.txt",
-      "header_text_sha256": "610ee6d74219a80548330323ae01253213538e089ab5723720d4850eed1ad8d7",
+      "header_text_sha256": "04f4831e9df16e0bea60562c054da14f12f590de0b727266044b8879a7843e75",
       "image_file": "c1a9311c666e8aa4-0009.img",
       "image_sha256": "19c048d5ba3c14315effda28ca4ffcadbd3e916de22d68d839c363224a55d45f",
       "page": 9,
@@ -2838,7 +2838,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0010.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0010.header.txt",
-      "header_text_sha256": "6e7fedc45f37c3283812beab683b9ab8616b6a21e2876dadc48e858d4279bf56",
+      "header_text_sha256": "848d1d37c041b73f7f3185bd5c55b09d0d2e412991d24dc4a4db3b6f984ce989",
       "image_file": "c1a9311c666e8aa4-0010.img",
       "image_sha256": "118ec0cb78b62d7f7dcdf50618c028575c823a2f3a959ca4c4f5283d2d2df524",
       "page": 10,
@@ -2864,7 +2864,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0011.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0011.header.txt",
-      "header_text_sha256": "c9c2f5703eec44491ae8eef0013eb7fd47b5a52246268e9743794f73a4d2e871",
+      "header_text_sha256": "a2ab05ac01380ad63bd8a8f34d770153e72e836764f0744179a0ed936e96e9ad",
       "image_file": "c1a9311c666e8aa4-0011.img",
       "image_sha256": "ba94acbdeb4a0707ff0653312fb7b54611432b89da534abff15484faa2538a95",
       "page": 11,
@@ -2890,7 +2890,7 @@
       "footer_text_file": "c1a9311c666e8aa4-0012.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "c1a9311c666e8aa4-0012.header.txt",
-      "header_text_sha256": "6c7323ab6810e8d492cf547b61953ca73373b534d45b21d48d7b7e1d2abd925f",
+      "header_text_sha256": "44af845c0540c2469080510fdb354f166ef8d7124943c3344f6845b627ad6c98",
       "image_file": "c1a9311c666e8aa4-0012.img",
       "image_sha256": "7a32d4755cbe53ce3f3bb0530f2b42b2ad084c425cb1b49877a895eda78bad34",
       "page": 12,
@@ -2938,9 +2938,9 @@
         "roman"
       ],
       "footer_text_file": "6f72944c5543936e-0006.footer.txt",
-      "footer_text_sha256": "2038e3fb7275b257027600cc2e9903508b008adaa6c224168724f7e27b49a3d2",
+      "footer_text_sha256": "4cf043aeb386ddedf4f39fb31f9b5771350d3642332d7fe816dbbb8ecaeedff6",
       "header_text_file": "6f72944c5543936e-0006.header.txt",
-      "header_text_sha256": "2038e3fb7275b257027600cc2e9903508b008adaa6c224168724f7e27b49a3d2",
+      "header_text_sha256": "4cf043aeb386ddedf4f39fb31f9b5771350d3642332d7fe816dbbb8ecaeedff6",
       "image_file": "6f72944c5543936e-0006.img",
       "image_sha256": "f3a819f37e688debfb802c9bd8541cbe289cf3abcc6fff21834d4a68949f6260",
       "page": 6,
@@ -2963,9 +2963,9 @@
         "roman"
       ],
       "footer_text_file": "6f72944c5543936e-0007.footer.txt",
-      "footer_text_sha256": "c7c880b7de00750d051f12fd6ed947882b85d749c5aec07ce30fdb2d307fa0a8",
+      "footer_text_sha256": "4d6e54ccf5efae4fe5caa6bfcdca588429176538396ae0772f30b54fb51af308",
       "header_text_file": "6f72944c5543936e-0007.header.txt",
-      "header_text_sha256": "c7c880b7de00750d051f12fd6ed947882b85d749c5aec07ce30fdb2d307fa0a8",
+      "header_text_sha256": "4d6e54ccf5efae4fe5caa6bfcdca588429176538396ae0772f30b54fb51af308",
       "image_file": "6f72944c5543936e-0007.img",
       "image_sha256": "f7632a888eb1f76f118b0ffb44448591094ac12b263f61e1159ab3943545028c",
       "page": 7,
@@ -3080,7 +3080,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0001.body.txt",
-      "body_text_sha256": "3fdc9ba6c31e11f62b9931acff3d3bf394f19dff170a10f69fbceebcacecc8ab",
+      "body_text_sha256": "ec1a69e5842bf9f493ad1be0a6ed310e792b326ed1a885665985a15c0c8e40af",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3106,7 +3106,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0002.body.txt",
-      "body_text_sha256": "2243ef23d1a723f54ad38d70d960530ed079a60c3ab383d26f75bf28246a4ae1",
+      "body_text_sha256": "3f8cdb5a5a8ac5c75d161d13274a9507b4ed1a2eb64e0ea7ca04022f9548a623",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3117,7 +3117,7 @@
       "footer_text_file": "d089a3df90dc80e5-0002.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "d089a3df90dc80e5-0002.header.txt",
-      "header_text_sha256": "dfecf6431baa5b92e078ecd178dc079ff7dd5537021af2954ae22b5438f60f32",
+      "header_text_sha256": "1346d6a708d6942e0544f954db023c3d249149caa42ce679fca8e111d4e1ba7c",
       "image_file": "d089a3df90dc80e5-0002.img",
       "image_sha256": "90d706b9848c2fa1a213cf1f3e2d7d61617a31f8aa2392dbce22a625e16d8cf2",
       "page": 2,
@@ -3132,7 +3132,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0005.body.txt",
-      "body_text_sha256": "9dd99e9e947946c2490ce8468930c8f984af87be80d0dc3ea7ec0208be847f81",
+      "body_text_sha256": "0d8011d85ad0b0fa207e70f0bb122ac843e98c9134e340fa47f85f7fdfc56126",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3141,9 +3141,9 @@
         "roman"
       ],
       "footer_text_file": "d089a3df90dc80e5-0005.footer.txt",
-      "footer_text_sha256": "17ec4f401c52256394cc49f3e623589e9787b39e8caffbcc08c3f33172cb4b6c",
+      "footer_text_sha256": "fdedbae1738a146e6f70ae8d3ac0f50604e6f2de01365692d9c1d0ee8a707d86",
       "header_text_file": "d089a3df90dc80e5-0005.header.txt",
-      "header_text_sha256": "17ec4f401c52256394cc49f3e623589e9787b39e8caffbcc08c3f33172cb4b6c",
+      "header_text_sha256": "fdedbae1738a146e6f70ae8d3ac0f50604e6f2de01365692d9c1d0ee8a707d86",
       "image_file": "d089a3df90dc80e5-0005.img",
       "image_sha256": "061b698e798fc60255ca979c0b5c5f4dbefc714c0ddc10807eb89e8cc9cda9c0",
       "page": 5,
@@ -3158,7 +3158,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0006.body.txt",
-      "body_text_sha256": "68ed992b2dfe6c728bcac40c5a4608092dafb31b63cd71ba2bfacfa16fd3249e",
+      "body_text_sha256": "6eb2b79682a7c37031d990a7add533fd83f48d2c25fd24c1b330bad60ab2558c",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3169,7 +3169,7 @@
       "footer_text_file": "d089a3df90dc80e5-0006.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "d089a3df90dc80e5-0006.header.txt",
-      "header_text_sha256": "0bd1cfc7a5b412d7e03b96ae1a63ad11f68350ca7be36030ac105e8ad85ad7f2",
+      "header_text_sha256": "8f651a5887464b6de1ffe6a34c4ae472ff8d8e5a866ab34e5531fe94268f814e",
       "image_file": "d089a3df90dc80e5-0006.img",
       "image_sha256": "6a89746c95ac03ce07a094be70f231890fa213dca848e093e4cc3958247b2b2b",
       "page": 6,
@@ -3184,7 +3184,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0007.body.txt",
-      "body_text_sha256": "5cf790baa1fb203c4847c47b1d8120c9d38c78ce68afc97c6a5026e2363ab16d",
+      "body_text_sha256": "ac73b62b7be6507c5cbb86d5b0fae5a7d4deee368e2d6c6948cf340a07ba5cab",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3195,7 +3195,7 @@
       "footer_text_file": "d089a3df90dc80e5-0007.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "d089a3df90dc80e5-0007.header.txt",
-      "header_text_sha256": "98b3b97541f0dc3ea067069a37311e749cedc0e95bacba4f2519ea71743f090c",
+      "header_text_sha256": "6bd30782e339785d83fe10bf8aa0b1e2c1b779dd3aa3a7c884800247b4a14a11",
       "image_file": "d089a3df90dc80e5-0007.img",
       "image_sha256": "765afa9b4ad195407e93f2ad49faf9f1c13e92b1d11aa957f40211e269a29b99",
       "page": 7,
@@ -3210,7 +3210,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0008.body.txt",
-      "body_text_sha256": "85477bd1bb287ed0bc9a6c0c73e2112343fc9f789c0bae661b6253d35a03cd10",
+      "body_text_sha256": "de9f3ffe6f15fe17ec7faad8fb1eadfdf9554a0f513aa4633960c66933d9af91",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3219,9 +3219,9 @@
         "roman"
       ],
       "footer_text_file": "d089a3df90dc80e5-0008.footer.txt",
-      "footer_text_sha256": "6910c0fa11eb75b55f39b5bfafecf37fa7e42db82e0f902a87e8dee7e106b8e2",
+      "footer_text_sha256": "a95fbceeeb7183c44cc3c53091b5815e1f225957122cf43e23317efd0310c301",
       "header_text_file": "d089a3df90dc80e5-0008.header.txt",
-      "header_text_sha256": "6910c0fa11eb75b55f39b5bfafecf37fa7e42db82e0f902a87e8dee7e106b8e2",
+      "header_text_sha256": "a95fbceeeb7183c44cc3c53091b5815e1f225957122cf43e23317efd0310c301",
       "image_file": "d089a3df90dc80e5-0008.img",
       "image_sha256": "515c7e2c1e4ced1e05cc65ddf2876e0e31522ca3f0fe4435b6021e67e1e239a0",
       "page": 8,
@@ -3236,7 +3236,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0009.body.txt",
-      "body_text_sha256": "42b4343e78eaa367c8e84c94da32f976f1b20fd894e0aa7ab32e21404e56a5d4",
+      "body_text_sha256": "cd7c6367f0a52bb34c5490f5f1ac483e111c79b14b9710ccf94adb5f89ed9e8c",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3247,7 +3247,7 @@
       "footer_text_file": "d089a3df90dc80e5-0009.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "d089a3df90dc80e5-0009.header.txt",
-      "header_text_sha256": "e8a3004c9d89fd1ad55445a3beed900041d022b7613d1d76005bf1f5ddca74b8",
+      "header_text_sha256": "61f2bccd4807c8b890eeab799978af5675dabb6c4140f8375c9cef84b44f45f5",
       "image_file": "d089a3df90dc80e5-0009.img",
       "image_sha256": "70f4d74ff980f119c605df13a1489a94eb7370f94ba69e1a8ce892ffabdbf8d2",
       "page": 9,
@@ -3262,7 +3262,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0010.body.txt",
-      "body_text_sha256": "db264b02fa704c9a4bcf749b6f24af5035046199c5f277cdae7cc2f9d7a9404e",
+      "body_text_sha256": "9f3bd0d5ea5c96c042d1ca658bfde70cf138acb27828360d7023f979fd88cd6d",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3273,7 +3273,7 @@
       "footer_text_file": "d089a3df90dc80e5-0010.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "d089a3df90dc80e5-0010.header.txt",
-      "header_text_sha256": "ba8bef2e07705d5162c8d498338c9acf0097107689be3fad82d3343d4006472f",
+      "header_text_sha256": "7f7524bb37427dd9558e150e8ab708d29e40f52eb9c35b8e1f5ce13416b762cd",
       "image_file": "d089a3df90dc80e5-0010.img",
       "image_sha256": "ac2fc696cf899b6c818e48668fedca6db65addbf4b1238c882f3af557c9ff756",
       "page": 10,
@@ -3288,7 +3288,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0011.body.txt",
-      "body_text_sha256": "2ac35c5f35a707fea72801d54e324f9108aac3358b45ff96967dea8697d51ab9",
+      "body_text_sha256": "97c065ca6bd36ae3887d8fa3ffbcddeaff7d44bde4014c0c41d430a31bb9a2af",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3299,7 +3299,7 @@
       "footer_text_file": "d089a3df90dc80e5-0011.footer.txt",
       "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "header_text_file": "d089a3df90dc80e5-0011.header.txt",
-      "header_text_sha256": "29e8361840c66bc12d47c6823336980177744113cc5154f95ab67a8c3c3850ac",
+      "header_text_sha256": "c271990976af1517a10fcc80b5da60ef5a33dd81ce1f587aec5e8c4875c21f26",
       "image_file": "d089a3df90dc80e5-0011.img",
       "image_sha256": "065721671d4c6e73d262a874555819470f3e0fe2bc788f1cf4489bfe45d9715e",
       "page": 11,
@@ -3314,7 +3314,7 @@
     },
     {
       "body_text_file": "1338bc5b6ca74228-0007.body.txt",
-      "body_text_sha256": "57e6c5997483e441f2833e0fb2553d467f7e78c9493a491a82313dc3a06fe4eb",
+      "body_text_sha256": "7170a196e3f6e488b61dca054a90caa6dc3f29f463f5e132d70959e485685c1f",
       "book": "Some aspects of the Victorian age.djvu",
       "content_tags": [
         "captions",
@@ -3341,7 +3341,7 @@
     },
     {
       "body_text_file": "1338bc5b6ca74228-0008.body.txt",
-      "body_text_sha256": "1edc52093c9836e511ed5103d2fc26e3073922df69cd23aeb613b5b1b21ca394",
+      "body_text_sha256": "6a4248c25f737765376ad197973955bc07334b5d9575f63c73aaf67fa36dc2f8",
       "book": "Some aspects of the Victorian age.djvu",
       "content_tags": [
         "captions",
@@ -3422,7 +3422,7 @@
     },
     {
       "body_text_file": "1338bc5b6ca74228-0011.body.txt",
-      "body_text_sha256": "ff3031d47d922b81a575b406bda0cd5a48dee52dc44ddb02151f25aa0ea64cc0",
+      "body_text_sha256": "6c33d9de0c1e4802d95bcc63b6ffcac626e9ab1b2a15453802e83f856487522c",
       "book": "Some aspects of the Victorian age.djvu",
       "content_tags": [
         "captions",
@@ -3476,7 +3476,7 @@
     },
     {
       "body_text_file": "97accb79853fd9c8-0005.body.txt",
-      "body_text_sha256": "388fa490a9f8a971b08a4525ce919cc61c1962a6f02c043ac312c856d7f49cb8",
+      "body_text_sha256": "f99369201225a93b6abac890bc4a943edc9ac68c0bf0b97585d8000a1bef80bd",
       "book": "Last Cruise of the Spitfire.djvu",
       "content_tags": [
         "captions",
@@ -3589,7 +3589,7 @@
         "small_caps"
       ],
       "footer_text_file": "97accb79853fd9c8-0011.footer.txt",
-      "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "footer_text_sha256": "f0b5c2c2211c8d67ed15e75e656c7862d086e9245420892a7de62cd9ec582a06",
       "header_text_file": "97accb79853fd9c8-0011.header.txt",
       "header_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "image_file": "97accb79853fd9c8-0011.img",
@@ -3632,7 +3632,7 @@
     },
     {
       "body_text_file": "60e07d413229ee02-0006.body.txt",
-      "body_text_sha256": "d2bcb0ed73e21f50fe9105cbf0a9a19f660640afb83ba5ef95a2f0d8388cfe78",
+      "body_text_sha256": "8625ebcda735f7c3933e5ffa56fe231f42fd03aec76da501a068ae09dc30da79",
       "book": "The War and the Churches.djvu",
       "content_tags": [
         "captions",
@@ -3713,7 +3713,7 @@
     },
     {
       "body_text_file": "60e07d413229ee02-0011.body.txt",
-      "body_text_sha256": "b7938500eea92a6d2b0c075881adf120c18ed23dcb68a778a1a3564882b2f6c1",
+      "body_text_sha256": "5ffb0dec83c363bc087dab64ad1038e9fef42ddee5e9a1396f9488c50ab77e4e",
       "book": "The War and the Churches.djvu",
       "content_tags": [
         "captions",
@@ -3767,7 +3767,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0461.body.txt",
-      "body_text_sha256": "c330165dd363edd152f12b96032ca7142fa0a8443d932d15c6c98ff719188413",
+      "body_text_sha256": "fb44aab794dcedd39db6cbc0c8428f8f21049a2b9040101fc82692aded0208a0",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -3794,7 +3794,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0462.body.txt",
-      "body_text_sha256": "916ea27db365605779de29cd88c8b9561982012b80cb7d2036923ef22237e095",
+      "body_text_sha256": "676cf92c3c2095d6b08d8797dfb458f8617221ecae72a4d8cd8197cbadc0b5d3",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -3821,7 +3821,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0463.body.txt",
-      "body_text_sha256": "e5ceaddfc968163607581314fc692fbe5e13a342997085cd04b7a65295724469",
+      "body_text_sha256": "4e18efd3d79fb014639e2bf78160b5a7c79d5a73164a48e6271607b0b8ca7713",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -3848,7 +3848,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0464.body.txt",
-      "body_text_sha256": "0e97eda9055929094bbc7a39ae1c17598f649e54ebea7503c97eab56ce2c3ef0",
+      "body_text_sha256": "b01961ec6c1b6337c5ee7ebc8c444975042c6e2a557a3df779cb6b407275bd2c",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -3875,7 +3875,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0465.body.txt",
-      "body_text_sha256": "890119c19f72f96d16013713229d4c17b5e19418e1db31ba59780bf1d08ffe2c",
+      "body_text_sha256": "93367eb08c1d8cfe5e92f8507c53a26fa187f42272c167210a671eecd913bc4f",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -3902,7 +3902,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0466.body.txt",
-      "body_text_sha256": "13d88f8a4e95eb722276e6a8e64d03dad1499700c3c2927b2f72851cf4e62e09",
+      "body_text_sha256": "9068bd69089bcb325e4247649a30a8a119b9dba8bfac56365252e68ba269f60f",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -3929,7 +3929,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0467.body.txt",
-      "body_text_sha256": "02c9513190085bd03a4f8bdc230876d1eed1445dd2059716fa1e339a45113ec4",
+      "body_text_sha256": "43df1ddcffc2facf5c29fca65880ae905221cfd5d8583a202c2a21fa3a0e3572",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -3956,7 +3956,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0468.body.txt",
-      "body_text_sha256": "ccebe1fabcd8287c17842288edb4fd7bc219c48982979a60f1c2a86b881b9c93",
+      "body_text_sha256": "68dc5feaa6d9371a9d51fa599f04dce9a1db78f669711d75055cc4a15a2fbc9c",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -3983,7 +3983,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0469.body.txt",
-      "body_text_sha256": "bd9496974c62820d86f3cd3d85876a84e44be16c668770ceadde872a587b4313",
+      "body_text_sha256": "d692b87af695d71ffa2f57f60c395b5d11e98814436d3e492beba13bf2d6176e",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -4010,7 +4010,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0470.body.txt",
-      "body_text_sha256": "ef8f8d7788bba891af607f9f01aee1c495ea84a7266300a8b9a1d453563bec1f",
+      "body_text_sha256": "5cca3f0dae95670dfecbbab26b6a6bdd8858569cf7e0a51aa05874abaedef448",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -4037,7 +4037,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0471.body.txt",
-      "body_text_sha256": "00c5cc9f6ff7bca89997532ce5842482bf014fd4f9a3eee05fa504d122176098",
+      "body_text_sha256": "730fe0097f9cf873e45917e263ac74cbe78d5853e72cbf7dd994b2a241e3c375",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
@@ -4064,7 +4064,7 @@
     },
     {
       "body_text_file": "447d4d2fc01ea677-0472.body.txt",
-      "body_text_sha256": "b5a83b2555a35930e81f6206df62fed184474434cb7d1a3e566af151d8644a22",
+      "body_text_sha256": "c464527e64a2451271f452f191fe792a22d19568b96494b57be72435156ab36c",
       "book": "The Clipper Ship Era.djvu",
       "content_tags": [
         "captions",
