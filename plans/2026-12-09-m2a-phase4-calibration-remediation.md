@@ -366,3 +366,9 @@ and confirm its checks — no new PR, no merge, no rebase.
 Per user instruction: SubQ Savant 1.4 Free and DeepSeek V4.1 Flash (opencode-go) review each
 phase's diff before commit; Kimi K3.1 Pro reviews the full branch before the PR is presented. All
 three work read-only; none triggers CI, a Greptile review, or a merge.
+
+## Progress
+
+- **Phase A** (commit `972ecc9`): the Semgrep stub-permission fix, reviewed and committed.
+- **Phase B** (commit `2ad952f`): the rebuild and `--repin` machinery, reviewed and committed.
+- Phases C onward: not started.
