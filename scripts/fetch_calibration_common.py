@@ -8,7 +8,9 @@ import json
 import os
 import re
 import tempfile
+import time
 import urllib.parse
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -394,6 +396,125 @@ def write_json(path: Path, value: Any) -> None:
     finally:
         if temp.exists():
             temp.unlink()
+
+
+def api_url(api: str, params: dict[str, Any]) -> str:
+    """Build an API URL with query parameters."""
+    return f"{api}?{urllib.parse.urlencode(params)}"
+
+
+def retry_transport(action: Callable[[], Any], name: str) -> Any:
+    """Run a transfer with exponential backoff after transient errors."""
+    for attempt in range(RETRIES):
+        try:
+            return action()
+        except TransferError as exc:
+            if attempt == RETRIES - 1:
+                raise CalibrationError(f"{name} failed after {RETRIES} attempts: {exc}") from exc
+            time.sleep(BACKOFF_S * 2**attempt)
+    raise AssertionError("unreachable")
+
+
+def _check_api_response(response: Any, url: str) -> Any:
+    """Turn a MediaWiki error payload into a retry or a report."""
+    if not isinstance(response, dict):
+        return response
+    error = response.get("error")
+    if not isinstance(error, dict):
+        return response
+    code = str(error.get("code", ""))
+    info = str(error.get("info", ""))
+    if code == "maxlag" or code.startswith("ratelimit"):
+        raise ApiLimitError(f"{url}: {code}: {info}")
+    raise CalibrationError(f"{url} returned error {code}: {info}")
+
+
+def query_api(client: Any, api: str, params: dict[str, Any], name: str) -> Any:
+    """Query a MediaWiki API with retry and API-error handling."""
+    url = api_url(api, params)
+
+    def load() -> Any:
+        """Fetch a response and translate API limit errors for backoff."""
+        return _check_api_response(client.get_json(url), url)
+
+    return retry_transport(load, name)
+
+
+def query_page_batch(session: Any, titles: list[str]) -> dict[str, Any]:
+    """Fetch proofread quality and latest revision for one batch of pages."""
+    return query_api(
+        session,
+        WIKISOURCE_API,
+        {
+            "action": "query",
+            "format": "json",
+            "formatversion": "2",
+            "prop": "revisions|proofread",
+            "rvprop": "ids|timestamp",
+            "rvslots": "main",
+            "maxlag": 5,
+            "titles": "|".join(titles),
+        },
+        "Wikisource page query",
+    )
+
+
+def query_commons(session: Any, file_title: str, page: int) -> dict[str, Any]:
+    """Fetch one Commons page's upload metadata and rendered thumbnail URL."""
+    response = query_api(
+        session,
+        COMMONS_API,
+        {
+            "action": "query",
+            "format": "json",
+            "formatversion": "2",
+            "prop": "imageinfo",
+            "titles": file_title,
+            "iiprop": "url|timestamp|sha1|mime",
+            "iiurlwidth": IMAGE_WIDTH,
+            "iiurlparam": f"page{page}-{IMAGE_WIDTH}px",
+            "maxlag": 5,
+        },
+        "Commons image query",
+    )
+    pages = response.get("query", {}).get("pages", [])
+    infos = pages[0].get("imageinfo", []) if pages else []
+    if len(infos) != 1:
+        raise CalibrationError(f"{file_title} page {page} did not resolve to one Commons image")
+    return dict(infos[0])
+
+
+def query_reference(session: Any, page_title_value: str, revision_id: int) -> str:
+    """Fetch the pinned revision body for a `Page:` title."""
+    response = query_api(
+        session,
+        WIKISOURCE_API,
+        {
+            "action": "query",
+            "format": "json",
+            "formatversion": "2",
+            "prop": "revisions",
+            "revids": revision_id,
+            "rvprop": "ids|content",
+            "rvslots": "main",
+            "maxlag": 5,
+        },
+        "Wikisource reference query",
+    )
+    pages = response.get("query", {}).get("pages", [])
+    if len(pages) != 1:
+        raise CalibrationError(f"{page_title_value}: pinned revision {revision_id} did not resolve")
+    page = pages[0]
+    revisions = page.get("revisions") or []
+    if (
+        page.get("title") != page_title_value
+        or len(revisions) != 1
+        or revisions[0].get("revid") != revision_id
+    ):
+        raise CalibrationError(
+            f"{page_title_value}: pinned revision {revision_id} was not returned"
+        )
+    return str(revisions[0].get("slots", {}).get("main", {}).get("content", ""))
 
 
 def read_json(path: Path) -> Any:

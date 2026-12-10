@@ -48,18 +48,35 @@ from fetch_calibration_common import (
     UPLOAD_URL_PREFIX,
     USER_AGENT,
     WIKISOURCE_API,
+    api_url,
     check_url,
-    write_atomic,
     page_title,
+    query_api,
+    query_commons,
+    query_page_batch,
+    query_reference,
     read_json,
     require_int,
     require_str,
+    retry_transport,
     safe_file_name,
     sha256_bytes,
     source_url,
+    write_atomic,
     write_json,
 )
 from fetch_calibration_manifest import commit_manifest, validate_manifest
+from fetch_calibration_rebuild import (
+    RebuildResult,
+    TEXT_FIELDS,
+    apply_receipt,
+    discard_receipt,
+    emit_receipt,
+    read_receipt,
+    rebuild_manifest,
+    receipt_path,
+    verify_restore,
+)
 from fetch_calibration_reference import (
     normalise_reference,
     reference_words,
@@ -82,6 +99,23 @@ __all__ = [
     "FakeSession",
     "HttpClient",
     "IMAGE_WIDTH",
+    # The MediaWiki query layer moved to fetch_calibration_common, where the rebuild module
+    # can share it; these stay reachable from this script for its tests and callers.
+    "api_url",
+    "query_api",
+    "query_commons",
+    "query_page_batch",
+    "query_reference",
+    # The rebuild module's surface, re-exported so callers and tests reach it here.
+    "RebuildResult",
+    "apply_receipt",
+    "discard_receipt",
+    "emit_receipt",
+    "read_receipt",
+    "rebuild_manifest",
+    "receipt_path",
+    "verify_restore",
+    "retry_transport",
     "MAX_IMAGE_BYTES",
     "MAX_JSON_BYTES",
     "RETRIES",
@@ -184,125 +218,6 @@ class FakeSession:
         if len(data) > limit:
             raise CalibrationError(f"{url} is larger than {limit} bytes")
         return data
-
-
-def api_url(api: str, params: dict[str, Any]) -> str:
-    """Build an API URL with query parameters."""
-    return f"{api}?{urllib.parse.urlencode(params)}"
-
-
-def retry_transport(action: Callable[[], Any], name: str) -> Any:
-    """Run a transfer with exponential backoff after transient errors."""
-    for attempt in range(RETRIES):
-        try:
-            return action()
-        except TransferError as exc:
-            if attempt == RETRIES - 1:
-                raise CalibrationError(f"{name} failed after {RETRIES} attempts: {exc}") from exc
-            time.sleep(BACKOFF_S * 2**attempt)
-    raise AssertionError("unreachable")
-
-
-def _check_api_response(response: Any, url: str) -> Any:
-    """Turn a MediaWiki error payload into a retry or a report."""
-    if not isinstance(response, dict):
-        return response
-    error = response.get("error")
-    if not isinstance(error, dict):
-        return response
-    code = str(error.get("code", ""))
-    info = str(error.get("info", ""))
-    if code == "maxlag" or code.startswith("ratelimit"):
-        raise ApiLimitError(f"{url}: {code}: {info}")
-    raise CalibrationError(f"{url} returned error {code}: {info}")
-
-
-def query_api(client: Any, api: str, params: dict[str, Any], name: str) -> Any:
-    """Query a MediaWiki API with retry and API-error handling."""
-    url = api_url(api, params)
-
-    def load() -> Any:
-        """Fetch a response and translate API limit errors for backoff."""
-        return _check_api_response(client.get_json(url), url)
-
-    return retry_transport(load, name)
-
-
-def query_page_batch(session: Any, titles: list[str]) -> dict[str, Any]:
-    """Fetch proofread quality and latest revision for one batch of pages."""
-    return query_api(
-        session,
-        WIKISOURCE_API,
-        {
-            "action": "query",
-            "format": "json",
-            "formatversion": "2",
-            "prop": "revisions|proofread",
-            "rvprop": "ids|timestamp",
-            "rvslots": "main",
-            "maxlag": 5,
-            "titles": "|".join(titles),
-        },
-        "Wikisource page query",
-    )
-
-
-def query_commons(session: Any, file_title: str, page: int) -> dict[str, Any]:
-    """Fetch one Commons page's upload metadata and rendered thumbnail URL."""
-    response = query_api(
-        session,
-        COMMONS_API,
-        {
-            "action": "query",
-            "format": "json",
-            "formatversion": "2",
-            "prop": "imageinfo",
-            "titles": file_title,
-            "iiprop": "url|timestamp|sha1|mime",
-            "iiurlwidth": IMAGE_WIDTH,
-            "iiurlparam": f"page{page}-{IMAGE_WIDTH}px",
-            "maxlag": 5,
-        },
-        "Commons image query",
-    )
-    pages = response.get("query", {}).get("pages", [])
-    infos = pages[0].get("imageinfo", []) if pages else []
-    if len(infos) != 1:
-        raise CalibrationError(f"{file_title} page {page} did not resolve to one Commons image")
-    return dict(infos[0])
-
-
-def query_reference(session: Any, page_title_value: str, revision_id: int) -> str:
-    """Fetch the pinned revision body for a `Page:` title."""
-    response = query_api(
-        session,
-        WIKISOURCE_API,
-        {
-            "action": "query",
-            "format": "json",
-            "formatversion": "2",
-            "prop": "revisions",
-            "revids": revision_id,
-            "rvprop": "ids|content",
-            "rvslots": "main",
-            "maxlag": 5,
-        },
-        "Wikisource reference query",
-    )
-    pages = response.get("query", {}).get("pages", [])
-    if len(pages) != 1:
-        raise CalibrationError(f"{page_title_value}: pinned revision {revision_id} did not resolve")
-    page = pages[0]
-    revisions = page.get("revisions") or []
-    if (
-        page.get("title") != page_title_value
-        or len(revisions) != 1
-        or revisions[0].get("revid") != revision_id
-    ):
-        raise CalibrationError(
-            f"{page_title_value}: pinned revision {revision_id} was not returned"
-        )
-    return str(revisions[0].get("slots", {}).get("main", {}).get("content", ""))
 
 
 def _validate_source_book(book: Any) -> None:
@@ -448,24 +363,85 @@ def collect_manifest(
     return {"schema": 1, "books": books, "pages": pages}
 
 
+def _print_repin_diff(before: dict[str, Any], after: dict[str, Any]) -> None:
+    """Print every text hash a re-pin moved, so the change is reviewable."""
+    for old_page, new_page in zip(before["pages"], after["pages"]):
+        for label, _file, hash_field in TEXT_FIELDS:
+            if old_page[hash_field] != new_page[hash_field]:
+                print(
+                    f"  re-pinned {page_title(old_page['book'], old_page['page'])} "
+                    f"{label}_text_sha256 {old_page[hash_field][:12]}.. "
+                    f"-> {new_page[hash_field][:12]}.."
+                )
+
+
+def _rebuild_or_repin(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], int]:
+    """Restore the corpus from its pins, or accept a receipt's drift as the new pins.
+
+    A committed manifest is the durable record, so once one exists the fetcher rebuilds from
+    it and ignores `--sources` entirely: `--sources` is only read to create a manifest that
+    is not there yet. Rebuilt text that no longer matches the manifest's pins is drift the
+    normaliser change caused, and only `--repin`, driven by the rebuild's own receipt, moves
+    the three text-hash fields.
+    """
+    manifest = read_json(args.manifest)
+    if args.repin:
+        receipt = read_receipt(args.texts)
+        repinned = apply_receipt(manifest, receipt, args.texts)
+        errors = commit_manifest(repinned, args.manifest)
+        if not errors:
+            _print_repin_diff(manifest, repinned)
+        return repinned, errors, 0
+    discard_receipt(args.texts)
+    try:
+        result = rebuild_manifest(HttpClient(), manifest, args.images, args.texts)
+    finally:
+        # A partial or failed pass must never leave a receipt behind.
+        discard_receipt(args.texts)
+    drift = result.drift
+    if drift:
+        emit_receipt(manifest, result, args.texts)
+        print(
+            f"{len(drift)} of {len(result.entries)} text hashes drifted from the manifest; "
+            f"re-pin with --repin to accept them, or {args.manifest} stays as it is.",
+            file=sys.stderr,
+        )
+        return manifest, [], 1
+    errors = verify_restore(manifest, args.images, args.texts)
+    return manifest, errors, 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Entry point for manifest collection."""
+    """Entry point for manifest collection and rebuild."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", type=Path, default=DEFAULT_SOURCES)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--images", type=Path, default=DEFAULT_IMAGES)
     parser.add_argument("--texts", type=Path, default=DEFAULT_IMAGES)
-    parser.add_argument("--check", action="store_true", help="validate the existing manifest only")
+    # A re-pin changes the manifest, so it cannot be combined with validating it in place.
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the existing manifest only")
+    mode.add_argument(
+        "--repin",
+        action="store_true",
+        help="accept a rebuild's receipt and move only the text-hash fields",
+    )
     args = parser.parse_args(argv)
 
     try:
-        if args.check or not args.sources.exists():
+        if args.repin and not args.manifest.exists():
+            raise CalibrationError(f"no manifest at {args.manifest}; a re-pin needs one to re-pin")
+        if args.manifest.exists() and not args.check:
+            manifest, errors, drift_code = _rebuild_or_repin(args)
+        elif args.check:
             manifest = read_json(args.manifest)
             errors = validate_manifest(manifest)
+            drift_code = 0
         else:
             sources = validate_sources(read_json(args.sources))
             manifest = collect_manifest(sources, HttpClient(), args.images, texts_dir=args.texts)
             errors = commit_manifest(manifest, args.manifest)
+            drift_code = 0
     except (CalibrationError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -474,11 +450,15 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             print(error, file=sys.stderr)
         return 2
+    if drift_code:
+        return drift_code
 
     if args.check:
         print(f"Validated {len(manifest['pages'])} pages from {args.manifest}")
+    elif args.repin:
+        print(f"Re-pinned {len(manifest['pages'])} pages into {args.manifest}")
     else:
-        print(f"Wrote {len(manifest['pages'])} pages to {args.manifest}")
+        print(f"Restored {len(manifest['pages'])} pages from {args.manifest}")
     return 0
 
 

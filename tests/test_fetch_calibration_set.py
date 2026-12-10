@@ -32,6 +32,9 @@ def _load_module() -> ModuleType:
 
 
 cal = _load_module()
+# The rebuild module is imported by the fetcher, so it is already in sys.modules; patch its
+# names through its own module object, not through the fetcher's.
+rebuild_module = sys.modules["fetch_calibration_rebuild"]
 
 
 class FakeSession:
@@ -590,3 +593,7 @@ class UrlHandling(unittest.TestCase):
     def test_insecure_url_is_refused(self) -> None:
         with self.assertRaises(cal.CalibrationError):
             cal.check_url("http://upload.wikimedia.org/a.jpg")
+
+
+if __name__ == "__main__":
+    unittest.main()
