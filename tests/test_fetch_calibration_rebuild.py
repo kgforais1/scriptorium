@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# policy:file-size allow=700 reason=one module's contract: rebuild, receipt, apply, and
+# verify are one flow, and splitting the tests would scatter a single invariant
 """Unit tests for the calibration rebuild path, which restores tmp/ from its manifest.
 
 The manifest is the durable record and the images and texts are disposable, so these tests

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# policy:file-size allow=700 reason=the scorer keeps alignment, running-head removal, and
+# measurement in one file so a page reads end to end; rendering is in ocr_report.py
 """Measure the OCR confidence threshold on the public-domain calibration set (M2a Phase 4).
 
 The threshold is a confidence cutoff below which an OCR word is presumed wrong. It is
@@ -33,6 +35,9 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from fetch_calibration_manifest import validate_manifest
+from ocr_text import fold_printed_letters, fold_printed_text
+from ocr_report import format_calibration_report
+
 from ocr_common import (
     DEFAULT_CORPUS,
     DEFAULT_TRUTH,
@@ -58,6 +63,7 @@ __all__ = [
     "candidate_thresholds",
     "choose_threshold",
     "f2_score",
+    "fold_ocr_words",
     "format_calibration_report",
     "ocr_lines",
     "reading_thresholds",
@@ -235,6 +241,41 @@ def _is_number_token(text: str) -> bool:
     return bool(text) and bool(NUMBER_TOKEN_RE.fullmatch(text.lower()))
 
 
+def fold_ocr_words(lines: Sequence[Sequence[OcrWord]]) -> List[OcrWord]:
+    """Fold the letters the engine read and rejoin a word a line ending split.
+
+    The reference text is folded the same way, so a word the engine read as `wonder-` at the
+    end of one line and `ful` at the start of the next is one word here too. Joining keeps the
+    lower of the two confidences: a word is only as trustworthy as its weakest half, and this
+    counts joins as what they are rather than as two wrong words.
+    """
+    folded = [
+        OcrWord(fold_printed_letters(word.text), word.conf, word.line)
+        for line in lines
+        for word in line
+    ]
+    joined: List[OcrWord] = []
+    for word in folded:
+        previous = joined[-1] if joined else None
+        # Only a hyphen at the end of a line continues a word; one inside a line is the
+        # page's own punctuation and the reference keeps it. A bare `-` carries no letters,
+        # so joining on it would glue two real words together and drop the separator.
+        if (
+            previous is not None
+            and len(previous.text) > 1
+            and previous.text.endswith("-")
+            and word.line != previous.line
+        ):
+            joined[-1] = OcrWord(
+                previous.text[:-1] + word.text,
+                min(previous.conf, word.conf),
+                previous.line,
+            )
+            continue
+        joined.append(word)
+    return joined
+
+
 def ocr_lines(words: Sequence[OcrWord]) -> List[List[OcrWord]]:
     """Group OCR words into the lines the engine reported, in ascending line order."""
     grouped: Dict[int, List[OcrWord]] = {}
@@ -372,29 +413,6 @@ def score_spike_pages(
         )
     scores = [_score_spike_page(page, read_page) for page in pages]
     return _report(scores, threshold)
-
-
-def format_calibration_report(result: Dict[str, Any]) -> str:
-    """Render a run: the 0.05 table, the chosen cutoff, and per-book sections."""
-    head = (
-        f"{'threshold':<10}{'wrong flagged':>14}{'errors missed':>15}"
-        f"{'right flagged':>14}{'F2':>8}{'catch rate':>12}{'flagged rate':>14}"
-    )
-    rows = [head, "-" * len(head)]
-    for row in result["table"]:
-        rows.append(
-            f"{row['threshold']:<10.2f}{row['tp']:>14d}{row['fn']:>15d}{row['fp']:>14d}"
-            f"{row['f2']:>8.4f}{_cell(row['catch_rate']):>12}{_cell(row['flagged_rate']):>14}"
-        )
-    rows.append("")
-    rows.append(f"Chosen threshold: {result['threshold']:.4f}")
-    rows.extend(_format_section("Calibration set", result["calibration"]))
-    rows.extend(_format_section("Spike set", result["spike"]))
-    rows.extend(_format_lines("Removed running-head lines", result.get("removed_lines", [])))
-    rows.extend(
-        _format_lines("Ambiguous edge lines kept for review", result.get("review_lines", []))
-    )
-    return "\n".join(rows)
 
 
 def _read_json(path: Path) -> Any:
@@ -614,7 +632,7 @@ def _score_calibration_page(
     kept, removed, review = remove_running_heads(ocr_lines(read_page(image)), header, footer, body)
     score = _align(
         body.split(),
-        [word for line in kept for word in line],
+        fold_ocr_words(kept),
         str(record.get("book") or image.stem),
     )
     score.removed_lines = removed
@@ -624,46 +642,10 @@ def _score_calibration_page(
 
 def _score_spike_page(page: Page, read_page: Callable[[Path], List[OcrWord]]) -> PageScore:
     """Align one committed spike page against its hand-checked ground truth."""
-    return _align(normalize(page.truth).split(), read_page(page.image), _spike_book(page.key))
+    truth = normalize(fold_printed_text(page.truth)).split()
+    return _align(truth, fold_ocr_words(ocr_lines(read_page(page.image))), _spike_book(page.key))
 
 
 def _spike_book(key: str) -> str:
     """The book a spike page key belongs to, from its `<book>-<NNNN>` form."""
     return key.rsplit("-", 1)[0]
-
-
-def _cell(value: Optional[float]) -> str:
-    """Format a rate for the table, using N/A when its denominator was zero."""
-    return "N/A" if value is None else f"{value:.2%}"
-
-
-def _interval(value: Optional[float], interval: Optional[Tuple[float, float]]) -> str:
-    """Format a rate with its interval, using N/A when either is undefined."""
-    if value is None or interval is None:
-        return "N/A"
-    return f"{value:.2%} ({interval[0]:.2%}-{interval[1]:.2%})"
-
-
-def _format_row(row: Dict[str, Any]) -> str:
-    """Render one measured row: counts, denominators, and both interval-bearing rates."""
-    catch = _interval(row["catch_rate"], row["intervals"]["catch_rate"])
-    flagged = _interval(row["flagged_rate"], row["intervals"]["flagged_rate"])
-    return (
-        f"  {row.get('book', 'overall')}: TP {row['tp']}, FN {row['fn']}, FP {row['fp']}, "
-        f"errors {row['total_errors']}, OCR words {row['ocr_words']}, "
-        f"catch {catch}, flagged {flagged}"
-    )
-
-
-def _format_section(title: str, section: Dict[str, Any]) -> List[str]:
-    """Render a section's overall row followed by one row per book."""
-    rows = ["", title, _format_row(section["overall"])]
-    rows.extend(_format_row(book) for book in section["books"])
-    return rows
-
-
-def _format_lines(title: str, lines: Sequence[str]) -> List[str]:
-    """List every line in a running-head decision, or say there were none."""
-    if not lines:
-        return ["", title, "  (none)"]
-    return ["", title] + [f"  {line}" for line in lines]

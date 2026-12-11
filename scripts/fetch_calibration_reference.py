@@ -9,6 +9,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ocr_text import fold_printed_text
+
 from fetch_calibration_common import (
     ALLOWED_SECTION_COUNTS,
     ALLOWED_TAGS,
@@ -21,7 +23,6 @@ from fetch_calibration_common import (
     DROP_INITIAL_SIZE_RE,
     DROP_INITIAL_TEMPLATES,
     HTML_COMMENT_RE,
-    LIGATURES,
     LONG_DASH,
     SPACING_TEMPLATES,
     SIC_TEMPLATES,
@@ -310,21 +311,6 @@ def _replace_tag(body: str) -> str:
     return "\n" if name.group(1).lower() == "br" else ""
 
 
-def _fold_printed_letters(text: str) -> str:
-    """Map long s and the ligatures to the plain letters a reader sees."""
-    text = text.replace("\u017f", "s").replace("\u1e9e", "ss")
-    for source, target in LIGATURES.items():
-        text = text.replace(source, target)
-    return text
-
-
-def _join_broken_words(text: str) -> str:
-    """Rejoin a word split by a hyphen at a line ending."""
-    return "".join(
-        part if index == 0 else part.lstrip() for index, part in enumerate(text.split("-\n"))
-    )
-
-
 def _normalise_text(text: str, include_running_heads: bool = False) -> str:
     """Normalise wikitext fragment text with conservative template semantics."""
     text = HTML_COMMENT_RE.sub("", text)
@@ -338,8 +324,7 @@ def _normalise_text(text: str, include_running_heads: bool = False) -> str:
     text = _decode_entities(text)
     for index, original in enumerate(literal):
         text = text.replace(chr(0xE000 + index), original)
-    text = _fold_printed_letters(text)
-    text = _join_broken_words(text)
+    text = fold_printed_text(text)
     return " ".join(text.split())
 
 

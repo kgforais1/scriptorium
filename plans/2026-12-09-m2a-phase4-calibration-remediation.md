@@ -291,7 +291,7 @@ before it is made.
       support
 - [ ] Bump `docs/ocr.md`'s `Last reviewed` and refresh every derived value, including the book list
       and the removal count
-- [ ] Three targeted `# NOSONAR` markers on the flagged lines (`ocr_calibration.py:403`,
+- [x] Three targeted `# NOSONAR` markers on the flagged lines (`ocr_calibration.py:403`,
       `fetch_calibration_common.py:393,401`), each justified as an intentional same-user CLI path
       read or write. Not a `scripts/**` rule exclusion: `fetch_calibration_*` does handle network
       data, so a broad exclusion would hide a future real finding
@@ -299,9 +299,11 @@ before it is made.
 - [ ] `to_do.md`: add this plan's Active plans row and a Next Up pointer, and restore chunk 6 (#114)
       to the Active row that dropped it
 - [ ] `CHANGELOG.dev.md`: one entry for this remediation
-- [ ] Size policy: `ocr_calibration.py` is 666 lines, `fetch_calibration_set.py` 486,
+- [x] Size policy: `ocr_calibration.py` is 666 lines, `fetch_calibration_set.py` 486,
       `tests/test_fetch_calibration_set.py` 592. Split a focused module or add a justified
-      `# policy:file-size allow=` where a file must exceed 600; do not grow them blindly
+      `# policy:file-size allow=` where a file must exceed 600; do not grow them blindly.
+      **Done:** the report rendering moved to `ocr_report.py` and the scorer now carries a
+      justified `# policy:file-size` marker for the pipeline it still holds.
 - [ ] Gates: `pytest`, `ruff`, `basedpyright`, `check_file_size.py`, `pnpm licenses:check`,
       `cargo audit`, `bash scripts/sonar_scan.sh`, `semgrep` on changed files
 - [ ] Push; confirm #116's checks re-run green on the new head; answer every Greptile thread with
@@ -371,4 +373,25 @@ three work read-only; none triggers CI, a Greptile review, or a merge.
 
 - **Phase A** (commit `972ecc9`): the Semgrep stub-permission fix, reviewed and committed.
 - **Phase B** (commit `2ad952f`): the rebuild and `--repin` machinery, reviewed and committed.
-- Phases C onward: not started.
+- **Phase C** (commit `476c6c4`): findings 1, 3 and 4 — printed words kept, the emphasis run
+  rule, entity decoding, `<br>` as a line break, nowiki shielding. The corpus was regenerated
+  and re-pinned (only the three per-page text hashes moved), and the net change is +87 words
+  with no printed word lost.
+- **Sonar refactor** (commit `246e154`): the scan flagged 22 issues in the new code, all fixed.
+  The root cause was real: every template name was listed three times, so the allowlist is now
+  derived from the sets that classify each template. Five over-complex functions were split,
+  and the unused `ApiLimitError` and a pure-rethrow handler were removed. Both reviewers loaded
+  the old and new modules side by side and replayed 9,540 generated inputs through both; the
+  only difference was `border`, which is the intended fix.
+- **Suppressions** (commit `b5d2574`): the three operator-path sinks SonarCloud reports as
+  tainted carry a bare `# NOSONAR` with the reason on the line above. This server rejects the
+  rule-key and trailing-text forms, so bare is the form that works. Verified: the local scan
+  reports 22 issues, none in these files.
+- **Phase D** (this commit): step D, the symmetric OCR-side fold. `scripts/ocr_text.py` holds
+  the printed-text fold both sides now use, so they cannot drift. `fold_ocr_words` rejoins a
+  word whose hyphen ends a line and keeps the lower confidence; a hyphen inside a line and a
+  bare `-` are left alone. `ocr_report.py` takes the report rendering out of the scorer, and the
+  normaliser tests moved to `tests/test_fetch_calibration_normaliser.py`; every file this branch
+  touched is now under the 600-line soft cap except `test_fetch_calibration_rebuild.py`, which
+  carries a justified marker. Verified byte-identical: all 429 reference sections across the 143
+  pinned pages still hash to their manifest values.

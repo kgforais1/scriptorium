@@ -135,6 +135,60 @@ class CalibrationCore(unittest.TestCase):
         self.assertEqual(wrong, [])
         self.assertEqual(omissions, 1)
 
+    def test_a_word_split_at_a_line_end_is_one_word_again(self) -> None:
+        """`wonder-` at one line and `ful` at the next is the word the page prints."""
+        words = cal.fold_ocr_words([[_word("wonder-", 0.9, 0)], [_word("ful", 0.6, 1)]])
+        self.assertEqual([word.text for word in words], ["wonderful"])
+
+    def test_a_joined_word_keeps_the_lower_confidence(self) -> None:
+        """A joined word is only as trustworthy as its weakest half."""
+        words = cal.fold_ocr_words([[_word("wonder-", 0.9, 0)], [_word("ful", 0.6, 1)]])
+        self.assertEqual(words[0].conf, 0.6)
+
+    def test_a_hyphen_inside_a_line_is_punctuation(self) -> None:
+        """Only a hyphen at a line ending continues a word; the page's own hyphen stays."""
+        words = cal.fold_ocr_words([[_word("well-", 0.9, 0), _word("known", 0.9, 0)]])
+        self.assertEqual([word.text for word in words], ["well-", "known"])
+
+    def test_the_ocr_side_folds_printed_letters_too(self) -> None:
+        """The reference folds a long s and a ligature, so the OCR side has to as well."""
+        ligature = chr(0xFB01)
+        long_s = chr(0x17F)
+        self.assertEqual(
+            [word.text for word in cal.fold_ocr_words([[_word(ligature + "nd", 1.0, 0)]])],
+            ["find"],
+        )
+        self.assertEqual(
+            [word.text for word in cal.fold_ocr_words([[_word("lo" + long_s + "t", 1.0, 0)]])],
+            ["lost"],
+        )
+
+    def test_a_removed_running_head_does_not_join_the_body_to_it(self) -> None:
+        """Furniture is removed before folding, so a head's hyphen cannot glue onto the body."""
+        lines = [
+            [_word("CHAPTER-", 0.9, 0)],
+            [_word("Con-", 0.9, 1)],
+            [_word("tents", 0.9, 2)],
+        ]
+        kept, removed, _review = cal.remove_running_heads(lines, "CHAPTER-", "1", "start end")
+        self.assertEqual(removed, ["CHAPTER-"])
+        # If folding ran first the head would swallow the body's first word, giving
+        # `CHAPTERContents`; removing first leaves only the body's own break to rejoin.
+        self.assertEqual([word.text for word in cal.fold_ocr_words(kept)], ["Contents"])
+
+    def test_a_bare_hyphen_does_not_glue_two_words(self) -> None:
+        """A `-` alone on a line has no stem to attach, so it must not join the next word."""
+        words = cal.fold_ocr_words(
+            [[_word("wonder", 0.9, 0), _word("-", 0.9, 0)], [_word("ful", 0.9, 1)]]
+        )
+        self.assertEqual([word.text for word in words], ["wonder", "-", "ful"])
+
+    def test_a_split_word_is_not_an_error_against_the_reference(self) -> None:
+        """The bug this fixes: correct OCR counted as two wrong words."""
+        words = cal.fold_ocr_words([[_word("wonder-", 0.9, 0)], [_word("ful", 0.9, 1)]])
+        wrong, omissions = cal.align_words(["wonderful"], words)
+        self.assertEqual((wrong, omissions), ([], 0))
+
     def test_ocr_lines_group_by_reported_line(self) -> None:
         """Words keep the line the engine reported, in ascending order."""
         words = [_word("b", line=1), _word("a", line=0), _word("c", line=1)]
