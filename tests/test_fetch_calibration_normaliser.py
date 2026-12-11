@@ -231,6 +231,22 @@ class SharedFold(unittest.TestCase):
 class PrintedTextForms(unittest.TestCase):
     """Markup that stands for printed text, not metadata about the page."""
 
+    def test_a_trailing_hyphen_at_a_line_end_is_kept(self) -> None:
+        """A word the page broke to the next page prints its hyphen, so the reference keeps it."""
+        self.assertEqual(cal.normalise_reference("{{hws|opportu|opportunity}}\n"), "opportu-")
+
+    def test_a_standalone_hyphen_at_a_line_end_is_kept(self) -> None:
+        """A hyphen with a space before it is punctuation, not a broken word."""
+        self.assertEqual(cal.normalise_reference("wonder -\nful"), "wonder - ful")
+
+    def test_a_break_with_a_gap_still_rejoins_the_word(self) -> None:
+        """A `<br>` and a `{{gap}}` put two newlines and a space between the halves."""
+        self.assertEqual(cal.normalise_reference("Con-<br/>\n{{gap}}stitution"), "Constitution")
+
+    def test_a_hyphen_after_punctuation_is_not_a_broken_word(self) -> None:
+        """A price mark such as `1/-` is punctuation; the next line does not continue it."""
+        self.assertEqual(cal.normalise_reference("1/-\n\nThe"), "1/- The")
+
     def test_emphasis_markers_decode_to_the_words_they_wrap(self) -> None:
         """Two, three, and five apostrophes wrap words; the markers are not words."""
         self.assertEqual(cal.normalise_reference("''italic'' plain"), "italic plain")
@@ -271,6 +287,29 @@ class PrintedTextForms(unittest.TestCase):
         """An entity this reader does not know cannot be guessed at."""
         with self.assertRaisesRegex(cal.CalibrationError, "unsupported entity"):
             cal.normalise_reference("&faketext;")
+
+    def test_adjacent_block_tags_separate_words(self) -> None:
+        """A block tag ends a line, so two blocks must not run together as `onetwo`."""
+        self.assertEqual(cal.normalise_reference("<div>one</div><div>two</div>"), "one two")
+        self.assertEqual(cal.normalise_reference("<poem>one</poem><poem>two</poem>"), "one two")
+
+    def test_an_inline_tag_does_not_split_a_word(self) -> None:
+        """An inline tag prints nothing, so the letters around it stay one word."""
+        self.assertEqual(cal.normalise_reference("wo<i>rd</i>"), "word")
+
+    def test_a_bare_positional_one_is_text(self) -> None:
+        """`{{right|1}}` prints the numeral; only `1=` takes the leading value."""
+        self.assertEqual(cal.normalise_reference("{{right|1}}"), "1")
+        self.assertEqual(cal.normalise_reference("{{c|1=word}}"), "word")
+
+    def test_markup_inside_nowiki_is_printed_text(self) -> None:
+        """A comment or a ref inside `<nowiki>` is shown, so it is not markup to process."""
+        self.assertEqual(cal.normalise_reference("<nowiki><!-- x --></nowiki>"), "<!-- x -->")
+        self.assertEqual(cal.normalise_reference("<nowiki><ref>y</ref></nowiki>"), "<ref>y</ref>")
+
+    def test_a_nowiki_span_inside_a_footnote_still_prints(self) -> None:
+        """A footnote body gets the page's shielded spans, or a placeholder would leak through."""
+        self.assertEqual(cal.normalise_reference("a<ref><nowiki>x</nowiki></ref>"), "a x")
 
     def test_a_line_break_separates_words(self) -> None:
         """<br> ends a line, so the words either side of it stay separate."""

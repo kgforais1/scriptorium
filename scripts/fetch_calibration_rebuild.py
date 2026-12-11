@@ -37,9 +37,14 @@ from fetch_calibration_common import (
 )
 from fetch_calibration_reference import write_reference_sections
 
-# The normaliser lives in these two files; a receipt is bound to their hash so an old receipt
-# can never re-pin output written by a different normaliser.
-NORMALISER_SOURCES = ("fetch_calibration_reference.py", "fetch_calibration_common.py")
+# The three files whose change alters every reference text: the wikitext rules, the constants
+# they read, and the printed-text fold both the reference and the scorer use. A receipt is bound
+# to their combined hash, so an old receipt can never re-pin another normaliser's output.
+NORMALISER_SOURCES = (
+    "fetch_calibration_reference.py",
+    "fetch_calibration_common.py",
+    "ocr_text.py",
+)
 RECEIPT_NAME = "repin-expected.json"
 # The manifest's three text-hash fields, in the order a receipt lists a page's sections.
 TEXT_FIELDS = (

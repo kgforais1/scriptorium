@@ -231,7 +231,7 @@ class CalibrationCore(unittest.TestCase):
         kept, removed, review = cal.remove_running_heads(
             [[_word("72")], [_word("body")]], "PAGE 72", "end", "body start"
         )
-        self.assertEqual([[word.text for word in line] for word in [] for line in kept], [])
+        self.assertEqual([[word.text for word in line] for line in kept], [["body"]])
         self.assertEqual(removed, ["72"])
         self.assertEqual(review, [])
 
@@ -243,6 +243,48 @@ class CalibrationCore(unittest.TestCase):
         self.assertEqual([[word.text for word in line] for line in kept], [["123"], ["body"]])
         self.assertEqual(removed, [])
         self.assertEqual(review, [])
+
+    def test_a_hyphen_after_punctuation_does_not_join(self) -> None:
+        """A price mark ending a line is punctuation, so the next line is a separate word."""
+        words = cal.fold_ocr_words([[_word("1/-", 0.9, 0)], [_word("The", 0.9, 1)]])
+        self.assertEqual([word.text for word in words], ["1/-", "The"])
+
+    def test_a_joined_word_keeps_the_line_of_its_last_part(self) -> None:
+        """A hyphen mid-line does not continue onto a word sitting on the same line."""
+        words = cal.fold_ocr_words(
+            [[_word("a-", 0.9, 0)], [_word("b-", 0.9, 1), _word("c", 0.9, 1)]]
+        )
+        self.assertEqual([(word.text, word.line) for word in words], [("ab-", 1), ("c", 1)])
+
+    def test_repeated_words_still_align(self) -> None:
+        """autojunk would drop `the` from a long page's match and invent hundreds of errors."""
+        reference = ["the"] * 150 + ["alpha"] + ["the"] * 150
+        words = [cal.OcrWord("the", 0.9, 0)] * 150
+        words += [cal.OcrWord("beta", 0.9, 1)]
+        words += [cal.OcrWord("the", 0.9, 2)] * 150
+        wrong, omissions = cal.align_words(reference, words)
+        self.assertEqual(([word.text for word in wrong], omissions), (["beta"], 0))
+
+    def test_the_recovery_command_quotes_the_manifest_path(self) -> None:
+        """A path with a space must reach the fetcher as one argument."""
+        command = cal.calibration_rebuild_command(Path("/tmp/a b/manifest.json"))
+        self.assertIn("'/tmp/a b/manifest.json'", command)
+
+    def test_a_relative_ocr_page_path_is_resolved(self) -> None:
+        """The reader runs with the repository as its cwd, so `./ocr_page` must be made absolute."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root / "ocr_page"
+            binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            binary.chmod(0o500)
+            previous = Path.cwd()
+            os.chdir(root)
+            try:
+                with mock.patch.object(cal, "_ocr_page_words", return_value=[]) as words:
+                    cal._ocr_page_runner(Path("./ocr_page"))(Path("image.png"))
+            finally:
+                os.chdir(previous)
+            self.assertEqual(words.call_args.args[0], [str(binary.resolve())])
 
     def test_a_page_number_the_body_also_starts_with_is_left_for_review(self) -> None:
         """A number that is also the body's own first word could be body text, so it stays."""

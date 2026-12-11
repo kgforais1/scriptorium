@@ -51,6 +51,22 @@ from fetch_calibration_common import (
 )
 
 
+# Tags whose contents stand on their own line: two adjacent blocks print with a break
+# between them, so removing the tag has to leave one.
+BLOCK_TAGS = frozenset(
+    {
+        "div",
+        "poem",
+        "section",
+        "references",
+        "pagequality",
+        "noinclude",
+        "includeonly",
+        "onlyinclude",
+    }
+)
+
+
 def _template_end(text: str, start: int) -> int:
     """Return the index just past the `}}` that closes the template opening at ``start``.
 
@@ -113,8 +129,12 @@ def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
         # whole field is text. `1=` is the first positional parameter spelled out.
         if sep and PARAMETER_NAME_RE.fullmatch(name.strip()) and name.strip() != "1":
             named.append(name.strip())
+        elif sep and name.strip() == "1":
+            # `1=` is the first positional parameter spelled out, so its value is the text.
+            positional.append(value.strip())
         else:
-            positional.append(value.strip() if name.strip() == "1" else field)
+            # A bare `1` is that text too: `{{right|1}}` prints the numeral.
+            positional.append(field)
     return positional, named
 
 
@@ -261,19 +281,20 @@ def _replace_links(text: str) -> str:
     return re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
 
 
-def _shield_nowiki(text: str) -> tuple[str, list[str]]:
+def _shield_nowiki(text: str, start: int = 0) -> tuple[str, list[str]]:
     """Set literal spans aside and return the placeholders that stand for them.
 
     `<nowiki>` prints its contents literally, markup included, so its spans are held out of
     the emphasis, link, and template rules and restored once those have run. The
-    placeholders are control characters, which no page carries.
+    placeholders are control characters, which no page carries. ``start`` continues the
+    numbering past spans a caller has already shielded, so the two sets cannot collide.
     """
     literal: list[str] = []
 
     def shield(match: re.Match[str]) -> str:
         """Hold one nowiki span aside and return the placeholder that stands for it."""
         literal.append(match.group(1))
-        return chr(0xE000 + len(literal) - 1)
+        return chr(0xE000 + start + len(literal) - 1)
 
     return NOWIKI_RE.sub(shield, text), literal
 
@@ -301,20 +322,37 @@ def _template_replacer(include_running_heads: bool) -> Callable[[str, str], str]
 
 
 def _replace_tag(body: str) -> str:
-    """Reject an unknown tag, or return what the tag contributes."""
+    """Reject an unknown tag, or return what the tag contributes.
+
+    A block tag ends a line, so two adjacent blocks would otherwise run together as
+    `onetwo`. An inline tag prints nothing and its text stays part of the word around it.
+    """
     name = TAG_NAME_RE.match(body.strip())
     if name is None or name.group(1).lower() not in ALLOWED_TAGS:
         raise CalibrationError(f"unsupported tag: <{body.strip()}>")
+    tag = name.group(1).lower()
     # `<br>` is a line break on the printed page. Keeping it as one separates two words
     # that were on separate lines, and lets dehyphenation rejoin a word broken across that
     # break, which a space would leave as `build- ers` instead of `builders`.
-    return "\n" if name.group(1).lower() == "br" else ""
+    if tag == "br":
+        return "\n"
+    if body.strip().endswith("/") or tag not in BLOCK_TAGS:
+        # An inline tag, or a self-closing marker such as `<section begin=x />`, prints nothing.
+        return ""
+    return " "
 
 
-def _normalise_text(text: str, include_running_heads: bool = False) -> str:
-    """Normalise wikitext fragment text with conservative template semantics."""
+def _normalise_text(
+    text: str, include_running_heads: bool = False, literal: list[str] | None = None
+) -> str:
+    """Normalise wikitext fragment text with conservative template semantics.
+
+    ``literal`` carries spans a caller has already shielded, so they are restored here after
+    the markup rules have run rather than being folded twice.
+    """
     text = HTML_COMMENT_RE.sub("", text)
-    text, literal = _shield_nowiki(text)
+    text, shielded = _shield_nowiki(text, len(literal or []))
+    literal = list(literal or []) + shielded
     text = _decode_emphasis(text)
     text = _replace_links(text)
     text = _replace_templates(text, _template_replacer(include_running_heads))
@@ -332,14 +370,20 @@ def normalise_reference(text: str, include_running_heads: bool = False) -> str:
     """Normalise wikitext into reference words, or reject unsupported markup.
 
     Footnotes are removed from the body and appended after the same normalisation, so
-    unsupported markup inside a footnote is rejected rather than silently copied.
+    unsupported markup inside a footnote is rejected rather than silently copied. A
+    `<nowiki>` span is shielded before comments and footnotes are handled, because it prints
+    its contents literally: a comment marker or a `<ref>` inside one is text the page shows,
+    not markup.
     """
+    text, literal = _shield_nowiki(text)
     text = HTML_COMMENT_RE.sub("", text)
     references = REF_BODY_RE.findall(text)
     text = REF_SELF_RE.sub("", text)
     text = REF_PAIR_RE.sub("", text)
-    normalised = _normalise_text(text, include_running_heads)
-    bodies = [_normalise_text(body) for body in references]
+    normalised = _normalise_text(text, include_running_heads, literal)
+    # A footnote body can carry a span that was shielded in the page text, so it gets the
+    # same list: without it the placeholder would survive as a control character.
+    bodies = [_normalise_text(body, literal=literal) for body in references]
     for body in bodies:
         if "<ref" in body or "{{" in body:
             raise CalibrationError("unsupported markup inside a footnote")

@@ -207,6 +207,26 @@ class RebuildFromPins(unittest.TestCase):
             with self.assertRaisesRegex(cal.CalibrationError, "different normaliser"):
                 cal.apply_receipt(manifest, forged, root)
 
+    def test_the_fold_helper_is_part_of_the_normaliser_digest(self) -> None:
+        """A change to the shared fold changes every reference text, so it must be digested."""
+        names = [path.name for path in rebuild_module.normaliser_sources()]
+        self.assertIn("ocr_text.py", names)
+
+    def test_a_change_to_the_fold_helper_invalidates_a_receipt(self) -> None:
+        """Editing only the fold helper must still make an old receipt unusable."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fold = root / "ocr_text.py"
+            fold.write_text("# original fold\n", encoding="utf-8")
+            manifest = self._manifest(root, body="pinned body")
+            with mock.patch.object(rebuild_module, "normaliser_sources", return_value=[fold]):
+                result = self._rebuild(manifest, tmp)
+                receipt = cal.emit_receipt(manifest, result, root)
+                parsed = json.loads(receipt.read_text(encoding="utf-8"))
+                fold.write_text("# changed fold\n", encoding="utf-8")
+                with self.assertRaisesRegex(cal.CalibrationError, "different normaliser"):
+                    cal.apply_receipt(manifest, parsed, root)
+
     def test_a_rebuild_leaves_no_receipt_after_a_source_refusal(self) -> None:
         """A page whose Commons upload has moved stops the run and leaves nothing to re-pin."""
         with tempfile.TemporaryDirectory() as tmp:

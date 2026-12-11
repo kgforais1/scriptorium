@@ -138,7 +138,7 @@ manifest, and then applied to the 12 committed spike pages.
 
 **A calibration run has happened, and its threshold does not hold.** See
 [The measured cutoff](#the-measured-cutoff) below for what it measures and why it is not
-adopted: the spike set falls well outside the calibration interval, and six books catch far
+adopted: the spike set falls well outside the calibration interval, and seven books catch far
 fewer errors than the set as a whole.
 
 ### Fetcher
@@ -187,11 +187,11 @@ wrong words, a `delete` block is reference-only omissions, and a `replace` block
 to the shorter side and counts the leftovers on both sides. An omission is an error no
 confidence can catch.
 
-Every distinct observed confidence is tried as a cutoff, plus one value above the highest so
-the "flag nothing" cut is included. A word is flagged **only** when its confidence is strictly
-below the cutoff. The winner maximises `F2 = 5TP / (5TP + 4FN + FP)`, where TP are wrong words
-flagged, FN are errors missed (omissions included), and FP are right words flagged; a tie goes
-to the lower cutoff. Catch rate is `TP / (TP + FN)`, flagged-word rate is
+Every distinct observed confidence is tried as a cutoff. A word is flagged **only** when its
+confidence is strictly below the cutoff, so the lowest observed confidence is the "flag nothing"
+cut and one value above the highest is added to make "flag everything" a candidate too. The
+winner maximises `F2 = 5TP / (5TP + 4FN + FP)`, where TP are wrong words flagged, FN are errors
+missed (omissions included), and FP are right words flagged; a tie goes to the lower cutoff. Catch rate is `TP / (TP + FN)`, flagged-word rate is
 `(TP + FP) / total OCR words`, both with a 95% Wilson score interval, overall and per book, on
 the calibration set and on the spike pages. A zero denominator is reported as `N/A`, never as
 0% or 100%.
@@ -251,37 +251,38 @@ cutoff. The full run is committed at
 
 | Set | TP | FN | FP | Errors | OCR words | Catch rate (95% CI) | Flagged rate (95% CI) |
 |---|---|---|---|---|---|---|---|
-| Calibration | 4720 | 2021 | 5512 | 6741 | 38979 | 70.02% (68.91-71.10) | 26.25% (25.82-26.69) |
-| Spike | 73 | 160 | 161 | 233 | 1604 | 31.33% (25.72-37.55) | 14.59% (12.95-16.40) |
+| Calibration | 4623 | 2084 | 5241 | 6707 | 39002 | 68.93% (67.81-70.02) | 25.29% (24.86-25.72) |
+| Spike | 71 | 162 | 149 | 233 | 1604 | 30.47% (24.92-36.66) | 13.72% (12.12-15.49) |
 
-**The chosen cutoff is 0.9324.** It maximises F2 over every distinct confidence in the set.
+**The chosen cutoff is 0.9313.** It maximises F2 over every distinct confidence in the set.
 
-It does **not** hold. The rule in [the pipeline plan](../plans/2026-11-07-m2a-ocr-pipeline.md) is that
-the spike set's share of errors caught falls inside the calibration set's interval, and here it
-does not: 31.33%, against 68.91-71.10%. The two sets do not agree on how often a wrong word
+It does **not** hold. The rule in [the pipeline plan](../plans/2026-11-07-m2a-ocr-pipeline.md) is
+that the spike set's share of errors caught falls inside the calibration set's interval, and here
+it does not: 30.47%, against 67.81-70.02%. The two sets do not agree on how often a wrong word
 carries low confidence.
 
 That plan also names four cases that go to the user before M2c adopts a value. Two of them
 apply here:
 
 - The spike set falls outside the calibration interval, as above.
-- Some books catch far fewer errors than the rest. Six of the eighteen sit below the
-  calibration set's lower bound: An Index of Prohibited Books 15.95%, Chartism 58.65%, The
-  Clipper Ship Era 58.82%, Some Aspects of the Victorian Age 61.00%, Washington's State of the
-  Union 63.34%, and The Doctrine of State Rights 64.95%. The set's own pages therefore do not
-  behave alike. Two books that failed this check at the previous measurement now pass; the
-  remaining six are the same six.
+- Some books catch far fewer errors than the rest. Seven of the eighteen sit below the
+  calibration set's lower bound: An Index of Prohibited Books 15.34%, Chartism 52.82%, The
+  Clipper Ship Era 59.03%, Some Aspects of the Victorian Age 61.70%, Washington's State of the
+  Union 63.25%, The Doctrine of State Rights 63.64%, and Sturla the Historian 67.61%. The set's
+  own pages therefore do not behave alike.
 
-The other two cases do not apply: the cutoff catches 4720 errors, and the calibration interval
+The other two cases do not apply: the cutoff catches 4623 errors, and the calibration interval
 does not include zero. The flagged-word rate is reported because the method asks for it, not
-because it blocks adoption: at this cutoff 26.25% of all OCR words would be flagged for review.
+because it blocks adoption: at this cutoff 25.29% of all OCR words would be flagged for review.
 
-The previous measurement, at 0.9454, was taken before the reference normaliser stopped
-discarding printed words and before the OCR side folded long s, ligatures, and split words the
-same way. It counted correct OCR as wrong words, which is why it reported 8157 errors and a
-31.21% flagged rate against 6741 and 26.25% here. The calibration catch rose slightly,
-68.87% to 70.02%; the spike catch fell, 35.19% to 31.33%, and that disagreement is what still
-blocks adoption. No production cutoff is set by this measurement.
+Two earlier runs were recorded here and both were wrong, for different reasons. The first, at
+0.9454, counted printed words the reference normaliser was discarding as OCR errors: it reported
+8157 errors and a 31.21% flagged rate. The second, at 0.9324, fixed that but still aligned with
+`SequenceMatcher`'s autojunk heuristic, which stops matching any word that appears in more than
+one percent of a page, so `the` and `and` were dropped from the alignment on every long page and
+the pairing was not the best one. Disabling the heuristic moved the counts again, and added
+Sturla the Historian to the books below the bound. The numbers above are the ones this branch
+stands behind; no production cutoff is set by them.
 
 Per-book detail is in the committed report, and the scorer prints it as its own per-book
 table. The 98 running-head and page-number lines it removed, and the pages they came from,

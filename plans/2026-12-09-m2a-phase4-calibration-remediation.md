@@ -166,7 +166,8 @@ before it is made.
       pass leaves no receipt at all. No receipt, no re-pin.
 - [x] **The receipt's shape.** It carries the canonical texts root, the source manifest's whole-file
       SHA-256, a complete-pass marker, a **normaliser digest** — a hash of the normaliser source in
-      `scripts/fetch_calibration_reference.py` plus `scripts/fetch_calibration_common.py`; there is
+      `scripts/fetch_calibration_reference.py`, `scripts/fetch_calibration_common.py`, and
+      `scripts/ocr_text.py`, which holds the fold that decides reference words; there is
       no package version under `scripts/`, so the source hash is the only implementable form — and
       exactly one entry per manifest page and section — no missing, extra or
       duplicate keys, enforced both when emitting and when re-pinning. Every `new` comes from
@@ -398,16 +399,32 @@ three work read-only; none triggers CI, a Greptile review, or a merge.
   tainted carry a bare `# NOSONAR` with the reason on the line above. This server rejects the
   rule-key and trailing-text forms, so bare is the form that works. Verified: the local scan
   reports 22 issues, none in these files.
-- **Phase G** (this commit): the re-measurement and the landing. The run wrote
-  `tests/fixtures/ocr-calibration/report.json` (45 KB, 96 audited pages, 98 removed lines), and
-  `docs/ocr.md` records the measured cutoff of 0.9324 with both sets' counts, intervals, and
-  flagged rates over all OCR words; the per-book table lives in the committed report. **The threshold still does not hold:** the spike
-  catch rate is 31.33% against a calibration interval of 68.91-71.10%, and six of eighteen books
-  sit below that interval, both of which the parent plan says must go to the user before M2c
-  adopts a value. The previous 0.9454 run counted printed words the normaliser was discarding as
-  OCR errors: it reported 8157 errors and a 31.21% flagged rate, now 6741 and 26.25%. The
-  calibration catch rose slightly, 68.87% to 70.02%; the spike catch fell, 35.19% to 31.33%, and
-  that disagreement is what still blocks adoption.
+- **Phase G** (commit `62af2f4`): the re-measurement and the landing. The run wrote
+  `tests/fixtures/ocr-calibration/report.json`, and `docs/ocr.md` records the measured cutoff with
+  the per-book table, the intervals, and both sets' flagged rates over all OCR words. The verdict
+  it reached — the spike set far outside the calibration interval, and several books below it —
+  has survived every later correction. The exact numbers have not: the CodeRabbit round below is
+  the measurement this branch stands behind.
+- **CodeRabbit round** (this commit): the PR review posted 13 findings, all valid, each fixed with
+  a test. Two of them moved the measurement. The old join split on `-\n` and dropped the hyphen,
+  so every hyphen at a line end was deleted whether or not it continued a word. Joining only
+  between two letter stems keeps it, which shifted 14 reference sections and forced a re-pin
+  through a fresh complete pass: nine are word stems in index and hyphenated text, one page's
+  sixteen price marks (`x/-`) had each been glued to the next title, and four are table rows
+  whose separator had been folded into the cell. The second is `SequenceMatcher`'s autojunk heuristic,
+  which stops matching any word that appears on more than one percent of a page, so `the` and
+  `and` were dropped from every long page's alignment. The re-measured cutoff is **0.9313**:
+  calibration catch 68.93% (67.81-70.02), 6707 errors, 25.29% flagged; spike catch 30.47%
+  (24.92-36.66); **seven** books below the calibration lower bound, with Sturla the Historian
+  joining the six. The verdict does
+  not change. The rest are correctness fixes with their own tests: the receipt digest now covers
+  `scripts/ocr_text.py`; a bare `1` prints as text; block tags separate words while inline and
+  self-closing ones do not; `<nowiki>` is shielded before comments and footnotes; a body that ends
+  with declared bytes owed is refused rather than returned; a joined OCR word keeps the line of
+  its last part; the recovery command quotes the manifest path; and `--ocr-page` is resolved to an
+  absolute path. Two tests had been patching `BACKOFF_S` on the fetcher instead of the module that
+  sleeps, so the suite spent 75 seconds asleep, and one running-head assertion iterated an empty
+  list and could never fail.
 - **Phase F** (commit `4b1ea06`): findings 7 and 8. `--pack-images` is registered and packs the
   restored corpus into one deterministic archive — sorted names, fixed timestamps and owners, no
   gzip clock — after hashing every image against its pin, and it leaves no archive behind when a

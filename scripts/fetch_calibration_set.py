@@ -183,8 +183,17 @@ class HttpClient:
         with self._opener.open(request, timeout=TIMEOUT_S) as response:
             check_url(response.geturl())
             data = response.read(limit + 1)
-        if len(data) > limit:
-            raise CalibrationError(f"{url} is larger than {limit} bytes")
+            # The size check comes first: an oversized body also leaves bytes unread, and
+            # reporting it as truncation would retry five times instead of saying why.
+            if len(data) > limit:
+                raise CalibrationError(f"{url} is larger than {limit} bytes")
+            # A response with a declared length that ended early leaves bytes owed. Without
+            # this the short body would look complete and a truncated image would fail its
+            # hash later instead of being retried now. A chunked response has no declared
+            # length, so there is nothing to compare.
+            owed = getattr(response, "length", None)
+            if owed:
+                raise TransferError(f"{url}: response ended with {owed} bytes owed")
         return data
 
     def get_json(self, url: str) -> Any:

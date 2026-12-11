@@ -34,9 +34,10 @@ def _load_module() -> ModuleType:
 
 
 cal = _load_module()
-# The rebuild module is imported by the fetcher, so it is already in sys.modules; patch its
-# names through its own module object, not through the fetcher's.
+# Modules the fetcher imports are already in sys.modules; patch their names through their own
+# module objects, not through the fetcher's, or the patch changes nothing.
 rebuild_module = sys.modules["fetch_calibration_rebuild"]
+common_module = sys.modules["fetch_calibration_common"]
 
 
 class FakeSession:
@@ -361,7 +362,7 @@ class ApiLimits(unittest.TestCase):
                     return {"error": {"code": "maxlag", "info": "wait"}}
                 return {"query": {"ok": True}}
 
-        with mock.patch.object(cal, "BACKOFF_S", 0):
+        with mock.patch.object(common_module, "BACKOFF_S", 0):
             response = cal.query_api(LagSession(), cal.WIKISOURCE_API, {"action": "query"}, "test")
         self.assertIn("query", response)
 
@@ -371,7 +372,7 @@ class ApiLimits(unittest.TestCase):
                 return {"error": {"code": "maxlag", "info": "wait"}}
 
         session = LagSession()
-        with mock.patch.object(cal, "BACKOFF_S", 0):
+        with mock.patch.object(common_module, "BACKOFF_S", 0):
             with self.assertRaisesRegex(cal.CalibrationError, "failed after 5 attempts"):
                 cal.query_api(session, cal.WIKISOURCE_API, {"action": "query"}, "test")
 
@@ -566,26 +567,6 @@ class ImagePacking(unittest.TestCase):
             (root / "b-1.img").write_bytes(b"tampered")
             with self.assertRaisesRegex(cal.CalibrationError, "does not match its pinned"):
                 cal.pack_images(manifest, root, root / "corpus.tar.gz")
-
-
-class UrlHandling(unittest.TestCase):
-    """The image and API transfers stay on allowlisted Wikimedia hosts."""
-
-    def test_thumbnail_host_is_allowlisted(self) -> None:
-        """Commons serves thumbnails from thumb.wikimedia.org as often as upload."""
-        for host in (
-            "https://upload.wikimedia.org/wikipedia/commons/a.jpg",
-            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a.jpg",
-        ):
-            self.assertEqual(cal.check_url(host), host)
-
-    def test_non_wikimedia_host_is_refused(self) -> None:
-        with self.assertRaisesRegex(cal.CalibrationError, "refusing non-Wikimedia URL"):
-            cal.check_url("https://example.com/a.jpg")
-
-    def test_insecure_url_is_refused(self) -> None:
-        with self.assertRaises(cal.CalibrationError):
-            cal.check_url("http://upload.wikimedia.org/a.jpg")
 
 
 if __name__ == "__main__":

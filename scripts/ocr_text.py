@@ -12,9 +12,17 @@ output never contains them.
 
 from __future__ import annotations
 
+import re
+
 from fetch_calibration_common import LIGATURES, LONG_S
 
 __all__ = ["fold_printed_letters", "fold_printed_text", "join_broken_words"]
+
+# A hyphen ending a line continues a word only when a letter stands before it: `wonder-`
+# and `Con-` are stems, while `wonder -`, `1/-`, and `--` are punctuation the page printed.
+# Whitespace after the break is consumed because a line break can carry a `<br>` and a
+# `{{gap}}` (two newlines and a space) between the halves.
+BROKEN_WORD_RE = re.compile(r"(?<=[^\W\d_])-\n\s*(?=[^\W\d_])")
 
 
 def fold_printed_letters(text: str) -> str:
@@ -26,10 +34,13 @@ def fold_printed_letters(text: str) -> str:
 
 
 def join_broken_words(text: str) -> str:
-    """Rejoin a word split by a hyphen at a line ending."""
-    return "".join(
-        part if index == 0 else part.lstrip() for index, part in enumerate(text.split("-\n"))
-    )
+    """Rejoin a word split by a hyphen at a line ending.
+
+    Only a hyphen between two stems continues a word: `wonder-\nful` is `wonderful`. A
+    hyphen standing on its own, as in `wonder -\nful`, is a dash the page printed, so it
+    stays; joining it would delete punctuation and glue two words together.
+    """
+    return BROKEN_WORD_RE.sub("", text)
 
 
 def fold_printed_text(text: str) -> str:

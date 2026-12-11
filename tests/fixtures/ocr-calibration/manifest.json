@@ -475,7 +475,7 @@
     },
     {
       "body_text_file": "fe9adb4fb5c24051-0007.body.txt",
-      "body_text_sha256": "0d2ef53acb4cccacf37f3e0d35f4fd2e9726c8c591ca26e2036efd45266a479b",
+      "body_text_sha256": "492ecb7c56f55c1bfd74d026a50fae4630bda3b2d71564ecb9e6851a0ce7e742",
       "book": "Washington - State of the Union.djvu",
       "content_tags": [
         "captions",
@@ -640,7 +640,7 @@
     },
     {
       "body_text_file": "c90665dc11b1c271-0011.body.txt",
-      "body_text_sha256": "86aa6d348a4d0d97b2d7d9632bcfd9e98710c58543b00c65e0a04fa33c9538d6",
+      "body_text_sha256": "33509dc615265bc784aae9e3377177b24551d7246abd46de6ff5516d51576e6b",
       "book": "England's alarm!.djvu",
       "content_tags": [
         "captions",
@@ -1186,7 +1186,7 @@
     },
     {
       "body_text_file": "fc06464664493f60-0006.body.txt",
-      "body_text_sha256": "8fd2af12e8a54db36146756104329b611d1de3a88703f0e28e640cb7c623b45f",
+      "body_text_sha256": "f4ad9c3adce856902238d376b72d07a655a5d17d4c4a1d2235dd8f8dffa79a27",
       "book": "Chartism.djvu",
       "content_tags": [
         "captions",
@@ -1450,7 +1450,7 @@
     },
     {
       "body_text_file": "1b0a7b1bf7e67960-0012.body.txt",
-      "body_text_sha256": "8048d92099ab2e63a8670df35ed7c292e741436936c58d16596a01a08bfadf8b",
+      "body_text_sha256": "1540cff78bf9d53aafcdf5b834c6c49b89bf4d6f57dff8dda6ac07dba3cf5823",
       "book": "An Index of Prohibited Books (1840).djvu",
       "content_tags": [
         "captions",
@@ -1477,7 +1477,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0001.body.txt",
-      "body_text_sha256": "21b3fb548b916115f42e5da520d63a84fbd6b9d05e46237f16a1faf810fc03f8",
+      "body_text_sha256": "c836d43c17a8c1a8f8e7e2695c3f98d4e742b02c4854ba182d8e6014b3bf38b9",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1633,7 +1633,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0007.body.txt",
-      "body_text_sha256": "b5fde3cd15c9d3b9e0985855cd3e2262b9e2e447783df844c86b4ce9c34e9f4c",
+      "body_text_sha256": "92c10b2cf2f00d967f364a1b418dd25cb11a884bb34048ad06e036aeffbf1522",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -1685,7 +1685,7 @@
     },
     {
       "body_text_file": "6efc3741a6e2b210-0009.body.txt",
-      "body_text_sha256": "c76c1354aa6aecfc4115a9efe37f9bae8c7412bfbd5af1141bb21aaf6ce62a04",
+      "body_text_sha256": "1c284d2e97aebe062efdd8fa46812cfde131786225ee696b7c6a2d00b4b8e643",
       "book": "Doctrine of State Rights.djvu",
       "content_tags": [
         "captions",
@@ -2163,7 +2163,7 @@
     },
     {
       "body_text_file": "22e407d82e3bce9a-0009.body.txt",
-      "body_text_sha256": "53768e7686b48c9fce15a427b899f52cae989eaee8a38a2a53cc9a5a1025b51d",
+      "body_text_sha256": "ef67280d8eee69c627d9a95c3b9ec86295fe09d0ff17140627e6f1b3fe4fd7c4",
       "book": "On Liberty (4th Edition).djvu",
       "content_tags": [
         "captions",
@@ -3106,7 +3106,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0002.body.txt",
-      "body_text_sha256": "3f8cdb5a5a8ac5c75d161d13274a9507b4ed1a2eb64e0ea7ca04022f9548a623",
+      "body_text_sha256": "5f82a569b43c0d53642d1e5243f4472d7a3527a1d256438ad81ccba8643d1f15",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3288,7 +3288,7 @@
     },
     {
       "body_text_file": "d089a3df90dc80e5-0011.body.txt",
-      "body_text_sha256": "97c065ca6bd36ae3887d8fa3ffbcddeaff7d44bde4014c0c41d430a31bb9a2af",
+      "body_text_sha256": "b7691f92da762d119ba4257a1fc277b33cc859c801972522524be576fa6fd54d",
       "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
       "content_tags": [
         "captions",
@@ -3314,7 +3314,7 @@
     },
     {
       "body_text_file": "1338bc5b6ca74228-0007.body.txt",
-      "body_text_sha256": "7170a196e3f6e488b61dca054a90caa6dc3f29f463f5e132d70959e485685c1f",
+      "body_text_sha256": "943c9204aa81c45852bcf5a41cce90580385245462908e2931e3b8c14e458b91",
       "book": "Some aspects of the Victorian age.djvu",
       "content_tags": [
         "captions",
@@ -3528,7 +3528,7 @@
     },
     {
       "body_text_file": "97accb79853fd9c8-0009.body.txt",
-      "body_text_sha256": "a577546f3d53029baeb0b3530223f786c94a3563c9abdb38af033fdee46f8a76",
+      "body_text_sha256": "aea829414fd82b72ce620868c693f113d3d1a7378b1179b646e2771eedc80753",
       "book": "Last Cruise of the Spitfire.djvu",
       "content_tags": [
         "captions",
@@ -3554,7 +3554,7 @@
     },
     {
       "body_text_file": "97accb79853fd9c8-0010.body.txt",
-      "body_text_sha256": "e77ed221589e2278cad77773eea0241587ffdd9d2c12a2b489a18577982ff1a1",
+      "body_text_sha256": "798667d120842d5e021583fbbb6661e058d77bc9c5d5985d4c71e010eefea9ad",
       "book": "Last Cruise of the Spitfire.djvu",
       "content_tags": [
         "captions",
@@ -3632,7 +3632,7 @@
     },
     {
       "body_text_file": "60e07d413229ee02-0006.body.txt",
-      "body_text_sha256": "8625ebcda735f7c3933e5ffa56fe231f42fd03aec76da501a068ae09dc30da79",
+      "body_text_sha256": "192fd63e8586f7465584c12f187a796c4fab7382ee3373db1d4bd69de5325a26",
       "book": "The War and the Churches.djvu",
       "content_tags": [
         "captions",

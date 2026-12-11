@@ -28,6 +28,7 @@ import hashlib
 import json
 import math
 import re
+import shlex
 import subprocess
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -95,6 +96,8 @@ RUNNING_HEAD_RATIO = 0.8
 READING_STEP = 0.05
 # z for a two-sided 95% interval.
 WILSON_Z = 1.959963984540054
+# The same letter class the reference fold uses, so both sides join the same words.
+LETTER_RE = re.compile(r"[^\W\d_]")
 NUMBER_TOKEN_RE = re.compile(r"\d+|[ivxlcdm]+")
 
 
@@ -132,7 +135,7 @@ class PageScore:
 def calibration_rebuild_command(manifest: Path) -> str:
     """Return the exact fetcher command that rebuilds a calibration manifest."""
     return (
-        f"python3 scripts/fetch_calibration_set.py --manifest {manifest} "
+        f"python3 scripts/fetch_calibration_set.py --manifest {shlex.quote(str(manifest))} "
         "--images tmp/ocr-calibration --texts tmp/ocr-calibration"
     )
 
@@ -158,7 +161,10 @@ def align_words(
     """
     reference_tokens = list(reference_words)
     ocr_tokens = [word.text for word in ocr_words]
-    matcher = SequenceMatcher(None, reference_tokens, ocr_tokens)
+    # autojunk treats an element that appears in more than 1% of a sequence as noise and
+    # stops matching it, which for a page of prose means dropping `the` and `and` from the
+    # alignment. Every repeated word stays a candidate here; identical inputs still match.
+    matcher = SequenceMatcher(None, reference_tokens, ocr_tokens, autojunk=False)
     wrong: List[OcrWord] = []
     omissions = 0
     for kind, i1, i2, j1, j2 in matcher.get_opcodes():
@@ -311,13 +317,17 @@ def fold_ocr_words(lines: Sequence[Sequence[OcrWord]]) -> List[OcrWord]:
         if (
             previous is not None
             and len(previous.text) > 1
+            and LETTER_RE.fullmatch(previous.text[-2])
+            and LETTER_RE.fullmatch(word.text[:1])
             and previous.text.endswith("-")
             and word.line != previous.line
         ):
+            # The joined word carries the line of its last part, so the next word is only
+            # treated as a continuation if it sits on a later line than the part just read.
             joined[-1] = OcrWord(
                 previous.text[:-1] + word.text,
                 min(previous.conf, word.conf),
-                previous.line,
+                word.line,
             )
             continue
         joined.append(word)
@@ -361,8 +371,8 @@ def score_confidences(
 def candidate_thresholds(confidences: Iterable[float]) -> List[float]:
     """Return every distinct observed confidence plus one value above the highest.
 
-    The extra value is the only cut that flags nothing, so every possible cut over the
-    observed confidences is tried exactly once.
+    Flagging is strict, so the lowest observed value flags nothing and the extra value above
+    the highest flags everything. Every cut over the observed confidences is tried once.
     """
     values = sorted(set(confidences))
     if not values:
@@ -615,7 +625,10 @@ def _ocr_page_runner(ocr_page: Optional[Path]) -> Callable[[Path], List[OcrWord]
             raise BookScoreError(f"refusing to run a batch file as ocr_page: {ocr_page}")
         if not ocr_page.is_file():
             raise BookScoreError(f"ocr_page binary is missing: {ocr_page}")
-        command = [str(ocr_page)]
+        # The reader runs with the repository as its working directory, so a relative path
+        # like `./ocr_page` has to be resolved against the caller's directory first or it
+        # would become a PATH lookup for `./ocr_page`.
+        command = [str(ocr_page.resolve())]
 
     def read_page(image: Path) -> List[OcrWord]:
         """Return the words `ocr_page` read on one image."""
