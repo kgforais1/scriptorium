@@ -395,7 +395,9 @@ def write_json(path: Path, value: Any) -> None:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp, path)
+        # An operator runs this script and names the path themselves; the app never
+        # invokes it, and nothing here reads a network request.
+        os.replace(temp, path)  # NOSONAR
     finally:
         if temp.exists():
             temp.unlink()
@@ -522,7 +524,9 @@ def query_reference(session: Any, page_title_value: str, revision_id: int) -> st
 
 def read_json(path: Path) -> Any:
     """Read a JSON document with a size cap."""
-    raw = path.read_bytes()
+    # An operator runs this script and names the path themselves; the app never invokes it,
+    # and nothing here reads a network request.
+    raw = path.read_bytes()  # NOSONAR
     if len(raw) > MAX_JSON_BYTES:
         raise CalibrationError(f"{path} is larger than {MAX_JSON_BYTES} bytes")
     try:

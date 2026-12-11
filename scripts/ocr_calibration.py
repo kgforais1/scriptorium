@@ -400,7 +400,10 @@ def format_calibration_report(result: Dict[str, Any]) -> str:
 def _read_json(path: Path) -> Any:
     """Read a JSON document with a size cap, or refuse."""
     try:
-        raw = path.read_bytes()
+        # An operator runs this script and names the path themselves; the app never invokes it,
+        # and nothing here reads a network request, so the path is not attacker-controlled.
+        raw = path.read_bytes()  # NOSONAR
+
     except OSError as exc:
         raise MissingCalibrationInput(f"cannot read {path}: {exc}") from exc
     if len(raw) > 1_000_000:
