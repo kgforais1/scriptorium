@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 from types import ModuleType
@@ -461,6 +463,109 @@ class TemplateSections(unittest.TestCase):
     def test_unsupported_extra_positional_parameter_is_rejected(self) -> None:
         with self.assertRaisesRegex(cal.CalibrationError, "unsupported parameters"):
             cal.normalise_reference("{{center|TITLE|EXTRA}}")
+
+
+class ImagePacking(unittest.TestCase):
+    """The packer copies a verified corpus, deterministically, and publishes nothing."""
+
+    @staticmethod
+    def _corpus(root: Path) -> dict[str, Any]:
+        """A two-image manifest whose bytes are already on disk, given out of order."""
+        pages = []
+        for name, data in (("b-2.img", b"second"), ("b-1.img", b"first")):
+            (root / name).write_bytes(data)
+            pages.append({"image_file": name, "image_sha256": cal.sha256_bytes(data)})
+        return {"schema": 1, "pages": pages}
+
+    @staticmethod
+    def _single_page_manifest(root: Path) -> dict[str, Any]:
+        """A validating one-page manifest whose image is on disk under ``root``."""
+        manifest = _valid_manifest()
+        page = manifest["pages"][0]
+        data = b"image-bytes"
+        (root / page["image_file"]).write_bytes(data)
+        page["image_sha256"] = cal.sha256_bytes(data)
+        books = [book for book in manifest["books"] if book["scan"] == page["book"]]
+        return {"schema": 1, "books": books, "pages": [page]}
+
+    def test_the_cli_accepts_pack_images(self) -> None:
+        """Finding 7 was that the flag was advertised and absent, so the parser must take it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps(self._single_page_manifest(root)), encoding="utf-8")
+            archive = root / "corpus.tar.gz"
+            # The corpus-level minimums (120 pages, 12 books) are not what this test is about;
+            # it is about the flag being registered and routed to the packer.
+            with mock.patch.object(cal, "validate_manifest", return_value=[]):
+                code = cal.main(
+                    [
+                        "--manifest",
+                        str(manifest),
+                        "--images",
+                        str(root),
+                        "--pack-images",
+                        str(archive),
+                    ]
+                )
+            self.assertEqual(code, 0)
+            self.assertTrue(archive.is_file())
+
+    def test_the_archive_holds_every_image_in_name_order(self) -> None:
+        """Sorted names and fixed metadata make the archive a stable artifact."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._corpus(root)
+            archive = root / "corpus.tar.gz"
+            self.assertEqual(cal.pack_images(manifest, root, archive), 2)
+            with tarfile.open(archive) as bundle:
+                members = bundle.getmembers()
+            self.assertEqual([member.name for member in members], ["b-1.img", "b-2.img"])
+            self.assertTrue(all(member.mtime == 0 for member in members))
+            self.assertTrue(all(member.uid == 0 and member.gid == 0 for member in members))
+
+    def test_a_failed_pack_leaves_no_archive(self) -> None:
+        """A refusal must not leave a truncated archive behind for someone to ship."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._corpus(root)
+            (root / "b-1.img").write_bytes(b"tampered")
+            archive = root / "corpus.tar.gz"
+            with self.assertRaises(cal.CalibrationError):
+                cal.pack_images(manifest, root, archive)
+            self.assertFalse(archive.exists())
+            self.assertEqual(list(root.glob(".corpus.tar.gz.*.tmp")), [])
+
+    def test_packing_twice_produces_identical_bytes(self) -> None:
+        """A timestamp in the gzip header would change the bytes on every run."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._corpus(root)
+            cal.pack_images(manifest, root, root / "one.tar.gz")
+            cal.pack_images(manifest, root, root / "two.tar.gz")
+            self.assertEqual((root / "one.tar.gz").read_bytes(), (root / "two.tar.gz").read_bytes())
+
+    def test_the_gzip_header_carries_no_timestamp(self) -> None:
+        """A clock in the gzip header would change the bytes on every run, so read it directly.
+
+        Two packs in the same second compare equal even when the header holds a timestamp, so
+        the header bytes are the only reliable check.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._corpus(root)
+            archive = root / "corpus.tar.gz"
+            cal.pack_images(manifest, root, archive)
+            self.assertEqual(archive.read_bytes()[4:8], b"\x00\x00\x00\x00")
+
+    def test_a_tampered_image_is_refused_before_it_is_packed(self) -> None:
+        """The archive must be a copy of the verified corpus, not of what is on disk."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._corpus(root)
+            (root / "b-1.img").write_bytes(b"tampered")
+            with self.assertRaisesRegex(cal.CalibrationError, "does not match its pinned"):
+                cal.pack_images(manifest, root, root / "corpus.tar.gz")
 
 
 class UrlHandling(unittest.TestCase):

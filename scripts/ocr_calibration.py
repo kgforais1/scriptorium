@@ -119,6 +119,8 @@ class PageScore:
     wrong: List[OcrWord]
     right: List[OcrWord]
     errors: int
+    # The page number the manifest pins, so every removal can be linked back to its page.
+    page: Any = None
     # Only the calibration pages carry header and footer text, so only they can have
     # running-head furniture to remove or an ambiguous edge to leave for review.
     removed_lines: List[str] = field(default_factory=list)
@@ -414,6 +416,26 @@ def choose_threshold(rows: Sequence[Dict[str, Any]]) -> Optional[Dict[str, Any]]
     return min(rows, key=lambda row: (-row["f2"], row["threshold"]))
 
 
+def _audit(scores: Sequence[PageScore]) -> List[Dict[str, Any]]:
+    """Record every line removed or left for review, keyed by book and page.
+
+    The flat lists feed the printed report, but a durable report has to answer "which page
+    lost a line?" too, so each page that changed gets one record carrying its identity.
+    """
+    return [
+        {
+            "book": score.book,
+            "page": score.page,
+            "removed": score.removed_lines,
+            "review": score.review_lines,
+            "marked": score.marked_lines,
+            "stale_marks": score.stale_marks,
+        }
+        for score in scores
+        if score.removed_lines or score.review_lines or score.marked_lines or score.stale_marks
+    ]
+
+
 def score_calibration(
     manifest_path: Path,
     ocr_page: Optional[Path] = None,
@@ -441,6 +463,7 @@ def score_calibration(
         "review_lines": [line for score in scores for line in score.review_lines],
         "marked_lines": [line for score in scores for line in score.marked_lines],
         "stale_marks": [line for score in scores for line in score.stale_marks],
+        "audit": _audit(scores),
     }
 
 
@@ -685,6 +708,7 @@ def _score_calibration_page(
         fold_ocr_words(kept),
         str(record.get("book") or image.stem),
     )
+    score.page = record.get("page")
     score.removed_lines = removed
     score.review_lines = review
     score.marked_lines = marked

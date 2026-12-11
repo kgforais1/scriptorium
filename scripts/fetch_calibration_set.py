@@ -18,8 +18,13 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import gzip
+import io
 import json
+import os
 import sys
+import tempfile
+import tarfile
 import time
 import urllib.error
 import urllib.parse
@@ -408,6 +413,52 @@ def _rebuild_or_repin(args: argparse.Namespace) -> tuple[dict[str, Any], list[st
     return manifest, errors, 0
 
 
+def pack_images(manifest: dict[str, Any], images_dir: Path, archive: Path) -> int:
+    """Pack the pinned images into a deterministic archive, verifying each one first.
+
+    Every image is hashed against its manifest pin before it is added, so the archive is a
+    copy of a verified corpus rather than of whatever is on disk. Names are sorted and every
+    entry's timestamp, owner, and mode are fixed, and the gzip header carries no time, so the
+    same corpus always produces the same bytes.
+
+    This is local only: nothing is uploaded or published. Decision 14 gates the
+    `ocr-calibration-v1` release asset, so packing is a step an operator takes by hand.
+    """
+    records = sorted(manifest["pages"], key=lambda record: record["image_file"])
+    descriptor, temp_name = tempfile.mkstemp(
+        dir=str(archive.parent), prefix=f".{archive.name}.", suffix=".tmp"
+    )
+    os.close(descriptor)
+    temp = Path(temp_name)
+    try:
+        with temp.open("wb") as raw:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
+                with tarfile.open(fileobj=compressed, mode="w") as bundle:
+                    for record in records:
+                        path = images_dir / record["image_file"]
+                        if not path.is_file():
+                            raise CalibrationError(
+                                f"{path.name} is missing; rebuild the corpus first"
+                            )
+                        data = path.read_bytes()
+                        if sha256_bytes(data) != record["image_sha256"]:
+                            raise CalibrationError(f"{path.name} does not match its pinned SHA-256")
+                        info = tarfile.TarInfo(record["image_file"])
+                        info.size = len(data)
+                        info.mtime = 0
+                        info.uid = 0
+                        info.gid = 0
+                        info.uname = ""
+                        info.gname = ""
+                        info.mode = 0o644
+                        bundle.addfile(info, io.BytesIO(data))
+        os.replace(temp, archive)
+    finally:
+        if temp.exists():
+            temp.unlink()
+    return len(records)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for manifest collection and rebuild."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -423,12 +474,27 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="accept a rebuild's receipt and move only the text-hash fields",
     )
+    mode.add_argument(
+        "--pack-images",
+        type=Path,
+        metavar="ARCHIVE",
+        help="pack the pinned images into a deterministic archive, verifying each first",
+    )
     args = parser.parse_args(argv)
 
+    packed = 0
     try:
         if args.repin and not args.manifest.exists():
             raise CalibrationError(f"no manifest at {args.manifest}; a re-pin needs one to re-pin")
-        if args.manifest.exists() and not args.check:
+        if args.pack_images is not None:
+            if not args.manifest.exists():
+                raise CalibrationError(f"no manifest at {args.manifest}; packing needs its pins")
+            manifest = read_json(args.manifest)
+            errors = validate_manifest(manifest)
+            drift_code = 0
+            if not errors:
+                packed = pack_images(manifest, args.images, args.pack_images)
+        elif args.manifest.exists() and not args.check:
             manifest, errors, drift_code = _rebuild_or_repin(args)
         elif args.check:
             manifest = read_json(args.manifest)
@@ -450,7 +516,9 @@ def main(argv: list[str] | None = None) -> int:
     if drift_code:
         return drift_code
 
-    if args.check:
+    if args.pack_images is not None:
+        print(f"Packed {packed} images into {args.pack_images}")
+    elif args.check:
         print(f"Validated {len(manifest['pages'])} pages from {args.manifest}")
     elif args.repin:
         print(f"Re-pinned {len(manifest['pages'])} pages into {args.manifest}")

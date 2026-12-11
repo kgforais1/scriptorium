@@ -160,6 +160,14 @@ manifest exists, so `--sources` is ignored and the pages are refetched from the 
 checks. A page whose bytes, upload timestamp, or SHA-1 no longer matches is reported and
 stopped, never silently rescored.
 
+`--pack-images <archive>` copies the restored corpus into one deterministic archive and verifies
+every image against its pin first, so what is packed is the verified corpus and not whatever
+happens to be on disk. Names are sorted, entry timestamps and owners are fixed, and the gzip
+header carries no time, so packing the same corpus twice produces the same bytes. The archive is
+written beside its target and moved into place only once every image has checked out, so a refused
+pack leaves no partial file and never replaces an existing archive. Nothing is uploaded: publishing the `ocr-calibration-v1` asset is
+deferred by decision 14, so packing is a hand-run step, not a release pipeline.
+
 ### Measuring
 
 ```sh

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# policy:file-size allow=650 reason=one module's test surface: the scorer, its running-head
+# policy:file-size allow=700 reason=one module's test surface: the scorer, its running-head
 # rules, and the report it feeds are one flow, and the helpers are shared by every case
 """Unit tests for scripts/ocr_calibration.py, the M2a Phase 4 threshold measurement.
 
@@ -500,6 +500,36 @@ class CalibrationRun(unittest.TestCase):
         self.assertEqual(result["marked_lines"], [])
         self.assertEqual(result["stale_marks"], ["GONE"])
         self.assertIn("Reviewer marks that matched no line", cal.format_calibration_report(result))
+
+    def test_the_report_links_each_removal_to_its_page(self) -> None:
+        """A durable report must say which page lost a line, not only how many were lost."""
+        result = self._run_entries(
+            [("the", 0.9, 0), ("cat", 0.9, 0), ("sat", 0.9, 0), ("1", 0.9, 1)]
+        )
+        self.assertEqual(
+            result["audit"],
+            [
+                {
+                    "book": "scan",
+                    "page": 1,
+                    "removed": ["1"],
+                    "review": [],
+                    "marked": [],
+                    "stale_marks": [],
+                }
+            ],
+        )
+
+    def test_a_mark_and_a_stale_mark_reach_the_same_page_record(self) -> None:
+        """An approved removal and a dead mark are both traceable to their page."""
+        result = self._run_entries(
+            [("THE BOOK", 0.9, 0), ("the", 0.9, 1), ("cat", 0.9, 1), ("sat", 0.9, 1)],
+            marks=["THE BOOK", "GONE"],
+        )
+        record = result["audit"][0]
+        self.assertEqual((record["book"], record["page"]), ("scan", 1))
+        self.assertEqual(record["marked"], ["THE BOOK"])
+        self.assertEqual(record["stale_marks"], ["GONE"])
 
     def test_ambiguous_edge_lines_are_listed_for_review(self) -> None:
         """A candidate kept as ambiguous is listed rather than dropped silently."""
