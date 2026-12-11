@@ -162,7 +162,10 @@ TRAILING_SIZE_TEMPLATES = frozenset({"right"})
 
 SIZE_RE = re.compile(r"^\d+(?:\.\d+)?(?:em|px|ex|ch|%)?$")
 # A `<nowiki>` span prints its contents literally, markup included.
-NOWIKI_RE = re.compile(r"(?is)<nowiki>(.*?)</nowiki>")
+# A `<nowiki>` span prints its contents literally. The scanner needs the two ends separately
+# so it can decide, in one pass, whether an opener comes before a comment.
+NOWIKI_START_RE = re.compile(r"(?i)<nowiki>")
+NOWIKI_END_RE = re.compile(r"(?i)</nowiki>")
 # An HTML entity stands for a printed character, so it is decoded rather than treated as
 # text. The pattern covers a named, decimal, or hexadecimal reference; anything the
 # standard library cannot resolve is refused instead of guessed at.

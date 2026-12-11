@@ -17,13 +17,14 @@ from fetch_calibration_common import (
     ALLOWED_TEMPLATES,
     EMPHASIS_RE,
     ENTITY_RE,
-    NOWIKI_RE,
     CalibrationError,
     DASH_TEMPLATES,
     DROP_INITIAL_SIZE_RE,
     DROP_INITIAL_TEMPLATES,
     HTML_COMMENT_RE,
     LONG_DASH,
+    NOWIKI_END_RE,
+    NOWIKI_START_RE,
     SPACING_TEMPLATES,
     SIC_TEMPLATES,
     LONG_S_TEMPLATES,
@@ -62,7 +63,6 @@ BLOCK_TAGS = frozenset(
         "pagequality",
         "noinclude",
         "includeonly",
-        "onlyinclude",
     }
 )
 
@@ -281,22 +281,45 @@ def _replace_links(text: str) -> str:
     return re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
 
 
-def _shield_nowiki(text: str, start: int = 0) -> tuple[str, list[str]]:
-    """Set literal spans aside and return the placeholders that stand for them.
+def _shield_literal(text: str, start: int = 0) -> tuple[str, list[str]]:
+    """Set nowiki spans aside and drop comments, in the order the page writes them.
 
-    `<nowiki>` prints its contents literally, markup included, so its spans are held out of
-    the emphasis, link, and template rules and restored once those have run. The
-    placeholders are control characters, which no page carries. ``start`` continues the
-    numbering past spans a caller has already shielded, so the two sets cannot collide.
+    The two constructs decide each other. A `<nowiki>` opener inside a comment is not an
+    opener, and a comment inside a `<nowiki>` span is printed literally. One left-to-right
+    scan is the only way to get both: removing comments first would eat one that `nowiki`
+    prints, and shielding first would let a comment's `<nowiki>` swallow the text after it.
+
+    ``start`` continues the placeholder numbering past spans a caller already holds, so two
+    sets cannot collide. An unclosed comment runs to the end, as it does in HTML; an unclosed
+    nowiki is left as text, where the tag rules print nothing for it.
     """
     literal: list[str] = []
-
-    def shield(match: re.Match[str]) -> str:
-        """Hold one nowiki span aside and return the placeholder that stands for it."""
-        literal.append(match.group(1))
-        return chr(0xE000 + start + len(literal) - 1)
-
-    return NOWIKI_RE.sub(shield, text), literal
+    out: list[str] = []
+    cursor = 0
+    while cursor < len(text):
+        comment = text.find("<!--", cursor)
+        nowiki = NOWIKI_START_RE.search(text, cursor)
+        if nowiki is not None and (comment == -1 or nowiki.start() < comment):
+            out.append(text[cursor : nowiki.start()])
+            closing = NOWIKI_END_RE.search(text, nowiki.end())
+            if closing is None:
+                out.append(text[nowiki.start() :])
+                break
+            literal.append(text[nowiki.end() : closing.start()])
+            out.append(chr(0xE000 + start + len(literal) - 1))
+            cursor = closing.end()
+        elif comment != -1:
+            out.append(text[cursor:comment])
+            # HTML closes `<!-->` and `<!--->` at once, so the search starts two characters
+            # in; starting after the full opener would swallow the rest of the page.
+            closing = text.find("-->", comment + 2)
+            if closing == -1:
+                return "".join(out), literal
+            cursor = closing + len("-->")
+        else:
+            out.append(text[cursor:])
+            break
+    return "".join(out), literal
 
 
 def _template_replacer(include_running_heads: bool) -> Callable[[str, str], str]:
@@ -350,8 +373,7 @@ def _normalise_text(
     ``literal`` carries spans a caller has already shielded, so they are restored here after
     the markup rules have run rather than being folded twice.
     """
-    text = HTML_COMMENT_RE.sub("", text)
-    text, shielded = _shield_nowiki(text, len(literal or []))
+    text, shielded = _shield_literal(text, len(literal or []))
     literal = list(literal or []) + shielded
     text = _decode_emphasis(text)
     text = _replace_links(text)
@@ -370,13 +392,12 @@ def normalise_reference(text: str, include_running_heads: bool = False) -> str:
     """Normalise wikitext into reference words, or reject unsupported markup.
 
     Footnotes are removed from the body and appended after the same normalisation, so
-    unsupported markup inside a footnote is rejected rather than silently copied. A
-    `<nowiki>` span is shielded before comments and footnotes are handled, because it prints
-    its contents literally: a comment marker or a `<ref>` inside one is text the page shows,
-    not markup.
+    unsupported markup inside a footnote is rejected rather than silently copied. Comments and
+    `<nowiki>` spans are handled in the order the page writes them: a span prints its contents
+    literally, so a comment marker or a `<ref>` inside one is text, while a `<nowiki>` opener
+    inside a comment is not an opener.
     """
-    text, literal = _shield_nowiki(text)
-    text = HTML_COMMENT_RE.sub("", text)
+    text, literal = _shield_literal(text)
     references = REF_BODY_RE.findall(text)
     text = REF_SELF_RE.sub("", text)
     text = REF_PAIR_RE.sub("", text)

@@ -307,6 +307,26 @@ class PrintedTextForms(unittest.TestCase):
         self.assertEqual(cal.normalise_reference("<nowiki><!-- x --></nowiki>"), "<!-- x -->")
         self.assertEqual(cal.normalise_reference("<nowiki><ref>y</ref></nowiki>"), "<ref>y</ref>")
 
+    def test_a_nowiki_inside_a_comment_is_dropped_with_it(self) -> None:
+        """A comment is not printed, so a span opened inside one cannot shield what follows."""
+        self.assertEqual(cal.normalise_reference("a<!-- <nowiki>x -->b</nowiki>c"), "abc")
+
+    def test_a_malformed_empty_comment_keeps_the_text_after_it(self) -> None:
+        """HTML reads `<!-->` and `<!--->` as closed empty comments, not as open ones."""
+        self.assertEqual(cal.normalise_reference("x<!-->y"), "xy")
+        self.assertEqual(cal.normalise_reference("x<!--->y"), "xy")
+
+    def test_a_nowiki_opener_inside_a_comment_does_not_shield(self) -> None:
+        """Scanning in encounter order keeps a comment's opener from swallowing later text."""
+        self.assertEqual(cal.normalise_reference("a<!-- <nowiki> -->b</nowiki>c"), "abc")
+
+    def test_onlyinclude_is_a_marker_not_a_block(self) -> None:
+        """`<onlyinclude>` marks what is transcluded; it prints nothing and breaks no word."""
+        self.assertEqual(
+            cal.normalise_reference("<onlyinclude>one</onlyinclude><onlyinclude>two</onlyinclude>"),
+            "onetwo",
+        )
+
     def test_a_nowiki_span_inside_a_footnote_still_prints(self) -> None:
         """A footnote body gets the page's shielded spans, or a placeholder would leak through."""
         self.assertEqual(cal.normalise_reference("a<ref><nowiki>x</nowiki></ref>"), "a x")
