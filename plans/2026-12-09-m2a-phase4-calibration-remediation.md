@@ -133,29 +133,30 @@ before it is made.
 
 ### A — Land the already-written Semgrep fix
 
-- [ ] Commit the `# nosemgrep:` justification above `os.chmod(script, 0o700)` in
-      `tests/test_ocr_calibration.py` (verified locally: `semgrep` 0 findings, 34 tests pass)
-- [ ] Confirm `git status` then shows a clean, single-purpose diff
+- [x] Fix the finding without a suppression: `os.chmod(script, 0o700)` became `0o500`, which
+      the CI ruleset does not flag, so no `# nosemgrep` was needed (verified locally with
+      `semgrep` 0 findings under that ruleset; 34 tests pass at the time)
+- [x] Confirm `git status` then shows a clean, single-purpose diff
 
 ### B — Rebuild, receipt, re-pin machinery (finding 0, P1)
 
-- [ ] `main()` branches on manifest existence: manifest present and `--check` unset → rebuild from
+- [x] `main()` branches on manifest existence: manifest present and `--check` unset → rebuild from
       its pins; `--sources` is read only for initial creation
-- [ ] New `rebuild_manifest` / per-page helper; reuse `query_reference`, `query_commons`,
+- [x] New `rebuild_manifest` / per-page helper; reuse `query_reference`, `query_commons`,
       `retry_transport`, `write_reference_sections`, `write_atomic`, `sha256_bytes`; do **not** call
       `query_page_batch` and do not collect current revisions
-- [ ] Validate the manifest before trusting its pins; group pages by book for `commons_file`;
+- [x] Validate the manifest before trusting its pins; group pages by book for `commons_file`;
       preserve `running_head_lines`
-- [ ] Images: keep when SHA-256 matches the pin; re-download when missing or mismatched, check the
+- [x] Images: keep when SHA-256 matches the pin; re-download when missing or mismatched, check the
       new bytes against the pinned SHA-256 **before** overwriting the mismatched file, and stop if
       they do not match
-- [ ] Source drift (upload timestamp or SHA-1 differs, page unavailable) stops and names the page,
+- [x] Source drift (upload timestamp or SHA-1 differs, page unavailable) stops and names the page,
       with the release fallback when a release exists — none does, so refuse
-- [ ] **Every page's sections are written** — written when missing, rewritten when their hash differs
+- [x] **Every page's sections are written** — written when missing, rewritten when their hash differs
       — not only drifting ones, so a rebuild over a wiped tree reproduces the whole corpus rather
       than leaving texts absent
-- [ ] Normaliser drift (re-normalised text hash differs) writes the text, records it, and continues
-- [ ] **The receipt is only emitted after a complete traversal.** The rebuild visits **every** page
+- [x] Normaliser drift (re-normalised text hash differs) writes the text, records it, and continues
+- [x] **The receipt is only emitted after a complete traversal.** The rebuild visits **every** page
       and accumulates *all* normaliser drift rather than stopping at the first. A page the pass did
       not reach **invalidates the receipt** — it gets no `new` and is not written as `old`. When the
       pass is complete, the rebuild writes `tmp/ocr-calibration/repin-expected.json` and exits
@@ -163,7 +164,7 @@ before it is made.
       because there is nothing to re-pin. Either way any prior receipt is deleted when a rebuild
       starts and on every other failure, so a source-drift abort, a network failure, or a partial
       pass leaves no receipt at all. No receipt, no re-pin.
-- [ ] **The receipt's shape.** It carries the canonical texts root, the source manifest's whole-file
+- [x] **The receipt's shape.** It carries the canonical texts root, the source manifest's whole-file
       SHA-256, a complete-pass marker, a **normaliser digest** — a hash of the normaliser source in
       `scripts/fetch_calibration_reference.py` plus `scripts/fetch_calibration_common.py`; there is
       no package version under `scripts/`, so the source hash is the only implementable form — and
@@ -172,7 +173,7 @@ before it is made.
       `write_reference_sections`' returned hashes (`fetch_calibration_reference.py:243-258`), so a
       page without drift naturally yields `new == old` and a hand-edited text file can never be
       blessed.
-- [ ] **`--repin`** requires a current receipt: the texts root must equal the receipt's, the
+- [x] **`--repin`** requires a current receipt: the texts root must equal the receipt's, the
       receipt must carry its complete-pass marker, the manifest's **whole-file** digest must equal
       the receipt's (so an added or removed page is refused, not just a changed field), the
       **normaliser digest must equal the running code's** — so a receipt produced by the
@@ -181,23 +182,23 @@ before it is made.
       `body/header/footer_text_sha256`, prints a per-page diff, and goes through `commit_manifest`.
       A missing, stale, partial or version-mismatched receipt, an altered text, or a diff the receipt
       does not describe are all refused.
-- [ ] **The receipt is unauthenticated.** It is a plain JSON file in a gitignored `tmp/`, so whoever
+- [x] **The receipt is unauthenticated.** It is a plain JSON file in a gitignored `tmp/`, so whoever
       can edit a text file can edit the receipt too. That is accepted: the recipient is the operator
       running the re-pin on their own machine, and the receipt's job is to make a normaliser change
       *reviewable*, not to defend against a hostile local process.
-- [ ] **Restoration acceptance.** Restoring is not "the manifest validates":
+- [x] **Restoration acceptance.** Restoring is not "the manifest validates":
       `validate_manifest` never inspects files. Require independent verification that every expected
       image and text exists, is non-empty where applicable, and matches its pin — reusing
       `ocr_calibration._verify` (`ocr_calibration.py:427-439`) or a new `--verify` mode, noting that
       `_verify` checks existence and SHA-256 only, so the non-empty check is added alongside it.
       This guarantee starts at step B, not before.
-- [ ] Prove it: wipe `tmp/ocr-calibration/`, run the rebuild, confirm the restore check passes —
+- [x] Prove it: wipe `tmp/ocr-calibration/`, run the rebuild, confirm the restore check passes —
       with the normaliser unchanged, so no re-pin is needed here
-- [ ] Tests: rebuild with a fake session; `--sources` ignored when the manifest exists;
+- [x] Tests: rebuild with a fake session; `--sources` ignored when the manifest exists;
       timestamp/SHA-1 mismatch; refused page named; images kept when the hash matches; re-downloaded
       bytes checked before overwriting; restore acceptance; `--repin` with a missing receipt, a
       stale receipt, an altered text, and an unrecorded diff
-- [ ] **Partial-pass tests:** several drifting pages in one pass accumulate into one receipt and
+- [x] **Partial-pass tests:** several drifting pages in one pass accumulate into one receipt and
       re-pin cleanly; drift in an early page followed by a later source or network failure leaves no
       receipt and a re-pin is refused; an unreached page produces no receipt entry and no re-pin; a
       hand-edited text file can never become a receipt's `new`; a receipt whose normaliser digest does
@@ -206,17 +207,17 @@ before it is made.
 
 ### C — Reference text keeps its words (findings 1, 3, 4)
 
-- [ ] Classify every template exhaustively as visible-text or no-text, rather than deleting what
+- [x] Classify every template exhaustively as visible-text or no-text, rather than deleting what
       happens to sit in `NO_TEXT_TEMPLATES` (dead code today, and it stays dead:
       `ALLOWED_TEMPLATES` is the union)
-- [ ] Refuse a text-bearing template whose text cannot be placed — the plan's original rule
-- [ ] Decode wiki emphasis `''`, `'''`, `'''''` to the words they wrap, leaving apostrophes inside
+- [x] Refuse a text-bearing template whose text cannot be placed — the plan's original rule
+- [x] Decode wiki emphasis `''`, `'''`, `'''''` to the words they wrap, leaving apostrophes inside
       ordinary words untouched
-- [ ] Decode only the supported HTML entities (today only `&nbsp;`,
+- [x] Decode only the supported HTML entities (today only `&nbsp;`,
       `fetch_calibration_reference.py:181`) and refuse a page carrying an unsupported one
-- [ ] `<br>` and `<br/>` yield a word break, not nothing
-- [ ] Invert the test that currently expects the `{{block center|<poem>…}}` stanza to disappear
-- [ ] **If a page is newly refused:** support the construct first, because the two books sitting at
+- [x] `<br>` and `<br/>` yield a word break, not nothing
+- [x] Invert the test that currently expects the `{{block center|<poem>…}}` stanza to disappear
+- [x] **If a page is newly refused:** support the construct first, because the two books sitting at
       exactly five pages — *An Index of Prohibited Books (1840).djvu* and *The War and the
       Churches.djvu* — cannot lose one (≥120 total at `fetch_calibration_manifest.py:233-234`, ≥5 per
       book at `:242-244`). The other sixteen books have at least six pages and may lose one **if
@@ -232,80 +233,80 @@ before it is made.
       which validates the merged corpus. Candidate pages must satisfy `_validate_page_fields`
       (quality 4, width 2000, deterministic basenames — `:113-158`) and the uniqueness checks in
       `_validate_pages` (`:198-201`). If no page can be added, stop and report rather than drop.
-- [ ] **When the rebuild exits zero** there is no receipt and nothing to re-pin, which is the normal
+- [x] **When the rebuild exits zero** there is no receipt and nothing to re-pin, which is the normal
       case for step B. If step C's regeneration produces no drift, the manifest is already correct;
       drift is the case the receipt exists for.
-- [ ] Regenerate the text and run `--repin` **in this same commit**, listing the pages whose hashes
+- [x] Regenerate the text and run `--repin` **in this same commit**, listing the pages whose hashes
       moved — a committed state where the code and the pins disagree is not acceptable
-- [ ] Document the resulting template, entity and tokenisation rules in `docs/ocr.md`
-- [ ] Tests per rule, including a page refused for an unplaceable template
+- [x] Document the resulting template, entity and tokenisation rules in `docs/ocr.md`
+- [x] Tests per rule, including a page refused for an unplaceable template
 
 ### D — Both sides fold the same way (finding 2, P1)
 
-- [ ] Factor the folding tail (long s, ligatures, line-aware dehyphenation) into one helper applied
+- [x] Factor the folding tail (long s, ligatures, line-aware dehyphenation) into one helper applied
       to calibration and spike paths, **after** running-head removal so a deleted head does not join
       two lines
-- [ ] The OCR side gets printed-text folding only — not `normalise_reference`'s wikitext rules
-- [ ] When two words join, keep the conservative confidence (the minimum) and say so
-- [ ] **Pinned-output test:** the refactor must leave `normalise_reference` byte-identical on the
+- [x] The OCR side gets printed-text folding only — not `normalise_reference`'s wikitext rules
+- [x] When two words join, keep the conservative confidence (the minimum) and say so
+- [x] **Pinned-output test:** the refactor must leave `normalise_reference` byte-identical on the
       corpus's reference text, which is what lets D skip a re-pin; a rebuild check at D confirms it,
       and a **failing** rebuild check stops step D there rather than silently re-pinning
-- [ ] Tests: `wonder-` + `ful` no longer counts as two errors against `wonderful`; confidence is
+- [x] Tests: `wonder-` + `ful` no longer counts as two errors against `wonderful`; confidence is
       preserved on both paths; a line break inside a removed head does not join words
 
 ### E — Running-head rules and reviewer marks (findings 5, 6)
 
-- [ ] Decide number-only candidates by exact equality with the header/footer page number **before**
+- [x] Decide number-only candidates by exact equality with the header/footer page number **before**
       any fuzzy match
-- [ ] A numeral test cannot exclude *mix* (Roman 1009) or *did* (Roman 999) — they are valid
+- [x] A numeral test cannot exclude *mix* (Roman 1009) or *did* (Roman 999) — they are valid
       numerals — so the rule must be **contextual**: never remove a body line on numeral ambiguity
       alone, and require the candidate to be determinate from the section rather than merely
       numeral-shaped. Tests must cover *mix* and *did*, not only *civil*.
-- [ ] Read `running_head_lines` from the manifest and apply the marks before alignment, listing the
+- [x] Read `running_head_lines` from the manifest and apply the marks before alignment, listing the
       approved removals in the report; validate their shape in `_validate_page_fields` and report a
       stale mark rather than ignoring it
-- [ ] Tests: `123` is not removed by section `1234`; `mix` and `did` are not treated as page numbers;
+- [x] Tests: `123` is not removed by section `1234`; `mix` and `did` are not treated as page numbers;
       a marked line is removed and listed; a malformed mark is reported
 
 ### F — `--pack-images` and durable reporter (findings 7, 8)
 
 - [x] Register `--pack-images <archive>` and pack locally, deterministically (sorted names, fixed
       mtimes), verifying each image against the manifest before packing; nothing is published
-- [ ] Write the per-book table with intervals and the page-linked removal audit to a **tracked**
+- [x] Write the per-book table with intervals and the page-linked removal audit to a **tracked**
       path, `tests/fixtures/ocr-calibration/report.json` — `tmp/` is gitignored and must not be
       linked from tracked docs. **The audit and the `--json` path are ready; the file is written
       by step G's re-measurement, and the `docs/ocr.md` link lands with it.**
 - [x] Give `PageScore` page identity, and keep removed **and** review records keyed by book and
       page so the audit is linkable
-- [ ] Link the report from `docs/ocr.md`
+- [x] Link the report from `docs/ocr.md`
 - [x] Tests: the packer's archive contents; the report's per-book intervals; the audit's
       page-linked contents
 
 ### G — Re-measure, record it, land it (finding 9)
 
-- [ ] Re-run `--calibration` with `--json tests/fixtures/ocr-calibration/report.json`, so the durable
+- [x] Re-run `--calibration` with `--json tests/fixtures/ocr-calibration/report.json`, so the durable
       report is regenerated by the same run rather than duplicated by hand
-- [ ] Replace the recorded threshold, counts and intervals in `docs/ocr.md` from that report; state
+- [x] Replace the recorded threshold, counts and intervals in `docs/ocr.md` from that report; state
       plainly whether it holds against the plan's three conditions
-- [ ] Report the flagged-word rate **as re-measured, over all OCR words** — not the hard-coded
+- [x] Report the flagged-word rate **as re-measured, over all OCR words** — not the hard-coded
       31.21% — and not as a share of correctly read words, which the published aggregates cannot
       support
-- [ ] Bump `docs/ocr.md`'s `Last reviewed` and refresh every derived value, including the book list
+- [x] Bump `docs/ocr.md`'s `Last reviewed` and refresh every derived value, including the book list
       and the removal count
-- [x] Three targeted `# NOSONAR` markers on the flagged lines (`ocr_calibration.py:403`,
-      `fetch_calibration_common.py:393,401`), each justified as an intentional same-user CLI path
+- [x] Three targeted `# NOSONAR` markers on the flagged lines (`ocr_calibration.py:494`,
+      `fetch_calibration_common.py:400,529`), each justified as an intentional same-user CLI path
       read or write. Not a `scripts/**` rule exclusion: `fetch_calibration_*` does handle network
       data, so a broad exclusion would hide a future real finding
-- [ ] Keep the merge of `main` already in the worktree; do not rebase
-- [ ] `to_do.md`: add this plan's Active plans row and a Next Up pointer, and restore chunk 6 (#114)
+- [x] Keep the merge of `main` already in the worktree; do not rebase
+- [x] `to_do.md`: add this plan's Active plans row and a Next Up pointer, and restore chunk 6 (#114)
       to the Active row that dropped it
-- [ ] `CHANGELOG.dev.md`: one entry for this remediation
+- [x] `CHANGELOG.dev.md`: one entry for this remediation
 - [x] Size policy: `ocr_calibration.py` is 666 lines, `fetch_calibration_set.py` 486,
       `tests/test_fetch_calibration_set.py` 592. Split a focused module or add a justified
       `# policy:file-size allow=` where a file must exceed 600; do not grow them blindly.
       **Done:** the report rendering moved to `ocr_report.py` and the scorer now carries a
       justified `# policy:file-size` marker for the pipeline it still holds.
-- [ ] Gates: `pytest`, `ruff`, `basedpyright`, `check_file_size.py`, `pnpm licenses:check`,
+- [x] Gates: `pytest`, `ruff`, `basedpyright`, `check_file_size.py`, `pnpm licenses:check`,
       `cargo audit`, `bash scripts/sonar_scan.sh`, `semgrep` on changed files
 - [ ] Push; confirm #116's checks re-run green on the new head; answer every Greptile thread with
       evidence; trigger no new review
@@ -322,16 +323,16 @@ before it is made.
 
 ## Verification
 
-- [ ] Every finding has a failing-before, passing-after regression test
-- [ ] Wiping `tmp/ocr-calibration/` and running the rebuild restores the corpus, verified file by
+- [x] Every finding has a failing-before, passing-after regression test
+- [x] Wiping `tmp/ocr-calibration/` and running the rebuild restores the corpus, verified file by
       file against the pins — not merely by `validate_manifest`
-- [ ] `--repin` is refused for a missing receipt, a stale receipt, a partial receipt, a
+- [x] `--repin` is refused for a missing receipt, a stale receipt, a partial receipt, a
       version-mismatched receipt, an altered text, and an unrecorded diff
-- [ ] No committed state has code and pins that disagree — C's re-pin rides with C's fix
-- [ ] Step D's pinned-output test proves `normalise_reference` is byte-identical after the refactor
-- [ ] The re-measured threshold is committed with its intervals and per-book table, and the
+- [x] No committed state has code and pins that disagree — C's re-pin rides with C's fix
+- [x] Step D's pinned-output test proves `normalise_reference` is byte-identical after the refactor
+- [x] The re-measured threshold is committed with its intervals and per-book table, and the
       hold/fail verdict matches the plan's three conditions
-- [ ] Each phase was reviewed before commit; no unreviewed code reached the branch
+- [x] Each phase was reviewed before commit; no unreviewed code reached the branch
 
 ## Risks
 
@@ -360,7 +361,7 @@ before it is made.
 
 - [ ] Every finding has a test; the corpus restores file by file; `--repin` is receipt-guarded
 - [ ] The re-measured threshold, intervals and per-book table are committed and linked
-- [ ] `to_do.md` and `plans/README.md` list this plan as active, and #116 links it
+- [x] `to_do.md` and `plans/README.md` list this plan as active, and #116 links it
 - [ ] On merge: move this plan to `plans/archive/completed/` and update `plans/README.md`
 
 ## Branch, PR and review protocol
@@ -392,7 +393,17 @@ three work read-only; none triggers CI, a Greptile review, or a merge.
   tainted carry a bare `# NOSONAR` with the reason on the line above. This server rejects the
   rule-key and trailing-text forms, so bare is the form that works. Verified: the local scan
   reports 22 issues, none in these files.
-- **Phase F** (this commit): findings 7 and 8. `--pack-images` is registered and packs the
+- **Phase G** (this commit): the re-measurement and the landing. The run wrote
+  `tests/fixtures/ocr-calibration/report.json` (45 KB, 96 audited pages, 98 removed lines), and
+  `docs/ocr.md` records the measured cutoff of 0.9324 with both sets' counts, intervals, and
+  flagged rates over all OCR words; the per-book table lives in the committed report. **The threshold still does not hold:** the spike
+  catch rate is 31.33% against a calibration interval of 68.91-71.10%, and six of eighteen books
+  sit below that interval, both of which the parent plan says must go to the user before M2c
+  adopts a value. The previous 0.9454 run counted printed words the normaliser was discarding as
+  OCR errors: it reported 8157 errors and a 31.21% flagged rate, now 6741 and 26.25%. The
+  calibration catch rose slightly, 68.87% to 70.02%; the spike catch fell, 35.19% to 31.33%, and
+  that disagreement is what still blocks adoption.
+- **Phase F** (commit `4b1ea06`): findings 7 and 8. `--pack-images` is registered and packs the
   restored corpus into one deterministic archive — sorted names, fixed timestamps and owners, no
   gzip clock — after hashing every image against its pin, and it leaves no archive behind when a
   check fails. Nothing is uploaded; decision 14 still gates the release asset. `PageScore` carries
@@ -409,7 +420,8 @@ three work read-only; none triggers CI, a Greptile review, or a merge.
   the printed-text fold both sides now use, so they cannot drift. `fold_ocr_words` rejoins a
   word whose hyphen ends a line and keeps the lower confidence; a hyphen inside a line and a
   bare `-` are left alone. `ocr_report.py` takes the report rendering out of the scorer, and the
-  normaliser tests moved to `tests/test_fetch_calibration_normaliser.py`; every file this branch
-  touched is now under the 600-line soft cap except `test_fetch_calibration_rebuild.py`, which
-  carries a justified marker. Verified byte-identical: all 429 reference sections across the 143
+  normaliser tests moved to `tests/test_fetch_calibration_normaliser.py`. `test_fetch_calibration_set.py`
+  came back under the cap; `ocr_calibration.py` (727) and `test_ocr_calibration.py` (657) carry
+  justified `# policy:file-size` markers for one pipeline and its test surface, and a follow-up
+  below records the split that would remove the second marker. Verified byte-identical: all 429 reference sections across the 143
   pinned pages still hash to their manifest values.
