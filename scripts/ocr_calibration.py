@@ -311,17 +311,8 @@ def fold_ocr_words(lines: Sequence[Sequence[OcrWord]]) -> List[OcrWord]:
     joined: List[OcrWord] = []
     for word in folded:
         previous = joined[-1] if joined else None
-        # Only a hyphen at the end of a line continues a word; one inside a line is the
-        # page's own punctuation and the reference keeps it. A bare `-` carries no letters,
-        # so joining on it would glue two real words together and drop the separator.
-        if (
-            previous is not None
-            and len(previous.text) > 1
-            and LETTER_RE.fullmatch(previous.text[-2])
-            and LETTER_RE.fullmatch(word.text[:1])
-            and previous.text.endswith("-")
-            and word.line != previous.line
-        ):
+        if _continues_word(previous, word):
+            assert previous is not None
             # The joined word carries the line of its last part, so the next word is only
             # treated as a continuation if it sits on a later line than the part just read.
             joined[-1] = OcrWord(
@@ -332,6 +323,22 @@ def fold_ocr_words(lines: Sequence[Sequence[OcrWord]]) -> List[OcrWord]:
             continue
         joined.append(word)
     return joined
+
+
+def _continues_word(previous: Optional[OcrWord], word: OcrWord) -> bool:
+    """True when this word continues a hyphen-broken word from an earlier line.
+
+    Only a hyphen at the end of a line continues a word; one inside a line is the page's own
+    punctuation and the reference keeps it. A bare `-` carries no letters, so joining on it
+    would glue two real words together and drop the separator.
+    """
+    if previous is None or len(previous.text) < 2 or word.line == previous.line:
+        return False
+    return (
+        previous.text.endswith("-")
+        and LETTER_RE.fullmatch(previous.text[-2]) is not None
+        and LETTER_RE.fullmatch(word.text[:1]) is not None
+    )
 
 
 def ocr_lines(words: Sequence[OcrWord]) -> List[List[OcrWord]]:
