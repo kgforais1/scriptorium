@@ -452,7 +452,9 @@ def pack_images(manifest: dict[str, Any], images_dir: Path, archive: Path) -> in
                         info.gname = ""
                         info.mode = 0o644
                         bundle.addfile(info, io.BytesIO(data))
-        os.replace(temp, archive)
+        # An operator runs this script and names the archive themselves; the app never
+        # invokes it, and nothing here reads a network request.
+        os.replace(temp, archive)  # NOSONAR
     finally:
         if temp.exists():
             temp.unlink()
