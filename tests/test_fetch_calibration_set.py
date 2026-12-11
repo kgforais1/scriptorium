@@ -403,6 +403,27 @@ class StrictValidation(unittest.TestCase):
         errors = "\n".join(cal.validate_manifest(manifest))
         self.assertIn("unknown content tag", errors)
 
+    def test_malformed_running_head_marks_are_reported(self) -> None:
+        """A mark names one OCR line, so a multi-line or empty mark is refused."""
+        manifest = _valid_manifest()
+        manifest["pages"][0]["running_head_lines"] = ["two\nlines"]
+        errors = "\n".join(cal.validate_manifest(manifest))
+        self.assertIn("running-head marks must be single-line non-empty strings", errors)
+
+    def test_a_repeated_running_head_mark_is_reported(self) -> None:
+        """A mark that names the same line twice would remove it twice over."""
+        manifest = _valid_manifest()
+        manifest["pages"][0]["running_head_lines"] = ["THE BOOK", "THE BOOK"]
+        errors = "\n".join(cal.validate_manifest(manifest))
+        self.assertIn("running-head marks repeat a line", errors)
+
+    def test_marks_that_are_not_a_list_are_reported(self) -> None:
+        """The field is a list of lines, so a bare string is refused."""
+        manifest = _valid_manifest()
+        manifest["pages"][0]["running_head_lines"] = "THE BOOK"
+        errors = "\n".join(cal.validate_manifest(manifest))
+        self.assertIn("running-head marks must be a list", errors)
+
     def test_fractional_quality_and_width_are_rejected(self) -> None:
         manifest = _valid_manifest()
         manifest["pages"][0]["proofread_quality"] = 4.0

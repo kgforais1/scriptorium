@@ -134,10 +134,25 @@ def _validate_page_fields(page: Any, key: tuple[Any, Any], errors: list[str]) ->
         errors.append(f"page {key} scan sha1 is invalid")
     if not SCHEMA_SHA256.match(str(page.get("image_sha256", ""))):
         errors.append(f"page {key} image hash is invalid")
+    if "running_head_lines" in page:
+        _validate_running_head_marks(page, key, errors)
     _validate_file_names(page, key, errors)
     for label in ("body", "header", "footer"):
         if not SCHEMA_SHA256.match(str(page.get(f"{label}_text_sha256", ""))):
             errors.append(f"page {key} {label} text hash is invalid")
+
+
+def _validate_running_head_marks(page: Any, key: tuple[Any, Any], errors: list[str]) -> None:
+    """Require reviewer marks to be single-line strings, since each names one OCR line."""
+    marks = page.get("running_head_lines")
+    if not isinstance(marks, list):
+        errors.append(f"page {key} running-head marks must be a list")
+        return
+    if any(not isinstance(mark, str) or not mark.strip() or "\n" in mark for mark in marks):
+        errors.append(f"page {key} running-head marks must be single-line non-empty strings")
+        return
+    if len(set(marks)) != len(marks):
+        errors.append(f"page {key} running-head marks repeat a line")
 
 
 def _validate_file_names(page: Any, key: tuple[Any, Any], errors: list[str]) -> None:

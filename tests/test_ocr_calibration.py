@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# policy:file-size allow=650 reason=one module's test surface: the scorer, its running-head
+# rules, and the report it feeds are one flow, and the helpers are shared by every case
 """Unit tests for scripts/ocr_calibration.py, the M2a Phase 4 threshold measurement.
 
 No engine, network, or committed calibration manifest is needed. `ocr_page` and the
@@ -233,6 +235,58 @@ class CalibrationCore(unittest.TestCase):
         self.assertEqual(removed, ["72"])
         self.assertEqual(review, [])
 
+    def test_a_number_is_not_removed_by_a_longer_section_number(self) -> None:
+        """`123` must not stand in for a header that says `1234`, or body text is deleted."""
+        kept, removed, review = cal.remove_running_heads(
+            [[_word("123")], [_word("body")]], "1234", "end", "body start"
+        )
+        self.assertEqual([[word.text for word in line] for line in kept], [["123"], ["body"]])
+        self.assertEqual(removed, [])
+        self.assertEqual(review, [])
+
+    def test_a_page_number_the_body_also_starts_with_is_left_for_review(self) -> None:
+        """A number that is also the body's own first word could be body text, so it stays."""
+        kept, removed, review = cal.remove_running_heads(
+            [[_word("12")], [_word("12"), _word("the"), _word("rest")]], "12", "end", "12 the rest"
+        )
+        self.assertEqual(len(kept), 2)
+        self.assertEqual(removed, [])
+        self.assertEqual(review, ["12"])
+
+    def test_a_punctuated_page_number_is_still_the_page_number(self) -> None:
+        """A header prints `IV.` or `[235]`, so surrounding punctuation is not part of it."""
+        for header, candidate in (("IV.", "IV"), ("[235]", "235"), ("12.", "12")):
+            kept, removed, _review = cal.remove_running_heads(
+                [[_word(candidate)], [_word("body")]], header, "end", "body start"
+            )
+            self.assertEqual(len(kept), 1, header)
+            self.assertEqual(removed, [candidate], header)
+
+    def test_a_roman_shaped_word_is_not_a_page_number(self) -> None:
+        """`mix` and `did` are valid roman numerals as well as words, so shape decides nothing."""
+        for word in ("mix", "did"):
+            kept, removed, _review = cal.remove_running_heads(
+                [[_word(word)], [_word("body")]], "CHAPTER ONE", "end", "mix did body"
+            )
+            self.assertEqual([[w.text for w in line] for line in kept], [[word], ["body"]], word)
+            self.assertEqual(removed, [], word)
+
+    def test_reviewer_marks_remove_a_line_and_list_it(self) -> None:
+        """A line a reviewer approved for removal is removed and named in the result."""
+        kept, removed, stale = cal.apply_reviewer_marks(
+            [[_word("THE BOOK")], [_word("body")]], ["THE BOOK"]
+        )
+        self.assertEqual([[word.text for word in line] for line in kept], [["body"]])
+        self.assertEqual(removed, ["THE BOOK"])
+        self.assertEqual(stale, [])
+
+    def test_a_stale_reviewer_mark_is_reported(self) -> None:
+        """A mark that matches no line is named, not ignored: the page moved under it."""
+        kept, removed, stale = cal.apply_reviewer_marks([[_word("body")]], ["GONE"])
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(removed, [])
+        self.assertEqual(stale, ["GONE"])
+
     def test_remove_running_hands_off_an_empty_page(self) -> None:
         """An empty page removes nothing rather than raising."""
         self.assertEqual(cal.remove_running_heads([], "h", "f", "b"), ([], [], []))
@@ -358,7 +412,10 @@ class CalibrationRun(unittest.TestCase):
         return self._run_entries([(word, conf, 0) for word, conf in zip(words, confs)])
 
     def _run_entries(
-        self, entries: List[Tuple[str, float, int]], **sections: str
+        self,
+        entries: List[Tuple[str, float, int]],
+        marks: Optional[List[str]] = None,
+        **sections: str,
     ) -> Dict[str, Any]:
         """Score a one-page calibration set with known OCR lines and reference text."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -366,6 +423,10 @@ class CalibrationRun(unittest.TestCase):
             manifest = self._manifest(
                 root, " ".join(word for word, _, _ in entries), 0.9, **sections
             )
+            if marks is not None:
+                payload = json.loads(manifest.read_text(encoding="utf-8"))
+                payload["pages"][0]["running_head_lines"] = marks
+                manifest.write_text(json.dumps(payload), encoding="utf-8")
             reader = lambda image: [  # noqa: E731
                 _word(word, conf, line) for word, conf, line in entries
             ]
@@ -416,6 +477,29 @@ class CalibrationRun(unittest.TestCase):
         report = cal.format_calibration_report(result)
         self.assertIn("Removed running-head lines", report)
         self.assertIn("\n  1\n", report)
+
+    def test_a_marked_line_is_removed_before_alignment(self) -> None:
+        """A reviewer mark takes a line out of the body, so it is not scored as an error."""
+        result = self._run_entries(
+            [("THE BOOK", 0.9, 0), ("the", 0.9, 1), ("cat", 0.9, 1), ("sat", 0.9, 1)],
+            marks=["THE BOOK"],
+        )
+        # Without the mark the furniture is wrong OCR words above the cutoff, so they count as
+        # false positives; removed, only the three body words remain.
+        overall = result["calibration"]["overall"]
+        self.assertEqual((overall["fp"], overall["ocr_words"]), (0, 3))
+        self.assertEqual(result["marked_lines"], ["THE BOOK"])
+        self.assertEqual(result["stale_marks"], [])
+        self.assertIn("Reviewer-approved removals", cal.format_calibration_report(result))
+
+    def test_a_stale_mark_is_reported_by_the_scorer(self) -> None:
+        """A mark naming a line the page no longer has is surfaced in the run."""
+        result = self._run_entries(
+            [("the", 0.9, 0), ("cat", 0.9, 0), ("sat", 0.9, 0)], marks=["GONE"]
+        )
+        self.assertEqual(result["marked_lines"], [])
+        self.assertEqual(result["stale_marks"], ["GONE"])
+        self.assertIn("Reviewer marks that matched no line", cal.format_calibration_report(result))
 
     def test_ambiguous_edge_lines_are_listed_for_review(self) -> None:
         """A candidate kept as ambiguous is listed rather than dropped silently."""

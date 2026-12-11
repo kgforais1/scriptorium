@@ -348,6 +348,10 @@ before it is made.
   rule stays contextual and conservative.
 - **The re-measured threshold may still not hold.** An acceptable, recordable outcome; the plan
   requires reporting, not a particular number.
+- **Follow-up after this plan:** `ocr_calibration.py` is 703 lines under a documented
+  `allow=750`. The next change to it should move the running-head rules and `apply_reviewer_marks`
+  into their own module, which first needs `OcrWord` moved out of the scorer to break the import
+  cycle. Recorded here because the marker is a cap, not a home.
 - **File-size pressure.** New code in files already past the 600-line soft cap needs a split, not a
   blanket allowance.
 
@@ -387,7 +391,13 @@ three work read-only; none triggers CI, a Greptile review, or a merge.
   tainted carry a bare `# NOSONAR` with the reason on the line above. This server rejects the
   rule-key and trailing-text forms, so bare is the form that works. Verified: the local scan
   reports 22 issues, none in these files.
-- **Phase D** (this commit): step D, the symmetric OCR-side fold. `scripts/ocr_text.py` holds
+- **Phase E** (this commit): findings 5 and 6. A numeral-shaped line is decided by exact
+  equality with a page number the header or footer states, never by similarity, so `123` no
+  longer stands in for `1234` and `mix`/`did` — valid roman numerals as well as words — are not
+  removed on shape alone. Reviewer marks (`running_head_lines`) are applied before alignment,
+  listed in the report as approved removals, and a mark that matches nothing is reported as
+  stale rather than ignored; the manifest validator requires single-line, non-duplicated marks.
+- **Phase D** (commit `5f0aeb5`): step D, the symmetric OCR-side fold. `scripts/ocr_text.py` holds
   the printed-text fold both sides now use, so they cannot drift. `fold_ocr_words` rejoins a
   word whose hyphen ends a line and keeps the lower confidence; a hyphen inside a line and a
   bare `-` are left alone. `ocr_report.py` takes the report rendering out of the scorer, and the

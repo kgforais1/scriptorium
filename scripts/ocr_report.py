@@ -67,6 +67,8 @@ def format_calibration_report(result: Dict[str, Any]) -> str:
     rows.extend(_format_section("Calibration set", result["calibration"]))
     rows.extend(_format_section("Spike set", result["spike"]))
     rows.extend(_format_lines("Removed running-head lines", result.get("removed_lines", [])))
+    rows.extend(_format_lines("Reviewer-approved removals", result.get("marked_lines", [])))
+    rows.extend(_format_lines("Reviewer marks that matched no line", result.get("stale_marks", [])))
     rows.extend(
         _format_lines("Ambiguous edge lines kept for review", result.get("review_lines", []))
     )

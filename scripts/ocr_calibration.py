@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# policy:file-size allow=700 reason=the scorer keeps alignment, running-head removal, and
+# policy:file-size allow=750 reason=the scorer keeps alignment, running-head removal, and
 # measurement in one file so a page reads end to end; rendering is in ocr_report.py
 """Measure the OCR confidence threshold on the public-domain calibration set (M2a Phase 4).
 
@@ -123,6 +123,8 @@ class PageScore:
     # running-head furniture to remove or an ambiguous edge to leave for review.
     removed_lines: List[str] = field(default_factory=list)
     review_lines: List[str] = field(default_factory=list)
+    marked_lines: List[str] = field(default_factory=list)
+    stale_marks: List[str] = field(default_factory=list)
 
 
 def calibration_rebuild_command(manifest: Path) -> str:
@@ -227,18 +229,62 @@ def _running_head_decision(candidate: str, section_text: str, body_edge: str) ->
     if not candidate:
         return "keep"
     section = normalize(section_text)
-    if section and SequenceMatcher(None, section, candidate).ratio() >= RUNNING_HEAD_RATIO:
-        if body_edge and SequenceMatcher(None, body_edge, candidate).ratio() >= RUNNING_HEAD_RATIO:
-            return "review"
-        return "remove"
-    if _is_number_token(candidate) and candidate in section.split():
-        return "remove"
-    return "keep"
+    if _is_number_token(candidate):
+        # A numeral is decided by equality, never by similarity: `123` must not stand in for
+        # a header that says `1234`. Shape alone cannot decide either, because `mix` and `did`
+        # are valid roman numerals as well as words, so a body line that only looks numeric
+        # stays unless the header or footer states exactly that number.
+        states_the_number = _numeral_core(candidate).lower() in _stated_numbers(section)
+        if not states_the_number:
+            return "keep"
+    elif not section or SequenceMatcher(None, section, candidate).ratio() < RUNNING_HEAD_RATIO:
+        return "keep"
+    # The candidate matches its own section. It is furniture unless the body's own edge reads
+    # the same, which would make it body text that happens to repeat the header or footer.
+    if body_edge and SequenceMatcher(None, body_edge, candidate).ratio() >= RUNNING_HEAD_RATIO:
+        return "review"
+    return "remove"
+
+
+def _stated_numbers(section: str) -> set[str]:
+    """The page numbers a header or footer states, as its numeral-shaped tokens."""
+    return {_numeral_core(token).lower() for token in section.split() if _is_number_token(token)}
+
+
+def _numeral_core(text: str) -> str:
+    """A token without the punctuation a page number often carries, as in `IV.` or `[235]`."""
+    return text.strip(".,;:()[]\"'")
 
 
 def _is_number_token(text: str) -> bool:
     """True for an Arabic number or a single-token roman numeral, upper or lower case."""
-    return bool(text) and bool(NUMBER_TOKEN_RE.fullmatch(text.lower()))
+    core = _numeral_core(text)
+    return bool(core) and bool(NUMBER_TOKEN_RE.fullmatch(core.lower()))
+
+
+def apply_reviewer_marks(
+    lines: List[List[OcrWord]], marks: Sequence[str]
+) -> Tuple[List[List[OcrWord]], List[str], List[str]]:
+    """Remove the lines a reviewer marked, and name any mark that matched nothing.
+
+    A mark is the text of a line a reviewer decided is furniture. It is matched by exact text
+    against every line, not only the edges, because a running head can wrap onto a second
+    line. A mark that matches no line is returned as stale: either the page drifted under it
+    or the automatic rule already removed the line, and in both cases saying so is better than
+    letting a dead mark look as though it still does something.
+    """
+    wanted = {normalize(mark) for mark in marks if normalize(mark)}
+    matched: set[str] = set()
+    kept: List[List[OcrWord]] = []
+    removed: List[str] = []
+    for line in lines:
+        text = normalize(" ".join(word.text for word in line))
+        if text in wanted:
+            matched.add(text)
+            removed.append(text)
+            continue
+        kept.append(line)
+    return kept, removed, sorted(wanted - matched)
 
 
 def fold_ocr_words(lines: Sequence[Sequence[OcrWord]]) -> List[OcrWord]:
@@ -393,6 +439,8 @@ def score_calibration(
         "spike": score_spike_pages(read_page, chosen["threshold"]),
         "removed_lines": [line for score in scores for line in score.removed_lines],
         "review_lines": [line for score in scores for line in score.review_lines],
+        "marked_lines": [line for score in scores for line in score.marked_lines],
+        "stale_marks": [line for score in scores for line in score.stale_marks],
     }
 
 
@@ -630,6 +678,8 @@ def _score_calibration_page(
         )
     )
     kept, removed, review = remove_running_heads(ocr_lines(read_page(image)), header, footer, body)
+    marks = record.get("running_head_lines") or []
+    kept, marked, stale = apply_reviewer_marks(kept, marks)
     score = _align(
         body.split(),
         fold_ocr_words(kept),
@@ -637,6 +687,8 @@ def _score_calibration_page(
     )
     score.removed_lines = removed
     score.review_lines = review
+    score.marked_lines = marked
+    score.stale_marks = stale
     return score
 
 
