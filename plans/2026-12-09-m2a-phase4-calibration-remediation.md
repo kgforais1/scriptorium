@@ -308,16 +308,21 @@ before it is made.
       justified `# policy:file-size` marker for the pipeline it still holds.
 - [x] Gates: `pytest`, `ruff`, `basedpyright`, `check_file_size.py`, `pnpm licenses:check`,
       `cargo audit`, `bash scripts/sonar_scan.sh`, `semgrep` on changed files
-- [ ] Push; confirm #116's checks re-run green on the new head; answer every Greptile thread with
-      evidence; trigger no new review
+- [x] Push; confirm #116's checks re-run green on the new head; answer every Greptile thread with
+      evidence; trigger no new review. **Done:** head `ecb0804` is 23 passing, 0 failing, 4
+      skipped; all ten Greptile threads carry a reply naming the commit and the test that covers
+      the finding; no review was triggered.
 
 ### H — Post-merge, not branch work
 
-- [ ] On #117, post the corrected IPC chain: `protocol.rs:381` → `format_result_raw` →
+- [x] On #117, post the corrected IPC chain: `protocol.rs:381` → `format_result_raw` →
       `serialize_js_with` → `RawValue::from_string` (`format_callback.rs:50`).
       `format_callback.rs:173` is a `#[cfg(test)]` helper and is not the production path. The
       caveat in `f012fd0` was therefore valid; amend no history, correct the record on the PR
-      thread.
+      thread. **Done:** posted at
+      [#117](https://github.com/kgforais1/scriptorium/pull/117#issuecomment-7613300397), with the
+      test-module boundary at `:143` named so the other `from_string` sites are not mistaken for
+      production.
 - [ ] Run the packaged-app smoke test on the largest realistic book (open, turn and save, reopen,
       OCR) and report the result before treating that caveat as closed.
 
