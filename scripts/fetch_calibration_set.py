@@ -459,6 +459,43 @@ def pack_images(manifest: dict[str, Any], images_dir: Path, archive: Path) -> in
     return len(records)
 
 
+def _load_manifest(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], int, int]:
+    """Run the mode the arguments select and return what it produced.
+
+    Every mode is reached here, so ``main`` only reports: the manifest, its validation
+    errors, a non-zero drift code, and how many images were packed.
+    """
+    if args.repin and not args.manifest.exists():
+        raise CalibrationError(f"no manifest at {args.manifest}; a re-pin needs one to re-pin")
+    if args.pack_images is not None:
+        if not args.manifest.exists():
+            raise CalibrationError(f"no manifest at {args.manifest}; packing needs its pins")
+        manifest = read_json(args.manifest)
+        errors = validate_manifest(manifest)
+        packed = 0 if errors else pack_images(manifest, args.images, args.pack_images)
+        return manifest, errors, 0, packed
+    if args.manifest.exists() and not args.check:
+        manifest, errors, drift_code = _rebuild_or_repin(args)
+        return manifest, errors, drift_code, 0
+    if args.check:
+        manifest = read_json(args.manifest)
+        return manifest, validate_manifest(manifest), 0, 0
+    sources = validate_sources(read_json(args.sources))
+    manifest = collect_manifest(sources, HttpClient(), args.images, texts_dir=args.texts)
+    return manifest, commit_manifest(manifest, args.manifest), 0, 0
+
+
+def _status_line(args: argparse.Namespace, manifest: dict[str, Any], packed: int) -> str:
+    """The one line a successful run prints."""
+    if args.pack_images is not None:
+        return f"Packed {packed} images into {args.pack_images}"
+    if args.check:
+        return f"Validated {len(manifest['pages'])} pages from {args.manifest}"
+    if args.repin:
+        return f"Re-pinned {len(manifest['pages'])} pages into {args.manifest}"
+    return f"Restored {len(manifest['pages'])} pages from {args.manifest}"
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for manifest collection and rebuild."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -482,48 +519,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    packed = 0
     try:
-        if args.repin and not args.manifest.exists():
-            raise CalibrationError(f"no manifest at {args.manifest}; a re-pin needs one to re-pin")
-        if args.pack_images is not None:
-            if not args.manifest.exists():
-                raise CalibrationError(f"no manifest at {args.manifest}; packing needs its pins")
-            manifest = read_json(args.manifest)
-            errors = validate_manifest(manifest)
-            drift_code = 0
-            if not errors:
-                packed = pack_images(manifest, args.images, args.pack_images)
-        elif args.manifest.exists() and not args.check:
-            manifest, errors, drift_code = _rebuild_or_repin(args)
-        elif args.check:
-            manifest = read_json(args.manifest)
-            errors = validate_manifest(manifest)
-            drift_code = 0
-        else:
-            sources = validate_sources(read_json(args.sources))
-            manifest = collect_manifest(sources, HttpClient(), args.images, texts_dir=args.texts)
-            errors = commit_manifest(manifest, args.manifest)
-            drift_code = 0
+        manifest, errors, drift_code, packed = _load_manifest(args)
     except (CalibrationError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
-
     if errors:
         for error in errors:
             print(error, file=sys.stderr)
         return 2
     if drift_code:
         return drift_code
-
-    if args.pack_images is not None:
-        print(f"Packed {packed} images into {args.pack_images}")
-    elif args.check:
-        print(f"Validated {len(manifest['pages'])} pages from {args.manifest}")
-    elif args.repin:
-        print(f"Re-pinned {len(manifest['pages'])} pages into {args.manifest}")
-    else:
-        print(f"Restored {len(manifest['pages'])} pages from {args.manifest}")
+    print(_status_line(args, manifest, packed))
     return 0
 
 
