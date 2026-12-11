@@ -30,7 +30,6 @@ from typing import Any
 
 from fetch_calibration_common import (
     ALLOWED_HOSTS,
-    ApiLimitError,
     BACKOFF_S,
     CalibrationError,
     COMMONS_API,
@@ -86,7 +85,6 @@ from fetch_calibration_reference import (
 
 __all__ = [
     "ALLOWED_HOSTS",
-    "ApiLimitError",
     "BACKOFF_S",
     "CalibrationError",
     "COMMONS_API",
@@ -175,12 +173,11 @@ class HttpClient:
         # refused, and a refused page stops the run and has to be fetched again.
         time.sleep(REQUEST_PAUSE_S)
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        try:
-            with self._opener.open(request, timeout=TIMEOUT_S) as response:
-                check_url(response.geturl())
-                data = response.read(limit + 1)
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
-            raise TransferError(f"{url}: {exc}") from exc
+        # A transport failure is already an OSError, and retry_transport retries those, so
+        # it propagates unchanged rather than being wrapped in a class of our own.
+        with self._opener.open(request, timeout=TIMEOUT_S) as response:
+            check_url(response.geturl())
+            data = response.read(limit + 1)
         if len(data) > limit:
             raise CalibrationError(f"{url} is larger than {limit} bytes")
         return data

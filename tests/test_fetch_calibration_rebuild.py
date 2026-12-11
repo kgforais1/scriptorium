@@ -243,10 +243,9 @@ class RebuildFromPins(unittest.TestCase):
             root = Path(tmp)
             manifest = self._manifest(root, body="pinned body")
             result = self._rebuild(manifest, tmp)
-            receipt = cal.emit_receipt(manifest, result, root)
-            repinned = cal.apply_receipt(
-                manifest, json.loads(receipt.read_text(encoding="utf-8")), root
-            )
+            cal.emit_receipt(manifest, result, root)
+            parsed = self._parsed(root)
+            repinned = cal.apply_receipt(manifest, parsed, root)
             changed = [
                 (before[hash_field], after[hash_field])
                 for before, after in zip(manifest["pages"], repinned["pages"])
@@ -266,10 +265,11 @@ class RebuildFromPins(unittest.TestCase):
             root = Path(tmp)
             manifest = self._manifest(root, body="pinned body")
             result = self._rebuild(manifest, tmp)
-            receipt = cal.emit_receipt(manifest, result, root)
+            cal.emit_receipt(manifest, result, root)
             (root / result.entries[0]["file"]).write_text("tampered\n", encoding="utf-8")
+            parsed = self._parsed(root)
             with self.assertRaisesRegex(cal.CalibrationError, "does not match the receipt"):
-                cal.apply_receipt(manifest, json.loads(receipt.read_text(encoding="utf-8")), root)
+                cal.apply_receipt(manifest, parsed, root)
 
     def test_a_receipt_cannot_move_a_hash_onto_another_file(self) -> None:
         """An entry must name the manifest's own file for its section."""
@@ -289,12 +289,13 @@ class RebuildFromPins(unittest.TestCase):
             root = Path(tmp)
             manifest = self._manifest(root, body="pinned body")
             result = self._rebuild(manifest, tmp)
-            receipt = cal.emit_receipt(manifest, result, root)
+            cal.emit_receipt(manifest, result, root)
             # A different manifest with the same pages: its digest no longer matches.
             other = self._manifest(root, body="pinned body")
             other["books"][0]["publication_year"] = 1750
+            parsed = self._parsed(root)
             with self.assertRaisesRegex(cal.CalibrationError, "manifest is not the one on disk"):
-                cal.apply_receipt(other, json.loads(receipt.read_text(encoding="utf-8")), root)
+                cal.apply_receipt(other, parsed, root)
 
     def test_a_receipt_must_describe_every_page_and_section(self) -> None:
         """An entry too few is as much a refusal as an entry too many."""
@@ -415,15 +416,14 @@ class RebuildFromPins(unittest.TestCase):
             root = Path(tmp)
             manifest = self._manifest(root, body="pinned body")
             result = self._rebuild(manifest, tmp)
-            receipt = cal.emit_receipt(manifest, result, root)
-            repinned = cal.apply_receipt(
-                manifest, json.loads(receipt.read_text(encoding="utf-8")), root
-            )
+            cal.emit_receipt(manifest, result, root)
+            parsed = self._parsed(root)
+            repinned = cal.apply_receipt(manifest, parsed, root)
             # Feeding the already re-pinned manifest back in must refuse, because its
             # whole-file digest no longer matches the receipt's — a receipt is good for
             # exactly one re-pin.
             with self.assertRaisesRegex(cal.CalibrationError, "manifest is not the one on disk"):
-                cal.apply_receipt(repinned, json.loads(receipt.read_text(encoding="utf-8")), root)
+                cal.apply_receipt(repinned, parsed, root)
 
     def test_a_receipt_with_an_extra_key_is_refused(self) -> None:
         """A page the manifest does not pin cannot be smuggled in on a receipt."""
@@ -512,6 +512,11 @@ class RebuildFromPins(unittest.TestCase):
             manifest["pages"] = []
             with self.assertRaisesRegex(cal.CalibrationError, "no books or no pages"):
                 self._rebuild(manifest, tmp)
+
+    @staticmethod
+    def _parsed(root: Path) -> dict[str, Any]:
+        """The receipt on disk, parsed, so a test's assertRaises block holds one call."""
+        return json.loads(cal.receipt_path(root).read_text(encoding="utf-8"))
 
     def _complete_receipt(
         self, root: Path, manifest: dict[str, Any]

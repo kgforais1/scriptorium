@@ -195,8 +195,8 @@ sets). They are:
 
 **Templates.** Every template is classified by what it prints.
 
-- *visible* keeps its text: `{{c}}`, `{{sc}}`, `{{right}}`, `{{block center}}`, and the
-  `larger`/`smaller` family.
+- *visible* keeps its text: `{{c}}`, `{{sc}}`, `{{right}}`, `{{block center}}`, `{{border}}`,
+  and the `larger`/`smaller` family.
 - *sized* keeps the text and drops the size: `{{fs|180%|AN INDEX}}` gives `AN INDEX` and
   `{{right|5|2em}}` gives `5`.
 - *printing* prints the parameter the page shows: `{{SIC|tho|though}}` gives `tho`, `{{ls}}`
@@ -207,9 +207,9 @@ sets). They are:
 - *delimiter* opens or closes a block and prints nothing: `{{c/s}}`, `{{block center/s}}`,
   `{{border/s}}`.
 
-A template outside the allowlist is refused with its page, and so is a template this reader
-treats as furniture that turns out to carry a word, such as `{{border|{{smaller|THE WORDS}}}}`,
-because deleting it would lose printed text. `1=` is the first positional parameter spelled
+A template outside the allowlist is refused with its page, and so is a visible template whose
+parameters this reader cannot place, because guessing would put words in the reference that the
+page never printed. `1=` is the first positional parameter spelled
 out, and only an identifier-shaped field is a named parameter, so `<poem style="...">` inside a
 parameter stays text.
 

@@ -16,7 +16,6 @@ from fetch_calibration_common import (
     EMPHASIS_RE,
     ENTITY_RE,
     NOWIKI_RE,
-    METADATA_TEMPLATES,
     CalibrationError,
     DASH_TEMPLATES,
     DROP_INITIAL_SIZE_RE,
@@ -39,7 +38,6 @@ from fetch_calibration_common import (
     REF_SELF_RE,
     RUNNING_HEAD_TEMPLATES,
     SIZE_FIRST_TEMPLATES,
-    SIZE_ONLY_TEMPLATES,
     SIZE_RE,
     STYLE_PARAMETERS,
     TAG_NAME_RE,
@@ -257,12 +255,18 @@ def _decode_emphasis(text: str) -> str:
     return EMPHASIS_RE.sub(printed, text)
 
 
-def _normalise_text(text: str, include_running_heads: bool = False) -> str:
-    """Normalise wikitext fragment text with conservative template semantics."""
-    text = HTML_COMMENT_RE.sub("", text)
-    # `<nowiki>` prints its contents literally, markup included, so it is set aside before
-    # the emphasis, link, and template rules run and restored once they are done. The
-    # placeholders are control characters, which no page carries.
+def _replace_links(text: str) -> str:
+    """Replace every wiki link by the text it displays."""
+    return re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
+
+
+def _shield_nowiki(text: str) -> tuple[str, list[str]]:
+    """Set literal spans aside and return the placeholders that stand for them.
+
+    `<nowiki>` prints its contents literally, markup included, so its spans are held out of
+    the emphasis, link, and template rules and restored once those have run. The
+    placeholders are control characters, which no page carries.
+    """
     literal: list[str] = []
 
     def shield(match: re.Match[str]) -> str:
@@ -270,12 +274,14 @@ def _normalise_text(text: str, include_running_heads: bool = False) -> str:
         literal.append(match.group(1))
         return chr(0xE000 + len(literal) - 1)
 
-    text = NOWIKI_RE.sub(shield, text)
-    text = _decode_emphasis(text)
-    text = re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
+    return NOWIKI_RE.sub(shield, text), literal
+
+
+def _template_replacer(include_running_heads: bool) -> Callable[[str, str], str]:
+    """Return the rule that decides what one template contributes."""
 
     def replace_template(raw_name: str, raw_parameters: str) -> str:
-        """Unwrap visible-text templates and drop metadata templates."""
+        """Unwrap visible-text templates and drop the ones that print nothing."""
         name = raw_name.strip().lower()
         if name not in ALLOWED_TEMPLATES:
             raise CalibrationError(f"unsupported template: {{{{{name}}}}}")
@@ -284,48 +290,56 @@ def _normalise_text(text: str, include_running_heads: bool = False) -> str:
             # header and footer sections.
             return _visible_template_text(name, raw_parameters) if include_running_heads else ""
         if name not in VISIBLE_TEXT_TEMPLATES:
-            positional, _named = _template_fields(raw_parameters)
-            if name in SIZE_ONLY_TEMPLATES:
-                # These render spacing or a rule, never words, so they are dropped whatever
-                # their parameters say. Refusing on an unrecognised value would break the
-                # page over a typo like `{{gap|1en}}` that prints nothing either way.
-                return ""
-            if positional and name not in METADATA_TEMPLATES:
-                # A template this reader treats as furniture cannot also carry text: the
-                # text would be deleted from the reference and the OCR would then be marked
-                # wrong for words the page really printed.
-                raise CalibrationError(
-                    f"template {{{{{name}}}}} carries text this reader cannot place"
-                )
+            # The allowlist is the union of the classification sets, so an accepted name
+            # that is not visible prints nothing: a metadata field, a size, a delimiter, or
+            # a rule. A name can be in two sets, and the visible branch decides first.
             return ""
         return _visible_template_text(name, raw_parameters)
 
-    text = _replace_templates(text, replace_template)
+    return replace_template
+
+
+def _replace_tag(body: str) -> str:
+    """Reject an unknown tag, or return what the tag contributes."""
+    name = TAG_NAME_RE.match(body.strip())
+    if name is None or name.group(1).lower() not in ALLOWED_TAGS:
+        raise CalibrationError(f"unsupported tag: <{body.strip()}>")
+    # `<br>` is a line break on the printed page. Keeping it as one separates two words
+    # that were on separate lines, and lets dehyphenation rejoin a word broken across that
+    # break, which a space would leave as `build- ers` instead of `builders`.
+    return "\n" if name.group(1).lower() == "br" else ""
+
+
+def _fold_printed_letters(text: str) -> str:
+    """Map long s and the ligatures to the plain letters a reader sees."""
+    text = text.replace("\u017f", "s").replace("\u1e9e", "ss")
+    for source, target in LIGATURES.items():
+        text = text.replace(source, target)
+    return text
+
+
+def _join_broken_words(text: str) -> str:
+    """Rejoin a word split by a hyphen at a line ending."""
+    return "".join(
+        part if index == 0 else part.lstrip() for index, part in enumerate(text.split("-\n"))
+    )
+
+
+def _normalise_text(text: str, include_running_heads: bool = False) -> str:
+    """Normalise wikitext fragment text with conservative template semantics."""
+    text = HTML_COMMENT_RE.sub("", text)
+    text, literal = _shield_nowiki(text)
+    text = _decode_emphasis(text)
+    text = _replace_links(text)
+    text = _replace_templates(text, _template_replacer(include_running_heads))
     if "{{" in text:
         raise CalibrationError("unsupported template remains after normalisation")
-
-    def check_tag(body: str) -> str:
-        """Reject unknown tags and remove allowed tags whole, attributes included."""
-        name = TAG_NAME_RE.match(body.strip())
-        if name is None or name.group(1).lower() not in ALLOWED_TAGS:
-            raise CalibrationError(f"unsupported tag: <{body.strip()}>")
-        # `<br>` is a line break on the printed page. Keeping it as one separates two words
-        # that were on separate lines, and lets dehyphenation rejoin a word broken across
-        # that break, which a space would leave as `build- ers` instead of `builders`.
-        return "\n" if name.group(1).lower() == "br" else ""
-
-    # A self-closing tag such as `<pagequality level="4" user="N" />` is removed whole, so
-    # its attributes never leak into the reference words.
-    text = _replace_tags(text, check_tag)
+    text = _replace_tags(text, _replace_tag)
     text = _decode_entities(text)
     for index, original in enumerate(literal):
         text = text.replace(chr(0xE000 + index), original)
-    text = text.replace("ſ", "s").replace("ẞ", "ss")
-    for source, target in LIGATURES.items():
-        text = text.replace(source, target)
-    text = "".join(
-        part if index == 0 else part.lstrip() for index, part in enumerate(text.split("-\n"))
-    )
+    text = _fold_printed_letters(text)
+    text = _join_broken_words(text)
     return " ".join(text.split())
 
 

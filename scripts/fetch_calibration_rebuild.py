@@ -62,14 +62,14 @@ class RebuildResult:
         return [entry for entry in self.entries if entry["new"] != entry["old"]]
 
 
-def normaliser_sources(repo_root: Path) -> list[Path]:
+def normaliser_sources() -> list[Path]:
     """The files whose change alters every reference text this fetcher writes."""
     return [Path(__file__).resolve().parent / name for name in NORMALISER_SOURCES]
 
 
 def normaliser_digest() -> str:
     """A hash of the normaliser source, bound into every receipt."""
-    sources = normaliser_sources(Path(__file__).resolve().parent.parent)
+    sources = normaliser_sources()
     return sha256_bytes(b"".join(path.read_bytes() for path in sources))
 
 
@@ -186,6 +186,26 @@ def _declared_books(manifest: Any) -> dict[str, dict[str, Any]]:
     return books
 
 
+def _refuse(record: dict[str, Any], reason: str) -> None:
+    """Refuse one page for one reason, naming the page."""
+    raise CalibrationError(f"Page:{record.get('book')}/{record.get('page')} {reason}")
+
+
+def _require_types(record: dict[str, Any]) -> None:
+    """Refuse a page whose pin fields are the wrong type or cannot be encoded."""
+    for needed in PIN_STR_FIELDS:
+        if not isinstance(record[needed], str) or not record[needed]:
+            _refuse(record, f"field {needed} is not a non-empty string")
+        if not _encodable(record[needed]):
+            _refuse(record, f"field {needed} is not encodable UTF-8")
+    for needed in PIN_INT_FIELDS:
+        if isinstance(record[needed], bool) or not isinstance(record[needed], int):
+            _refuse(record, f"field {needed} is not an integer")
+    for needed in PIN_HASH_FIELDS:
+        if not isinstance(record[needed], str) or not record[needed]:
+            _refuse(record, f"field {needed} is not a hash")
+
+
 def _require_pins(record: Any) -> None:
     """Refuse a page record that cannot be rebuilt, naming it rather than a bare key.
 
@@ -197,36 +217,35 @@ def _require_pins(record: Any) -> None:
         raise CalibrationError(f"manifest page must be an object, not {type(record).__name__}")
     missing = sorted({field for field in PIN_FIELDS if field not in record})
     if missing:
-        raise CalibrationError(
-            f"Page:{record.get('book')}/{record.get('page')} cannot be rebuilt: "
-            f"missing {', '.join(missing)}"
-        )
-    for needed in PIN_STR_FIELDS:
-        if not isinstance(record[needed], str) or not record[needed]:
-            raise CalibrationError(
-                f"Page:{record['book']}/{record['page']} field {needed} is not a non-empty string"
-            )
-        if not _encodable(record[needed]):
-            raise CalibrationError(
-                f"Page:{record['book']}/{record['page']} field {needed} is not encodable UTF-8"
-            )
-    for needed in PIN_INT_FIELDS:
-        if isinstance(record[needed], bool) or not isinstance(record[needed], int):
-            raise CalibrationError(
-                f"Page:{record['book']}/{record['page']} field {needed} is not an integer"
-            )
-    for needed in PIN_HASH_FIELDS:
-        if not isinstance(record[needed], str) or not record[needed]:
-            raise CalibrationError(
-                f"Page:{record['book']}/{record['page']} field {needed} is not a hash"
-            )
+        _refuse(record, f"cannot be rebuilt: missing {', '.join(missing)}")
+    _require_types(record)
     pinned = _pinned_names(record)
     for needed in PIN_NAME_FIELDS:
         if record[needed] != pinned[needed]:
-            raise CalibrationError(
-                f"Page:{record['book']}/{record['page']} field {needed} is not the "
-                f"pinned basename {pinned[needed]}"
-            )
+            _refuse(record, f"field {needed} is not the pinned basename {pinned[needed]}")
+
+
+def _rebuild_page(
+    session: Any, record: dict[str, Any], book: dict[str, Any], images_dir: Path, texts_dir: Path
+) -> list[dict[str, Any]]:
+    """Rebuild one page's text and image and return the receipt entries it contributes."""
+    title = page_title(record["book"], record["page"])
+    reference = query_reference(session, title, record["revision_id"])
+    commons = query_commons(session, book["commons_file"], record["page"])
+    _check_source(record, commons)
+    written = write_reference_sections(texts_dir, record["book"], record["page"], reference)
+    _read_image(record, commons, images_dir, session)
+    return [
+        {
+            "book": record["book"],
+            "page": record["page"],
+            "section": label,
+            "file": record[file_field],
+            "old": record[hash_field],
+            "new": written[hash_field],
+        }
+        for label, file_field, hash_field in TEXT_FIELDS
+    ]
 
 
 def rebuild_manifest(
@@ -249,23 +268,7 @@ def rebuild_manifest(
         book = books.get(record["book"])
         if book is None:
             raise CalibrationError(f"{record['book']} is not a declared book")
-        title = page_title(record["book"], record["page"])
-        reference = query_reference(session, title, record["revision_id"])
-        commons = query_commons(session, book["commons_file"], record["page"])
-        _check_source(record, commons)
-        written = write_reference_sections(texts_dir, record["book"], record["page"], reference)
-        for label, file_field, hash_field in TEXT_FIELDS:
-            result.entries.append(
-                {
-                    "book": record["book"],
-                    "page": record["page"],
-                    "section": label,
-                    "file": record[file_field],
-                    "old": record[hash_field],
-                    "new": written[hash_field],
-                }
-            )
-        _read_image(record, commons, images_dir, session)
+        result.entries.extend(_rebuild_page(session, record, book, images_dir, texts_dir))
         result.pages += 1
     return result
 
@@ -362,6 +365,13 @@ def apply_receipt(
             raise CalibrationError(f"{entry['file']} is not the manifest's {entry['section']} text")
         if sha256_bytes((texts_dir / entry["file"]).read_bytes()) != entry["new"]:
             raise CalibrationError(f"{entry['file']} does not match the receipt")
+    return _move_hashes(manifest, by_key)
+
+
+def _move_hashes(
+    manifest: dict[str, Any], by_key: dict[tuple[str, Any, str], dict[str, Any]]
+) -> dict[str, Any]:
+    """Return the manifest with each authorised text hash moved to its entry's new value."""
     repinned = json.loads(json.dumps(manifest))
     by_page = {(record["book"], record["page"]): record for record in repinned["pages"]}
     for (book, number, label), entry in by_key.items():
@@ -405,6 +415,20 @@ def read_receipt(texts_dir: Path) -> dict[str, Any]:
     return receipt
 
 
+def _require_entry(entry: Any, target: Path) -> None:
+    """Refuse a receipt entry whose shape would let an index or a hash blow up uncaught."""
+    if not isinstance(entry, dict):
+        raise CalibrationError(f"{target} has a page entry that is not an object")
+    absent = [field for field in RECEIPT_ENTRY_FIELDS if field not in entry]
+    if absent:
+        raise CalibrationError(f"{target} has a page entry missing {', '.join(absent)}")
+    for needed in RECEIPT_ENTRY_STR_FIELDS:
+        if not isinstance(entry[needed], str) or not entry[needed]:
+            raise CalibrationError(f"{target} has a page entry whose {needed} is not a string")
+    if isinstance(entry["page"], bool) or not isinstance(entry["page"], int):
+        raise CalibrationError(f"{target} has a page entry whose page is not an integer")
+
+
 def _require_receipt(receipt: dict[str, Any], target: Path) -> None:
     """Refuse a receipt whose shape would let an index or hash blow up uncaught."""
     missing = [field for field in RECEIPT_FIELDS if field not in receipt]
@@ -414,16 +438,35 @@ def _require_receipt(receipt: dict[str, Any], target: Path) -> None:
     if not isinstance(entries, list) or not entries:
         raise CalibrationError(f"{target} describes no pages")
     for entry in entries:
-        if not isinstance(entry, dict):
-            raise CalibrationError(f"{target} has a page entry that is not an object")
-        absent = [field for field in RECEIPT_ENTRY_FIELDS if field not in entry]
-        if absent:
-            raise CalibrationError(f"{target} has a page entry missing {', '.join(absent)}")
-        for needed in RECEIPT_ENTRY_STR_FIELDS:
-            if not isinstance(entry[needed], str) or not entry[needed]:
-                raise CalibrationError(f"{target} has a page entry whose {needed} is not a string")
-        if isinstance(entry["page"], bool) or not isinstance(entry["page"], int):
-            raise CalibrationError(f"{target} has a page entry whose page is not an integer")
+        _require_entry(entry, target)
+
+
+def _pinned_files(
+    record: dict[str, Any], images_dir: Path, texts_dir: Path
+) -> list[tuple[Path, str, bool]]:
+    """Every file one page pins, with its hash and whether it is a text file."""
+    files = [(images_dir / record["image_file"], record["image_sha256"], False)]
+    files += [
+        (texts_dir / record[file_field], record[hash_field], True)
+        for _label, file_field, hash_field in TEXT_FIELDS
+    ]
+    return files
+
+
+def _check_file(path: Path, expected: str, is_text: bool) -> list[str]:
+    """Return what is wrong with one pinned file, in the order a reader wants to fix it.
+
+    An empty text file is reported as empty *and* as a hash mismatch, because both are true
+    and the second is the one the manifest pins.
+    """
+    if not path.is_file():
+        return [f"{path.name} is missing"]
+    problems: list[str] = []
+    if is_text and path.stat().st_size == 0:
+        problems.append(f"{path.name} is empty")
+    if sha256_bytes(path.read_bytes()) != expected:
+        problems.append(f"{path.name} does not match its pinned SHA-256")
+    return problems
 
 
 def verify_restore(manifest: dict[str, Any], images_dir: Path, texts_dir: Path) -> list[str]:
@@ -435,17 +478,6 @@ def verify_restore(manifest: dict[str, Any], images_dir: Path, texts_dir: Path) 
     """
     problems: list[str] = []
     for record in manifest["pages"]:
-        targets = [(images_dir / record["image_file"], record["image_sha256"], False)]
-        targets += [
-            (texts_dir / record[file_field], record[hash_field], True)
-            for _label, file_field, hash_field in TEXT_FIELDS
-        ]
-        for path, expected, is_text in targets:
-            if not path.is_file():
-                problems.append(f"{path.name} is missing")
-                continue
-            if is_text and path.stat().st_size == 0:
-                problems.append(f"{path.name} is empty")
-            if sha256_bytes(path.read_bytes()) != expected:
-                problems.append(f"{path.name} does not match its pinned SHA-256")
+        for path, expected, is_text in _pinned_files(record, images_dir, texts_dir):
+            problems.extend(_check_file(path, expected, is_text))
     return problems

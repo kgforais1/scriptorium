@@ -41,128 +41,6 @@ UPLOAD_URL_PREFIX = "https://upload.wikimedia.org/"
 # Wikimedia serves rendered thumbnails from either host; the API returns both.
 THUMB_URL_PREFIXES = ("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/")
 COMMONS_URL_PREFIX = "https://commons.wikimedia.org/wiki/File:"
-# Wikitext templates that render no visible text: page furniture, running heads, rules, and
-# block delimiters. Everything else a page uses has to be unwrapped, because silently
-# deleting visible text would invent omissions the OCR did not make.
-ALLOWED_TEMPLATES = frozenset(
-    {
-        "rh",
-        "rvh",
-        "runningheader",
-        "running header",
-        "c",
-        "sc",
-        "small-caps",
-        "smallcaps",
-        "uc",
-        "asc",
-        "center",
-        "xx-larger",
-        "xxx-larger",
-        "xxxx-larger",
-        "x-larger",
-        "m-larger",
-        "larger",
-        "smaller",
-        "x-smaller",
-        "xx-smaller",
-        "pagequality",
-        "rule",
-        "c/s",
-        "c/e",
-        "nop",
-        "nopt",
-        "italic block/s",
-        "italic block/e",
-        "anchor",
-        "right",
-        "ts",
-        "dhr",
-        "em",
-        "bl",
-        "l",
-        "sp",
-        "fine",
-        "hi",
-        "sq",
-        "blackletter",
-        "sm",
-        "di",
-        "dropinitial",
-        "fs",
-        "smaller block",
-        "lsp",
-        "hws",
-        "hyphenated word start",
-        "hyphenated word end",
-        "block center",
-        "block center/s",
-        "block center/e",
-        "fis",
-        "gap",
-        "ls",
-        "bar",
-        "border",
-        "border/s",
-        "border/e",
-        "hwe",
-        "brace2",
-        "smallrefs",
-        "sic",
-        "center/s",
-        "longdash",
-        "the macmillan company logo",
-        "djvu page link",
-        "!",
-        "dotted toc page listing",
-        "multicol",
-        "reflist",
-        "refbegin",
-        "refend",
-        "refs",
-        "multicol-break",
-        "multicol-end",
-        "multicol-start",
-    }
-)
-NO_TEXT_TEMPLATES = frozenset(
-    {
-        "pagequality",
-        "rule",
-        "c/s",
-        "c/e",
-        "nop",
-        "nopt",
-        "italic block/s",
-        "italic block/e",
-        "anchor",
-        "ts",
-        "dhr",
-        "em",
-        "block center/s",
-        "block center/e",
-        "fis",
-        "bar",
-        "border",
-        "brace2",
-        "smallrefs",
-        "center/s",
-        "border/s",
-        "border/e",
-        "the macmillan company logo",
-        "djvu page link",
-        "!",
-        "dotted toc page listing",
-        "multicol",
-        "multicol-break",
-        "multicol-end",
-        "multicol-start",
-        "reflist",
-        "refbegin",
-        "refend",
-        "refs",
-    }
-)
 VISIBLE_TEXT_TEMPLATES = frozenset(
     {
         "c",
@@ -203,6 +81,9 @@ VISIBLE_TEXT_TEMPLATES = frozenset(
         "hwe",
         "hyphenated word end",
         "block center",
+        # A bordered box prints whatever it contains; its named parameters are border
+        # styles, not text.
+        "border",
         "right",
     }
 )
@@ -270,10 +151,14 @@ METADATA_TEMPLATES = frozenset(
         "border/s",
     }
 )
+# Templates whose positional fields are a length or a count, never text: `{{bar|2}}` draws
+# a rule and `{{brace2|2|r}}` a brace.
 SIZE_ONLY_TEMPLATES = frozenset({"bar", "brace2"})
+
 # Templates whose text comes first and whose second positional field is a size, as in
 # `{{right|5|2em}}`.
 TRAILING_SIZE_TEMPLATES = frozenset({"right"})
+
 
 SIZE_RE = re.compile(r"^\d+(?:\.\d+)?(?:em|px|ex|ch|%)?$")
 # A `<nowiki>` span prints its contents literally, markup included.
@@ -290,6 +175,24 @@ EMPHASIS_RE = re.compile(r"'{2,}")
 # A drop initial is followed by its size, as in `{{di|K|4.5em}}` or `{{dropinitial|A|4em}}`.
 DROP_INITIAL_TEMPLATES = frozenset({"di", "dropinitial"})
 DROP_INITIAL_SIZE_RE = re.compile(r"^\d+(?:\.\d+)?(?:em|px|ex|ch|%)?$")
+# Every template this reader accepts, as the union of the sets that say what each prints.
+# The owning sets are the source of truth; listing a name twice is how the lists drift apart.
+ALLOWED_TEMPLATES = frozenset().union(
+    VISIBLE_TEXT_TEMPLATES,
+    METADATA_TEMPLATES,
+    SIZE_ONLY_TEMPLATES,
+    SPACING_TEMPLATES,
+    DASH_TEMPLATES,
+    RUNNING_HEAD_TEMPLATES,
+    SIZE_FIRST_TEMPLATES,
+    TRAILING_SIZE_TEMPLATES,
+    DROP_INITIAL_TEMPLATES,
+    SIC_TEMPLATES,
+    LONG_S_TEMPLATES,
+    HYPHEN_START_TEMPLATES,
+    HYPHEN_END_TEMPLATES,
+)
+
 # A template parameter name is an identifier; text carrying an HTML attribute is not.
 PARAMETER_NAME_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]*")
 # Named template parameters that carry layout rather than text. The list is explicit and
@@ -403,10 +306,6 @@ class TransferError(Exception):
     """A transient transport failure that backoff can retry."""
 
 
-class ApiLimitError(TransferError):
-    """A MediaWiki 200-response limit that backoff can retry."""
-
-
 def sha256_bytes(data: bytes) -> str:
     """Return lowercase SHA-256 hex for bytes."""
     return hashlib.sha256(data).hexdigest()
@@ -512,7 +411,7 @@ def retry_transport(action: Callable[[], Any], name: str) -> Any:
     for attempt in range(RETRIES):
         try:
             return action()
-        except TransferError as exc:
+        except (TransferError, OSError) as exc:
             if attempt == RETRIES - 1:
                 raise CalibrationError(f"{name} failed after {RETRIES} attempts: {exc}") from exc
             time.sleep(BACKOFF_S * 2**attempt)
@@ -529,7 +428,7 @@ def _check_api_response(response: Any, url: str) -> Any:
     code = str(error.get("code", ""))
     info = str(error.get("info", ""))
     if code == "maxlag" or code.startswith("ratelimit"):
-        raise ApiLimitError(f"{url}: {code}: {info}")
+        raise TransferError(f"{url}: {code}: {info}")
     raise CalibrationError(f"{url} returned error {code}: {info}")
 
 

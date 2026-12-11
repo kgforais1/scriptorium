@@ -586,10 +586,9 @@ class ModernWikisourceMarkup(unittest.TestCase):
         self.assertEqual(cal.normalise_reference("{{right|5|2em}}"), "5")
         self.assertEqual(cal.normalise_reference("{{right|8}}"), "8")
 
-    def test_a_furniture_template_carrying_text_is_refused(self) -> None:
-        """A bordered block prints its contents, so deleting them would be wrong."""
-        with self.assertRaisesRegex(cal.CalibrationError, "carries text"):
-            cal.normalise_reference("{{border|{{smaller|THE WORDS}}}}")
+    def test_a_bordered_block_keeps_its_contents(self) -> None:
+        """A border prints whatever it contains, so its words survive."""
+        self.assertEqual(cal.normalise_reference("{{border|{{smaller|THE WORDS}}}}"), "THE WORDS")
 
     def test_running_head_templates_have_no_body_text(self) -> None:
         for template in (
