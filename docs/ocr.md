@@ -138,7 +138,7 @@ manifest, and then applied to the 12 committed spike pages.
 
 **A calibration run has happened, and its threshold does not hold.** See
 [The measured cutoff](#the-measured-cutoff) below for what it measures and why it is not
-adopted: the spike set falls well outside the calibration interval, and seven books catch far
+adopted: the spike set falls well outside the calibration interval, and six books catch far
 fewer errors than the set as a whole.
 
 ### Fetcher
@@ -217,9 +217,15 @@ sets). They are:
 
 A template outside the allowlist is refused with its page, and so is a visible template whose
 parameters this reader cannot place, because guessing would put words in the reference that the
-page never printed. `1=` is the first positional parameter spelled
-out, and only an identifier-shaped field is a named parameter, so `<poem style="...">` inside a
-parameter stays text.
+page never printed. A numbered field is positional, so `1=` and `2=` carry text rather than a
+style, and only an identifier-shaped field is a named parameter, which keeps
+`<poem style="...">` inside a parameter as text.
+
+**Tables, links, and switches.** A wikitext table is refused with its page: its grammar spans
+lines and sometimes sections, so converting it would mean guessing where one cell ends.
+An external link (`[https://… label]`) is refused for the same reason, an unknown magic word
+such as `__TOC__` is refused because the table it prints cannot be rebuilt, and a horizontal
+rule prints no words, so it separates the text around it.
 
 **Emphasis.** A run of two, three, or five apostrophes opens or closes italic or bold and prints
 nothing; four print one apostrophe, and a longer run prints the excess over five. A single
@@ -244,36 +250,36 @@ requires reporting that to the user before M2c adopts anything.
 
 ### The measured cutoff
 
-Measured 2026-12-11 on the 143-page committed manifest, through
+Measured 2026-12-12 on the 135-page committed manifest, through
 `src-tauri/target/debug/ocr_page`, with the 12 committed spike pages scored at the same
 cutoff. The full run is committed at
 [`tests/fixtures/ocr-calibration/report.json`](../tests/fixtures/ocr-calibration/report.json).
 
 | Set | TP | FN | FP | Errors | OCR words | Catch rate (95% CI) | Flagged rate (95% CI) |
 |---|---|---|---|---|---|---|---|
-| Calibration | 4623 | 2084 | 5241 | 6707 | 39002 | 68.93% (67.81-70.02) | 25.29% (24.86-25.72) |
+| Calibration | 4195 | 1884 | 5169 | 6079 | 37906 | 69.01% (67.83-70.16) | 24.70% (24.27-25.14) |
 | Spike | 71 | 162 | 149 | 233 | 1604 | 30.47% (24.92-36.66) | 13.72% (12.12-15.49) |
 
 **The chosen cutoff is 0.9313.** It maximises F2 over every distinct confidence in the set.
 
 It does **not** hold. The rule in [the pipeline plan](../plans/2026-11-07-m2a-ocr-pipeline.md) is
 that the spike set's share of errors caught falls inside the calibration set's interval, and here
-it does not: 30.47%, against 67.81-70.02%. The two sets do not agree on how often a wrong word
+it does not: 30.47%, against 67.83-70.16%. The two sets do not agree on how often a wrong word
 carries low confidence.
 
 That plan also names four cases that go to the user before M2c adopts a value. Two of them
 apply here:
 
 - The spike set falls outside the calibration interval, as above.
-- Some books catch far fewer errors than the rest. Seven of the eighteen sit below the
-  calibration set's lower bound: An Index of Prohibited Books 15.34%, Chartism 52.82%, The
-  Clipper Ship Era 59.03%, Some Aspects of the Victorian Age 61.70%, Washington's State of the
-  Union 63.25%, The Doctrine of State Rights 63.64%, and Sturla the Historian 67.61%. The set's
-  own pages therefore do not behave alike.
+- Some books catch far fewer errors than the rest. Six of the seventeen sit below the
+  calibration set's lower bound: An Index of Prohibited Books 15.34%, The Clipper Ship Era
+  59.03%, Some Aspects of the Victorian Age 61.70%, Washington's State of the Union 61.61%,
+  The Doctrine of State Rights 63.64%, and Sturla the Historian 67.61%. The set's own pages
+  therefore do not behave alike.
 
-The other two cases do not apply: the cutoff catches 4623 errors, and the calibration interval
+The other two cases do not apply: the cutoff catches 4195 errors, and the calibration interval
 does not include zero. The flagged-word rate is reported because the method asks for it, not
-because it blocks adoption: at this cutoff 25.29% of all OCR words would be flagged for review.
+because it blocks adoption: at this cutoff 24.70% of all OCR words would be flagged for review.
 
 Two earlier runs were recorded here and both were wrong, for different reasons. The first, at
 0.9454, counted printed words the reference normaliser was discarding as OCR errors: it reported
@@ -285,7 +291,7 @@ Sturla the Historian to the books below the bound. The numbers above are the one
 stands behind; no production cutoff is set by them.
 
 Per-book detail is in the committed report, and the scorer prints it as its own per-book
-table. The 98 running-head and page-number lines it removed, and the pages they came from,
+table. The 96 running-head and page-number lines it removed, and the pages they came from,
 are in the same report's `audit` list, so the alignment is auditable page by page.
 
 ## Bumping

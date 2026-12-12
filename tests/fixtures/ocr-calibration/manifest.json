@@ -288,25 +288,6 @@
       "title": "Some Aspects of The Victorian Age"
     },
     {
-      "commons_file": "File:Last Cruise of the Spitfire.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman",
-        "small_caps"
-      ],
-      "description_url": "https://commons.wikimedia.org/wiki/File:Last Cruise of the Spitfire.djvu",
-      "language": "en",
-      "licence": {
-        "template": "PD-US",
-        "url": "https://commons.wikimedia.org/wiki/Template:PD-US",
-        "us_public_domain": true
-      },
-      "publication_year": 1900,
-      "scan": "Last Cruise of the Spitfire.djvu",
-      "title": "The Last Cruise of the Spitfire"
-    },
-    {
       "commons_file": "File:The War and the Churches.djvu",
       "content_tags": [
         "captions",
@@ -472,31 +453,6 @@
       "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Washington_-_State_of_the_Union.djvu/page6-1920px-Washington_-_State_of_the_Union.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
       "upload_timestamp": "2008-09-04T21:19:22Z",
       "wikisource_url": "https://en.wikisource.org/wiki/Page:Washington - State of the Union.djvu/6"
-    },
-    {
-      "body_text_file": "fe9adb4fb5c24051-0007.body.txt",
-      "body_text_sha256": "492ecb7c56f55c1bfd74d026a50fae4630bda3b2d71564ecb9e6851a0ce7e742",
-      "book": "Washington - State of the Union.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman"
-      ],
-      "footer_text_file": "fe9adb4fb5c24051-0007.footer.txt",
-      "footer_text_sha256": "3dc586f8c63ae1ca13e44bf1dc9d41dc311f512981e6ff7ae8a43983a62ae9ab",
-      "header_text_file": "fe9adb4fb5c24051-0007.header.txt",
-      "header_text_sha256": "3dc586f8c63ae1ca13e44bf1dc9d41dc311f512981e6ff7ae8a43983a62ae9ab",
-      "image_file": "fe9adb4fb5c24051-0007.img",
-      "image_sha256": "5d5af05daf5658283e6ace8a1dcabd5386a5dc28835b51bd261862f3e1f23fe4",
-      "page": 7,
-      "proofread_quality": 4,
-      "requested_width": 2000,
-      "revision_id": 13168632,
-      "running_head_lines": [],
-      "scan_sha1": "df2219fec646bcd32fc3f1f5d2cebd398dc0bdab",
-      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Washington_-_State_of_the_Union.djvu/page7-1920px-Washington_-_State_of_the_Union.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "upload_timestamp": "2008-09-04T21:19:22Z",
-      "wikisource_url": "https://en.wikisource.org/wiki/Page:Washington - State of the Union.djvu/7"
     },
     {
       "body_text_file": "c90665dc11b1c271-0005.body.txt",
@@ -1183,32 +1139,6 @@
       "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Mother_goose%27s_fairy_tales_%282%29.pdf/page12-500px-Mother_goose%27s_fairy_tales_%282%29.pdf.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
       "upload_timestamp": "2020-04-17T09:49:40Z",
       "wikisource_url": "https://en.wikisource.org/wiki/Page:Mother goose's fairy tales (2).pdf/12"
-    },
-    {
-      "body_text_file": "fc06464664493f60-0006.body.txt",
-      "body_text_sha256": "f4ad9c3adce856902238d376b72d07a655a5d17d4c4a1d2235dd8f8dffa79a27",
-      "book": "Chartism.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman",
-        "small_caps"
-      ],
-      "footer_text_file": "fc06464664493f60-0006.footer.txt",
-      "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-      "header_text_file": "fc06464664493f60-0006.header.txt",
-      "header_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-      "image_file": "fc06464664493f60-0006.img",
-      "image_sha256": "4d94a5864934f08493c44509721902832563d1f50227208c6252695032e5864e",
-      "page": 6,
-      "proofread_quality": 4,
-      "requested_width": 2000,
-      "revision_id": 13169293,
-      "running_head_lines": [],
-      "scan_sha1": "88863ce78086f372914cfdf4cf1bdd51b31fb03e",
-      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Chartism.djvu/page6-1920px-Chartism.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "upload_timestamp": "2009-12-14T01:08:22Z",
-      "wikisource_url": "https://en.wikisource.org/wiki/Page:Chartism.djvu/6"
     },
     {
       "body_text_file": "fc06464664493f60-0008.body.txt",
@@ -3473,162 +3403,6 @@
       "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Some_aspects_of_the_Victorian_age.djvu/page12-1920px-Some_aspects_of_the_Victorian_age.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
       "upload_timestamp": "2011-07-08T11:29:35Z",
       "wikisource_url": "https://en.wikisource.org/wiki/Page:Some aspects of the Victorian age.djvu/12"
-    },
-    {
-      "body_text_file": "97accb79853fd9c8-0005.body.txt",
-      "body_text_sha256": "f99369201225a93b6abac890bc4a943edc9ac68c0bf0b97585d8000a1bef80bd",
-      "book": "Last Cruise of the Spitfire.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman",
-        "small_caps"
-      ],
-      "footer_text_file": "97accb79853fd9c8-0005.footer.txt",
-      "footer_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-      "header_text_file": "97accb79853fd9c8-0005.header.txt",
-      "header_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-      "image_file": "97accb79853fd9c8-0005.img",
-      "image_sha256": "d6acc8eba76ff6b8ab92d20a96c61afdc540c8885e858c608ce9efb81c82fe78",
-      "page": 5,
-      "proofread_quality": 4,
-      "requested_width": 2000,
-      "revision_id": 7821426,
-      "running_head_lines": [],
-      "scan_sha1": "4d5222fc030ade2190d650efeda965c9c8574a18",
-      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/Last_Cruise_of_the_Spitfire.djvu/page5-1280px-Last_Cruise_of_the_Spitfire.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "upload_timestamp": "2011-07-03T08:37:28Z",
-      "wikisource_url": "https://en.wikisource.org/wiki/Page:Last Cruise of the Spitfire.djvu/5"
-    },
-    {
-      "body_text_file": "97accb79853fd9c8-0007.body.txt",
-      "body_text_sha256": "ae6f57ac93d68688dd497909ffc5aeb243f1e71622b0a7b21b1159b7b5955e6c",
-      "book": "Last Cruise of the Spitfire.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman",
-        "small_caps"
-      ],
-      "footer_text_file": "97accb79853fd9c8-0007.footer.txt",
-      "footer_text_sha256": "310f213cc30e6ca3d19f519f746706ff95422bf30a1da4ec3d88fa2f89a00ae7",
-      "header_text_file": "97accb79853fd9c8-0007.header.txt",
-      "header_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-      "image_file": "97accb79853fd9c8-0007.img",
-      "image_sha256": "7c9b663210f5ad6471852cb9ec3ec69eb26d2146d71c0b4bfe0fa67e22014a96",
-      "page": 7,
-      "proofread_quality": 4,
-      "requested_width": 2000,
-      "revision_id": 7821449,
-      "running_head_lines": [],
-      "scan_sha1": "4d5222fc030ade2190d650efeda965c9c8574a18",
-      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/Last_Cruise_of_the_Spitfire.djvu/page7-1280px-Last_Cruise_of_the_Spitfire.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "upload_timestamp": "2011-07-03T08:37:28Z",
-      "wikisource_url": "https://en.wikisource.org/wiki/Page:Last Cruise of the Spitfire.djvu/7"
-    },
-    {
-      "body_text_file": "97accb79853fd9c8-0009.body.txt",
-      "body_text_sha256": "aea829414fd82b72ce620868c693f113d3d1a7378b1179b646e2771eedc80753",
-      "book": "Last Cruise of the Spitfire.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman",
-        "small_caps"
-      ],
-      "footer_text_file": "97accb79853fd9c8-0009.footer.txt",
-      "footer_text_sha256": "96a25ac9b8f01519abce2716e4aaf7c9dd422412ed94a6bb88ba67e823aae5f8",
-      "header_text_file": "97accb79853fd9c8-0009.header.txt",
-      "header_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-      "image_file": "97accb79853fd9c8-0009.img",
-      "image_sha256": "d3d1653bc8162d21a68472e0c06299645b68fdc6f667b67d6410448f41adcc3b",
-      "page": 9,
-      "proofread_quality": 4,
-      "requested_width": 2000,
-      "revision_id": 13579767,
-      "running_head_lines": [],
-      "scan_sha1": "4d5222fc030ade2190d650efeda965c9c8574a18",
-      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/Last_Cruise_of_the_Spitfire.djvu/page9-1280px-Last_Cruise_of_the_Spitfire.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "upload_timestamp": "2011-07-03T08:37:28Z",
-      "wikisource_url": "https://en.wikisource.org/wiki/Page:Last Cruise of the Spitfire.djvu/9"
-    },
-    {
-      "body_text_file": "97accb79853fd9c8-0010.body.txt",
-      "body_text_sha256": "798667d120842d5e021583fbbb6661e058d77bc9c5d5985d4c71e010eefea9ad",
-      "book": "Last Cruise of the Spitfire.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman",
-        "small_caps"
-      ],
-      "footer_text_file": "97accb79853fd9c8-0010.footer.txt",
-      "footer_text_sha256": "3c04ec6e894d5015ae7ef9232112692421e457bf0ee96a40c356b6910067ff1c",
-      "header_text_file": "97accb79853fd9c8-0010.header.txt",
-      "header_text_sha256": "3c04ec6e894d5015ae7ef9232112692421e457bf0ee96a40c356b6910067ff1c",
-      "image_file": "97accb79853fd9c8-0010.img",
-      "image_sha256": "4e8b11c371a924ecce64b8d0c10827acdf9c106f63673c7dc208b3bc213386c7",
-      "page": 10,
-      "proofread_quality": 4,
-      "requested_width": 2000,
-      "revision_id": 16384576,
-      "running_head_lines": [],
-      "scan_sha1": "4d5222fc030ade2190d650efeda965c9c8574a18",
-      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/Last_Cruise_of_the_Spitfire.djvu/page10-1280px-Last_Cruise_of_the_Spitfire.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "upload_timestamp": "2011-07-03T08:37:28Z",
-      "wikisource_url": "https://en.wikisource.org/wiki/Page:Last Cruise of the Spitfire.djvu/10"
-    },
-    {
-      "body_text_file": "97accb79853fd9c8-0011.body.txt",
-      "body_text_sha256": "ef56cf08b5279b8b23831a5f9cd4a44f4a2767cf7dcfe9d9764110ceb725c29d",
-      "book": "Last Cruise of the Spitfire.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman",
-        "small_caps"
-      ],
-      "footer_text_file": "97accb79853fd9c8-0011.footer.txt",
-      "footer_text_sha256": "f0b5c2c2211c8d67ed15e75e656c7862d086e9245420892a7de62cd9ec582a06",
-      "header_text_file": "97accb79853fd9c8-0011.header.txt",
-      "header_text_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-      "image_file": "97accb79853fd9c8-0011.img",
-      "image_sha256": "e1799d9cdaf49ae24fbbb16006e2032f7edfe9c1a7a2ed9ee0754302b0549ef6",
-      "page": 11,
-      "proofread_quality": 4,
-      "requested_width": 2000,
-      "revision_id": 7821214,
-      "running_head_lines": [],
-      "scan_sha1": "4d5222fc030ade2190d650efeda965c9c8574a18",
-      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/Last_Cruise_of_the_Spitfire.djvu/page11-1280px-Last_Cruise_of_the_Spitfire.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "upload_timestamp": "2011-07-03T08:37:28Z",
-      "wikisource_url": "https://en.wikisource.org/wiki/Page:Last Cruise of the Spitfire.djvu/11"
-    },
-    {
-      "body_text_file": "97accb79853fd9c8-0012.body.txt",
-      "body_text_sha256": "c8ba6a7b7c2c7c8fae7c245ba00f4ad5278e01006aeb3d0939f6e30e59ae18e6",
-      "book": "Last Cruise of the Spitfire.djvu",
-      "content_tags": [
-        "captions",
-        "italic",
-        "roman",
-        "small_caps"
-      ],
-      "footer_text_file": "97accb79853fd9c8-0012.footer.txt",
-      "footer_text_sha256": "401d3f0df0f4d341e30a61430f38d88d15fffe090746d981797545598c99e74e",
-      "header_text_file": "97accb79853fd9c8-0012.header.txt",
-      "header_text_sha256": "401d3f0df0f4d341e30a61430f38d88d15fffe090746d981797545598c99e74e",
-      "image_file": "97accb79853fd9c8-0012.img",
-      "image_sha256": "4256082b4a65cd0a4dc0a0b920d31234ec920794e6d357ba0530105d1249e327",
-      "page": 12,
-      "proofread_quality": 4,
-      "requested_width": 2000,
-      "revision_id": 16384587,
-      "running_head_lines": [],
-      "scan_sha1": "4d5222fc030ade2190d650efeda965c9c8574a18",
-      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/Last_Cruise_of_the_Spitfire.djvu/page12-1280px-Last_Cruise_of_the_Spitfire.djvu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-      "upload_timestamp": "2011-07-03T08:37:28Z",
-      "wikisource_url": "https://en.wikisource.org/wiki/Page:Last Cruise of the Spitfire.djvu/12"
     },
     {
       "body_text_file": "60e07d413229ee02-0006.body.txt",

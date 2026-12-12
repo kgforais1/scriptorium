@@ -56,6 +56,30 @@ class ReferenceNormalisation(unittest.TestCase):
             "lost fine wonderful",
         )
 
+    def test_a_table_is_refused(self) -> None:
+        """Table grammar spans lines and sections, so guessing would invent or lose words."""
+        for text in ("{| class=wikitable\n|a\n|}", "x {| y", "a\n{|-\nb"):
+            with self.assertRaisesRegex(cal.CalibrationError, "table"):
+                cal.normalise_reference(text)
+
+    def test_an_external_link_is_refused(self) -> None:
+        """An external link prints its label, which this reader cannot place."""
+        with self.assertRaisesRegex(cal.CalibrationError, "external link"):
+            cal.normalise_reference("see [https://example.com the site]")
+
+    def test_a_magic_word_is_refused(self) -> None:
+        """A behaviour switch such as `__TOC__` prints a table the reader cannot build."""
+        with self.assertRaisesRegex(cal.CalibrationError, "magic word"):
+            cal.normalise_reference("text __TOC__")
+
+    def test_a_horizontal_rule_prints_no_words(self) -> None:
+        """A rule is a line, not text, so it separates the words around it."""
+        self.assertEqual(cal.normalise_reference("one\n----\ntwo"), "one two")
+
+    def test_a_numbered_parameter_is_positional(self) -> None:
+        """MediaWiki numbers `2=` as the second positional parameter, not as a style."""
+        self.assertEqual(cal.normalise_reference("{{c|2=hello}}"), "hello")
+
     def test_unsupported_tag_is_rejected(self) -> None:
         with self.assertRaisesRegex(cal.CalibrationError, "unsupported tag"):
             cal.normalise_reference("<math>x</math>")

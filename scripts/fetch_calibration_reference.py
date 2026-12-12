@@ -126,13 +126,14 @@ def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
         # A parameter name is an identifier. Anything else that happens to contain `=` is
         # text carrying an attribute, such as `<poem style="font-size:smaller">`, so the
         # whole field is text. `1=` is the first positional parameter spelled out.
-        if sep and PARAMETER_NAME_RE.fullmatch(name.strip()) and name.strip() != "1":
-            named.append(name.strip())
-        elif sep and name.strip() == "1":
-            # `1=` is the first positional parameter spelled out, so its value is the text.
+        if sep and name.strip().isdigit():
+            # `1=` is the first positional parameter spelled out, and `2=` the second;
+            # MediaWiki numbers them, so the value is the text and the name is not.
             positional.append(value.strip())
+        elif sep and PARAMETER_NAME_RE.fullmatch(name.strip()):
+            named.append(name.strip())
         else:
-            # A bare `1` is that text too: `{{right|1}}` prints the numeral.
+            # A bare numeral is text too: `{{right|1}}` prints the numeral.
             positional.append(field)
     return positional, named
 
@@ -280,6 +281,13 @@ def _replace_links(text: str) -> str:
     return re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
 
 
+def _opener_first(opener: re.Match[str] | None, comment: int) -> re.Match[str] | None:
+    """Return the opener when it starts before the next comment marker, else None."""
+    if opener is None or (comment != -1 and comment < opener.start()):
+        return None
+    return opener
+
+
 def _strip_comments(text: str) -> str:
     """Remove HTML comments, leaving a comment written inside a `<nowiki>` span alone.
 
@@ -292,8 +300,8 @@ def _strip_comments(text: str) -> str:
     cursor = 0
     while cursor < len(text):
         comment = text.find("<!--", cursor)
-        nowiki = NOWIKI_START_RE.search(text, cursor)
-        if nowiki is not None and (comment == -1 or nowiki.start() < comment):
+        nowiki = _opener_first(NOWIKI_START_RE.search(text, cursor), comment)
+        if nowiki is not None:
             closing = NOWIKI_END_RE.search(text, nowiki.end())
             if closing is None:
                 # An unclosed opener is text; keep scanning, or a comment after it survives.
@@ -333,8 +341,8 @@ def _shield_literal(text: str, start: int = 0, keep_markup: bool = False) -> tup
     cursor = 0
     while cursor < len(text):
         comment = text.find("<!--", cursor)
-        nowiki = NOWIKI_START_RE.search(text, cursor)
-        if nowiki is not None and (comment == -1 or nowiki.start() < comment):
+        nowiki = _opener_first(NOWIKI_START_RE.search(text, cursor), comment)
+        if nowiki is not None:
             out.append(text[cursor : nowiki.start()])
             closing = NOWIKI_END_RE.search(text, nowiki.end())
             if closing is None:
@@ -407,11 +415,34 @@ def _replace_tag(body: str) -> str:
     return " "
 
 
+# A wikitext table opens with `{|`, and a horizontal rule is a line of four or more hyphens.
+TABLE_START_RE = re.compile(r"\{\|")
+EXTERNAL_LINK_RE = re.compile(r"\[(?:(?:(?:https?|ftp):)?//|mailto:)", re.IGNORECASE)
+MAGIC_WORD_RE = re.compile(r"__[A-Z]+__")
+HORIZONTAL_RULE_RE = re.compile(r"(?m)^-{4,}[ \t]*$")
+
+
 def _restore_literal(text: str, literal: list[str]) -> str:
     """Put shielded spans back in place of the placeholders a scan left behind."""
     for index, original in enumerate(literal):
         text = text.replace(chr(0xE000 + index), original)
     return text
+
+
+def _refuse_unplaceable(text: str) -> None:
+    """Refuse markup whose printed text this normaliser cannot place.
+
+    A table's cells print text, but its grammar spans lines and, on some pages, sections, so
+    converting it would mean guessing where one cell ends. An external link prints its label,
+    and a magic word prints a table this reader cannot rebuild; both are refused with their
+    page rather than left as markup or guessed at.
+    """
+    if TABLE_START_RE.search(text):
+        raise CalibrationError("page uses a table this normaliser cannot place")
+    if EXTERNAL_LINK_RE.search(text):
+        raise CalibrationError("page uses an external link this normaliser cannot place")
+    if MAGIC_WORD_RE.search(text):
+        raise CalibrationError("page uses a magic word this normaliser cannot place")
 
 
 def _normalise_text(
@@ -430,6 +461,8 @@ def _normalise_text(
     if "{{" in text:
         raise CalibrationError("unsupported template remains after normalisation")
     text = _replace_tags(text, _replace_tag)
+    _refuse_unplaceable(text)
+    text = HORIZONTAL_RULE_RE.sub("\n", text)
     text = _decode_entities(text)
     text = _restore_literal(text, literal)
     text = fold_printed_text(text)

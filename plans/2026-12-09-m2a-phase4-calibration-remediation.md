@@ -33,7 +33,7 @@ is re-run and re-recorded, and only then is the branch pushed.
 ## Background
 
 PR #116 adds the fetcher (`scripts/fetch_calibration_*.py`), the threshold measurement
-(`scripts/ocr_{spike,common,calibration}.py`), a 143-page corpus
+(`scripts/ocr_{spike,common,calibration}.py`), a 135-page corpus
 (`tests/fixtures/ocr-calibration/manifest.json`), tests, and docs. Its CI showed three failing
 checks: the dependency audit (already fixed on `main` by #117), a Semgrep finding I introduced
 in a test stub (fixed locally, not pushed), and SonarCloud taint findings (false positives,
@@ -425,6 +425,20 @@ three work read-only; none triggers CI, a Greptile review, or a merge.
   absolute path. Two tests had been patching `BACKOFF_S` on the fetcher instead of the module that
   sleeps, so the suite spent 75 seconds asleep, and one running-head assertion iterated an empty
   list and could never fail.
+- **Table refusal round** (this commit): the full review found that wikitext tables passed
+  through the normaliser as reference words. Four pages carried five table sections, and their
+  markup (`{|`, `|-`, `|colspan=2`, style attributes) scored as omissions: 628 of the pooled
+  errors were phantom, and Chartism's 52.82% catch was mostly markup. One page's table is split
+  across its header, footer, and body, so converting it would mean guessing where a cell ends;
+  the normaliser now refuses `{|` with its page, as the parent plan requires for constructs it
+  cannot place. The corpus drops the four affected pages, and with them the *Last Cruise of the
+  Spitfire* book, because its remaining four pages would fall below the five-page minimum. That
+  leaves 17 books and 135 pages, still above the corpus gates; the 1900-1920 band keeps six
+  books. The same round refuses external links and magic words and treats a horizontal rule as
+  a line break, none of which occur in the corpus, and reads a numbered parameter (`2=`) as
+  positional instead of inventing `2=text`. Re-measured: cutoff 0.9313, calibration catch
+  69.01% (67.83-70.16), 6079 errors, 24.70% flagged; spike unchanged at 30.47%; six books below
+  the bound, Chartism having left it. The verdict is unchanged.
 - **Phase F** (commit `4b1ea06`): findings 7 and 8. `--pack-images` is registered and packs the
   restored corpus into one deterministic archive — sorted names, fixed timestamps and owners, no
   gzip clock — after hashing every image against its pin, and it leaves no archive behind when a
@@ -445,5 +459,5 @@ three work read-only; none triggers CI, a Greptile review, or a merge.
   normaliser tests moved to `tests/test_fetch_calibration_normaliser.py`. `test_fetch_calibration_set.py`
   came back under the cap; `ocr_calibration.py` (727) and `test_ocr_calibration.py` (657) carry
   justified `# policy:file-size` markers for one pipeline and its test surface, and a follow-up
-  below records the split that would remove the second marker. Verified byte-identical: all 429 reference sections across the 143
+  below records the split that would remove the second marker. Verified byte-identical: all 405 reference sections across the 135
   pinned pages still hash to their manifest values.
