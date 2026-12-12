@@ -314,7 +314,7 @@ def _strip_comments(text: str) -> str:
     return "".join(out)
 
 
-def _shield_literal(text: str, start: int = 0) -> tuple[str, list[str]]:
+def _shield_literal(text: str, start: int = 0, keep_markup: bool = False) -> tuple[str, list[str]]:
     """Set nowiki spans aside and drop comments, in the order the page writes them.
 
     The two constructs decide each other. A `<nowiki>` opener inside a comment is not an
@@ -323,8 +323,10 @@ def _shield_literal(text: str, start: int = 0) -> tuple[str, list[str]]:
     prints, and shielding first would let a comment's `<nowiki>` swallow the text after it.
 
     ``start`` continues the placeholder numbering past spans a caller already holds, so two
-    sets cannot collide. An unclosed comment runs to the end, as it does in HTML; an unclosed
-    nowiki is left as text, where the tag rules print nothing for it.
+    sets cannot collide. ``keep_markup`` holds the whole span, tags included, for a caller that
+    will hand the text on to be normalised again; otherwise only the printed contents are held.
+    An unclosed comment runs to the end, as it does in HTML; an unclosed nowiki is left as
+    text, where the tag rules print nothing for it.
     """
     literal: list[str] = []
     out: list[str] = []
@@ -341,7 +343,11 @@ def _shield_literal(text: str, start: int = 0) -> tuple[str, list[str]]:
                 out.append(text[nowiki.start() : nowiki.end()])
                 cursor = nowiki.end()
                 continue
-            literal.append(text[nowiki.end() : closing.start()])
+            literal.append(
+                text[nowiki.start() : closing.end()]
+                if keep_markup
+                else text[nowiki.end() : closing.start()]
+            )
             out.append(chr(0xE000 + start + len(literal) - 1))
             cursor = closing.end()
         elif comment != -1:
@@ -401,6 +407,13 @@ def _replace_tag(body: str) -> str:
     return " "
 
 
+def _restore_literal(text: str, literal: list[str]) -> str:
+    """Put shielded spans back in place of the placeholders a scan left behind."""
+    for index, original in enumerate(literal):
+        text = text.replace(chr(0xE000 + index), original)
+    return text
+
+
 def _normalise_text(
     text: str, include_running_heads: bool = False, literal: list[str] | None = None
 ) -> str:
@@ -418,8 +431,7 @@ def _normalise_text(
         raise CalibrationError("unsupported template remains after normalisation")
     text = _replace_tags(text, _replace_tag)
     text = _decode_entities(text)
-    for index, original in enumerate(literal):
-        text = text.replace(chr(0xE000 + index), original)
+    text = _restore_literal(text, literal)
     text = fold_printed_text(text)
     return " ".join(text.split())
 
@@ -454,11 +466,16 @@ def split_reference_sections(text: str) -> tuple[str, str, str]:
     Wikisource emits now: the page quality and the running head live together in a single
     noinclude, and that running head can be printed at either edge, so the one section is
     used as both the header and the footer. Three or more sections are not a shape this
-    normaliser can read, so the page is refused rather than guessed at.
+    normaliser can read, so the page is refused rather than guessed at. A `<noinclude>`
+    written inside a `<nowiki>` span is text the page prints, not a section marker, so spans
+    are set aside before the sections are found and put back into the piece that holds them.
     """
     text = _strip_comments(text)
-    sections = NOINCLUDE_SECTION_RE.findall(text)
-    body = NOINCLUDE_RE.sub("\n", text)
+    text, literal = _shield_literal(text, keep_markup=True)
+    sections = [
+        _restore_literal(section, literal) for section in NOINCLUDE_SECTION_RE.findall(text)
+    ]
+    body = _restore_literal(NOINCLUDE_RE.sub("\n", text), literal)
     non_empty = [section for section in sections if section.strip()]
     if len(non_empty) not in ALLOWED_SECTION_COUNTS:
         raise CalibrationError("page has an unexpected noinclude section count")

@@ -83,6 +83,18 @@ class ModernWikisourceMarkup(unittest.TestCase):
             "10 CHAPTER I. CONDITION-OF-ENGLAND QUESTION. 10",
         )
 
+    def test_a_noinclude_inside_nowiki_is_text_not_a_section(self) -> None:
+        """A span prints its contents, so a marker written inside one does not split the page."""
+        header, body, footer = cal.split_reference_sections(
+            "body<nowiki><noinclude>head</noinclude></nowiki>end"
+        )
+        self.assertEqual((header, footer), ("", ""))
+        self.assertEqual(cal.normalise_reference(body), "body<noinclude>head</noinclude>end")
+        self.assertEqual(
+            cal.normalise_reference("body<nowiki><noinclude>head</noinclude></nowiki>end"),
+            "body<noinclude>head</noinclude>end",
+        )
+
     def test_three_noinline_sections_are_still_refused(self) -> None:
         with self.assertRaisesRegex(cal.CalibrationError, "unexpected noinclude"):
             cal.split_reference_sections(
