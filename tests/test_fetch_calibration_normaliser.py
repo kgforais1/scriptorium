@@ -150,6 +150,13 @@ class ReferenceNormalisation(unittest.TestCase):
             cal.normalise_reference("{{hws}}")
         self.assertEqual(cal.normalise_reference("{{hws|}}"), "-")
 
+    def test_a_trailing_pipe_does_not_change_a_sized_tail(self) -> None:
+        """`{{right|5|2em|}}` and `{{di|K|4.5em|}}` still print their text, not a refusal."""
+        self.assertEqual(cal.normalise_reference("{{right|5|2em|}}"), "5")
+        self.assertEqual(cal.normalise_reference("{{di|K|4.5em|}}"), "K")
+        # An internal empty field is a position, so an empty text still prints nothing.
+        self.assertEqual(cal.normalise_reference("{{right||2em}}"), "")
+
     def test_a_trailing_pipe_does_not_add_a_running_head_field(self) -> None:
         """Three filled fields are a running head; a fourth is refused."""
         self.assertEqual(

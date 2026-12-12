@@ -28,12 +28,14 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Drop the openjpeg-sys patch** — `src-tauri/Cargo.toml` patches `openjpeg-sys` 1.0.12 to a fork commit that bundles OpenJPEG 2.5.4 (fixes CVE-2025-54874). Upstream PR [Enet4/openjpeg-sys#5](https://github.com/Enet4/openjpeg-sys/pull/5) asks for a release with 2.5.4. When one ships, bump the crate, delete the `[patch.crates-io]` block, and update `THIRD_PARTY_NOTICES.md`.
 - **Calibration reference: figure captions** — `{{fis|caption=...}}` prints a caption under a figure, but the reader treats `fis` as furniture and drops it, so a caption would be lost from the reference. No page in the committed 135-page corpus uses one. Fix by giving `fis` a caption-printing rule when a calibration page that carries one is added. See
   [`scripts/fetch_calibration_common.py`](scripts/fetch_calibration_common.py) `METADATA_TEMPLATES` and [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py) `_printed_word`.
-- **Calibration reference: positional-field order** — a plain template field after an explicit
-  `1=` takes the next slot, so `{{fs|1=180%|AN INDEX}}` prints `AN INDEX` where MediaWiki prints
-  nothing; a negative or fractional name such as `-1=` or `0.5=` is passed through as text; and
-  `0001=` is refused where MediaWiki reads it as position 1. No page in the committed 135-page
-  corpus uses any of these shapes. Fix by counting plain fields against the numbered ones and by
-  normalising a leading-zero name before the bound. See
+- **Calibration reference: parameter-name edge shapes** — `_template_fields` numbers bare
+  fields independently and keeps empty positions, which matches MediaWiki for every shape the
+  corpus uses. Three name shapes still differ: `-1=` and `0.5=` are passed through as text where
+  MediaWiki reads a name, `0001=` is refused where MediaWiki reads position 1, and a template
+  whose own source prints an unguarded `{{{n}}}` fallback (as `fs` does when its text parameter is
+  unset) resolves to nothing here rather than to that fallback. No page in the committed 135-page
+  corpus uses any of them. Fix by normalising a leading-zero name before the bound and treating a
+  signed or fractional name as a name. See
   [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py)
   `_template_fields`.
 - **Cap decoded scan size** — Cap decoded scan size (createImageBitmap resize) so huge scans don't spike memory — CodeRabbit #68.

@@ -211,29 +211,28 @@ def _filled_count(fields: list[str]) -> int:
 
 def _sized_template_text(name: str, positional: list[str]) -> str:
     """Return the text a sized wrapper prints, whose text sits first or last."""
+    # A trailing pipe adds an empty last field that carries nothing, so every shape below
+    # reads the fields that carry text. Internal empty positions stay where they are.
+    trimmed = _without_trailing_empty(positional)
     if name in SIZE_FIRST_TEMPLATES:
         # `{{fs|180%|AN INDEX}}` sizes the second field; with only a size there is no text.
-        # A trailing pipe is an empty last field, so it does not add a parameter.
-        trimmed = _without_trailing_empty(positional)
         if len(trimmed) > 2:
             raise CalibrationError(f"template {{{{{name}}}}} has unsupported parameters")
         return trimmed[1] if len(trimmed) > 1 else ""
     if name in RUNNING_HEAD_TEMPLATES:
-        # A trailing pipe is an empty third field, not a fourth parameter, so the limit
-        # counts the fields that carry something.
         if _filled_count(positional) > 3:
             raise CalibrationError("running-head template has too many fields")
         return " ".join(positional)
     if (
         name in DROP_INITIAL_TEMPLATES
-        and len(positional) == 2
-        and DROP_INITIAL_SIZE_RE.match(positional[1])
+        and len(trimmed) == 2
+        and DROP_INITIAL_SIZE_RE.match(trimmed[1])
     ):
         # `{{di|K|4.5em}}`: the letter is the text, the second field is its size.
-        return positional[0]
-    if name in TRAILING_SIZE_TEMPLATES and len(positional) == 2 and SIZE_RE.match(positional[1]):
+        return trimmed[0]
+    if name in TRAILING_SIZE_TEMPLATES and len(trimmed) == 2 and SIZE_RE.match(trimmed[1]):
         # `{{right|5|2em}}`: the text is first, the second field is its size.
-        return positional[0]
+        return trimmed[0]
     # A field the page left empty carries no text, so only a second *filled* field is
     # something this wrapper would have to guess at.
     if _filled_count(positional) > 1:
