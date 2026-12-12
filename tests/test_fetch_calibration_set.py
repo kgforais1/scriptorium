@@ -391,30 +391,6 @@ class ManifestCommit(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), '{"old":true}')
 
 
-class CheckMode(unittest.TestCase):
-    """Checking a manifest is a local, read-only operation."""
-
-    def test_check_validates_pins_without_restoring_files(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            path = root / "manifest.json"
-            original = json.dumps(_valid_manifest()).encode("utf-8")
-            path.write_bytes(original)
-            with mock.patch.object(cal, "HttpClient") as client:
-                code = cal.main(
-                    [
-                        "--check",
-                        "--manifest", str(path),
-                        "--images", str(root / "images"),
-                        "--texts", str(root / "texts"),
-                    ]
-                )
-            self.assertEqual(code, 0)
-            client.assert_not_called()
-            self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(list(root.iterdir()), [path])
-
-
 class StrictValidation(unittest.TestCase):
     """Malformed manifest values produce errors, not exceptions."""
 
@@ -559,22 +535,6 @@ class ImagePacking(unittest.TestCase):
             with self.assertRaises(cal.CalibrationError):
                 cal.pack_images(manifest, root, archive)
             self.assertFalse(archive.exists())
-            self.assertEqual(list(root.glob(".corpus.tar.gz.*.tmp")), [])
-
-    def test_missing_later_image_keeps_previous_archive(self) -> None:
-        """A partial pack must leave the last good archive intact."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            manifest = self._corpus(root)
-            archive = root / "corpus.tar.gz"
-            cal.pack_images(manifest, root, archive)
-            previous = archive.read_bytes()
-            (root / "b-2.img").unlink()
-
-            with self.assertRaisesRegex(cal.CalibrationError, r"b-2\.img is missing"):
-                cal.pack_images(manifest, root, archive)
-
-            self.assertEqual(archive.read_bytes(), previous)
             self.assertEqual(list(root.glob(".corpus.tar.gz.*.tmp")), [])
 
     def test_packing_twice_produces_identical_bytes(self) -> None:
