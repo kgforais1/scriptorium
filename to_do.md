@@ -41,9 +41,13 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   book, with a user-adjustable threshold that re-renders the stored `conf` values (no re-OCR).
   The measured cutoff is a starting point, not a default. Decision recorded 2026-12-12.
 - **OCR second-signal evaluation** — measure a lexicon/OOV flag first, then line-level
-  confidence and a second run or engine (average confidence, words one misses that the other
-  writes, and disagreements) against the committed 135-page corpus. Ship only what passes the
-  same catch/flag reporting.
+  confidence and a second method: another Tesseract configuration (`tessdata_best`, PSM or
+  preprocessing) or an engine such as PaddleOCR or EasyOCR. For the second method, score the hard
+  pages (Dulac, small caps, decorative type) on CER/WER, its incremental catch and flags over
+  confidence, runtime, binary size, licence, and language coverage; compare an offline
+  cross-check with bundling it. The engine comparison also covers average confidence, words one
+  misses that the other writes, and disagreements. Ship only what passes the same catch/flag
+  reporting.
 - **Packaged-app smoke test for #116** — open the largest realistic book in the packaged app,
   turn and save, reopen it, and run OCR; report the result. Phase H of the archived calibration
   plan; the caveat stays open until it runs.

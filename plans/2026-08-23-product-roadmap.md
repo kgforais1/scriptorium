@@ -171,6 +171,10 @@ and M2d page export with embedded text.
 
 - [ ] Author mode: draw region on page (`xywh` or polygon, in normalized page coordinates)
 - [ ] Attach lore popup content (markdown/HTML, images, links)
+- [ ] Internal links in notes: an annotation body may link to another page in the same book
+      (`scriptorium:page/<n>`, or an equivalent the annotation renderer resolves), and the same
+      target survives `annotations.json` export. Sanitize link markup; page numbers are stable,
+      book paths are not.
 - [ ] Long-press on touch / click on desktop → popup
 - [ ] Expandable annotations: a marker opens a short note, which expands into the full notes
       panel (long text, images, links); keyboard and screen-reader operable per `design/DESIGN.md`
