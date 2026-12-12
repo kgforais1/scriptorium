@@ -91,7 +91,7 @@ def _template_end(text: str, start: int) -> int:
             return cursor
 
 
-def _replace_templates(text: str, replace: Callable[[str, str], str]) -> str:
+def _replace_templates(text: str, replace: Callable[[str, str | None], str]) -> str:
     """Replace every template, outermost first, without a backtracking pattern."""
     output: list[str] = []
     cursor = 0
@@ -106,8 +106,8 @@ def _replace_templates(text: str, replace: Callable[[str, str], str]) -> str:
         # A nested template is part of the outer one's parameters, so it is normalised
         # first and then read as a positional field of the template that holds it.
         content = _replace_templates(content, replace)
-        name, _, parameters = content.partition("|")
-        output.append(replace(name, parameters))
+        name, separator, parameters = content.partition("|")
+        output.append(replace(name, parameters if separator else None))
         cursor = end
 
 
@@ -118,44 +118,47 @@ def _parameter_number(name: str) -> int | None:
     is a name. The number is bounded because fetched text decides it: a field named
     `999999999=` would otherwise allocate a list that long before anything looked at it.
     """
-    if not name.isdigit():
+    if not (name.isascii() and name.isdigit()):
         return None
     if len(name) > len(str(MAX_TEMPLATE_POSITION)) or int(name) > MAX_TEMPLATE_POSITION:
         raise CalibrationError(f"template parameter number {name} is out of range")
     return int(name) if int(name) > 0 else None
 
 
-def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
+def _template_fields(raw_parameters: str | None) -> tuple[list[str], list[str]]:
     """Split template parameters into positional fields and style names.
 
     `1=` is the first positional parameter spelled out, so `{{c|1=text}}` carries text just
     as `{{c|text}}` does. Every other named parameter on these wrapper templates is layout:
     a width, an alignment, an alt text, and so on.
+
+    A bare field is numbered by its own count, as MediaWiki does, so an explicit `2=` does
+    not push a later bare field to position three. A bare field that is empty keeps its
+    position: `{{fs|180%||replacement}}` has three fields, not two.
     """
+    if raw_parameters is None:
+        # `{{c}}` has no parameters; `{{c|}}` has one, and it is empty.
+        return [], []
     fields = [field.strip() for field in raw_parameters.split("|")]
     slots: dict[int, str] = {}
     named = []
     next_plain = 1
     for field in fields:
-        if not field:
-            continue
         name, sep, value = field.partition("=")
-        # A parameter name is an identifier. Anything else that happens to contain `=` is
-        # text carrying an attribute, such as `<poem style="font-size:smaller">`, so the
-        # whole field is text. `1=` is the first positional parameter spelled out.
-        number = _parameter_number(name.strip()) if sep else None
+        if not sep:
+            slots[next_plain] = field
+            next_plain += 1
+            continue
+        number = _parameter_number(name.strip())
         if number is not None:
             slots[number] = value.strip()
-        elif sep and (PARAMETER_NAME_RE.fullmatch(name.strip()) or name.strip().isdigit()):
+        elif PARAMETER_NAME_RE.fullmatch(name.strip()) or name.strip().isdigit():
             # `0=` is a name rather than a position, and a wrapper that does not take it
             # refuses the page instead of printing `0=value` as though the page said so.
             named.append(name.strip())
         else:
-            # A bare field takes the next position no numbered field has claimed. A field
-            # written `2=` is claimed even when it is empty, so a later bare field does not
-            # slide into it and change what the page printed.
-            while next_plain in slots:
-                next_plain += 1
+            # Text carrying an attribute, such as `<poem style="font-size:smaller">`, is a
+            # bare field rather than a parameter name.
             slots[next_plain] = field
             next_plain += 1
     if not slots:
@@ -193,15 +196,32 @@ def _printed_word(name: str, positional: list[str]) -> str | None:
     return None
 
 
+def _without_trailing_empty(fields: list[str]) -> list[str]:
+    """Drop the empty fields a trailing pipe leaves; they carry no text."""
+    trimmed = fields[:]
+    while trimmed and not trimmed[-1]:
+        trimmed.pop()
+    return trimmed
+
+
+def _filled_count(fields: list[str]) -> int:
+    """The number of fields that carry text."""
+    return len([item for item in fields if item])
+
+
 def _sized_template_text(name: str, positional: list[str]) -> str:
     """Return the text a sized wrapper prints, whose text sits first or last."""
     if name in SIZE_FIRST_TEMPLATES:
-        # `{{fs|180%|AN INDEX}}` sizes the text it carries, so the text comes last.
-        if len(positional) > 2:
+        # `{{fs|180%|AN INDEX}}` sizes the second field; with only a size there is no text.
+        # A trailing pipe is an empty last field, so it does not add a parameter.
+        trimmed = _without_trailing_empty(positional)
+        if len(trimmed) > 2:
             raise CalibrationError(f"template {{{{{name}}}}} has unsupported parameters")
-        return positional[-1] if positional else ""
+        return trimmed[1] if len(trimmed) > 1 else ""
     if name in RUNNING_HEAD_TEMPLATES:
-        if len(positional) > 3:
+        # A trailing pipe is an empty third field, not a fourth parameter, so the limit
+        # counts the fields that carry something.
+        if _filled_count(positional) > 3:
             raise CalibrationError("running-head template has too many fields")
         return " ".join(positional)
     if (
@@ -214,12 +234,14 @@ def _sized_template_text(name: str, positional: list[str]) -> str:
     if name in TRAILING_SIZE_TEMPLATES and len(positional) == 2 and SIZE_RE.match(positional[1]):
         # `{{right|5|2em}}`: the text is first, the second field is its size.
         return positional[0]
-    if len(positional) > 1:
+    # A field the page left empty carries no text, so only a second *filled* field is
+    # something this wrapper would have to guess at.
+    if _filled_count(positional) > 1:
         raise CalibrationError(f"template {{{{{name}}}}} has unsupported parameters")
     return positional[0] if positional else ""
 
 
-def _visible_template_text(name: str, raw_parameters: str) -> str:
+def _visible_template_text(name: str, raw_parameters: str | None) -> str:
     """Return a supported template's visible text or reject the form."""
     positional, named = _template_fields(raw_parameters)
     if any(item not in STYLE_PARAMETERS for item in named):
@@ -444,10 +466,10 @@ def _shield_literal(text: str, start: int = 0, keep_markup: bool = False) -> tup
     return "".join(out), literal
 
 
-def _template_replacer(include_running_heads: bool) -> Callable[[str, str], str]:
+def _template_replacer(include_running_heads: bool) -> Callable[[str, str | None], str]:
     """Return the rule that decides what one template contributes."""
 
-    def replace_template(raw_name: str, raw_parameters: str) -> str:
+    def replace_template(raw_name: str, raw_parameters: str | None) -> str:
         """Unwrap visible-text templates and drop the ones that print nothing."""
         name = raw_name.strip().lower()
         if name not in ALLOWED_TEMPLATES:

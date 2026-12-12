@@ -107,9 +107,8 @@ class ReferenceNormalisation(unittest.TestCase):
         self.assertEqual(cal.normalise_reference("{{right|1=1|2=5}}"), "1")
 
     def test_an_explicitly_empty_field_is_not_a_gap(self) -> None:
-        """`2=` is a position the page left blank, so a later plain field goes past it."""
-        with self.assertRaisesRegex(cal.CalibrationError, "unsupported parameters"):
-            cal.normalise_reference("{{fs|1=180%|2=|replacement}}")
+        """`2=` is a position the page left blank, so the plain field takes position one."""
+        self.assertEqual(cal.normalise_reference("{{fs|1=180%|2=|replacement}}"), "")
 
     def test_an_out_of_range_parameter_number_is_refused(self) -> None:
         """Fetched text decides the number, so it must not size an allocation."""
@@ -122,10 +121,47 @@ class ReferenceNormalisation(unittest.TestCase):
         """`{{fs|2=AN INDEX|180%}}` puts the plain size in the empty first slot."""
         self.assertEqual(cal.normalise_reference("{{fs|2=AN INDEX|180%}}"), "AN INDEX")
 
-    def test_a_gap_left_by_a_numbered_parameter_is_not_closed(self) -> None:
-        """`{{c|2=hello}}` leaves the first field empty, so the wrapper refuses the page."""
+    def test_a_gap_left_by_a_numbered_parameter_prints_nothing(self) -> None:
+        """`{{c|2=hello}}` leaves the first field empty, and the wrapper prints that field."""
+        self.assertEqual(cal.normalise_reference("{{c|2=hello}}"), "")
+
+    def test_an_unnamed_field_is_counted_separately_from_numbered_ones(self) -> None:
+        """A bare field is the first bare field, as MediaWiki numbers it, not the next slot.
+
+        It is assigned last, so it overwrites an explicit `1=` that came before it.
+        """
+        self.assertEqual(cal.normalise_reference("{{fs|1=180%|AN INDEX}}"), "")
+        self.assertEqual(cal.normalise_reference("{{fs|2=AN INDEX|180%}}"), "AN INDEX")
+
+    def test_an_empty_bare_field_keeps_its_position(self) -> None:
+        """`{{fs|180%||replacement}}` has three fields, so the wrapper refuses rather than
+        printing `replacement` as though it were the text."""
         with self.assertRaisesRegex(cal.CalibrationError, "unsupported parameters"):
-            cal.normalise_reference("{{c|2=hello}}")
+            cal.normalise_reference("{{fs|180%||replacement}}")
+        self.assertEqual(cal.normalise_reference("{{fs|180%|text|}}"), "text")
+
+    def test_a_template_without_a_separator_has_no_parameters(self) -> None:
+        """`{{c}}` passes no parameter string; `{{c|}}` passes one empty field."""
+        self.assertEqual(cal._template_fields(None), ([], []))
+        self.assertEqual(cal._template_fields(""), ([""], []))
+        # The difference is visible where a template needs a word: no field at all is a
+        # refusal, an empty field is a word of nothing.
+        with self.assertRaisesRegex(cal.CalibrationError, "no word"):
+            cal.normalise_reference("{{hws}}")
+        self.assertEqual(cal.normalise_reference("{{hws|}}"), "-")
+
+    def test_a_trailing_pipe_does_not_add_a_running_head_field(self) -> None:
+        """Three filled fields are a running head; a fourth is refused."""
+        self.assertEqual(
+            cal.normalise_reference("{{rh|a|b|c|}}", include_running_heads=True), "a b c"
+        )
+        with self.assertRaisesRegex(cal.CalibrationError, "too many fields"):
+            cal.normalise_reference("{{rh|a|b|c|d}}", include_running_heads=True)
+
+    def test_a_non_ascii_digit_name_is_not_a_position(self) -> None:
+        """A superscript is a digit to `str` but not to `int`, so it must not reach one."""
+        with self.assertRaises(cal.CalibrationError):
+            cal.normalise_reference("{{c|\u00b2=z}}")
 
     def test_a_zero_numbered_parameter_is_a_name(self) -> None:
         """`0=` is a parameter name, not a position, so no text is invented for it."""
