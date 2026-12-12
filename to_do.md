@@ -37,6 +37,13 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   signed or fractional name as a name. See
   [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py)
   `_template_fields`.
+- **M2c: highlighting controls** — low-confidence highlighting ships off by default, per
+  book, with a user-adjustable threshold that re-renders the stored `conf` values (no re-OCR).
+  The measured cutoff is a starting point, not a default. Decision recorded 2026-12-12.
+- **OCR second-signal evaluation** — measure a lexicon/OOV flag first, then line-level
+  confidence and a second run or engine (average confidence, words one misses that the other
+  writes, and disagreements) against the committed 135-page corpus. Ship only what passes the
+  same catch/flag reporting.
 - **Packaged-app smoke test for #116** — open the largest realistic book in the packaged app,
   turn and save, reopen it, and run OCR; report the result. Phase H of the archived calibration
   plan; the caveat stays open until it runs.

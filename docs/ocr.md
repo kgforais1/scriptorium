@@ -281,6 +281,12 @@ The other two cases do not apply: the cutoff catches 4195 errors, and the calibr
 does not include zero. The flagged-word rate is reported because the method asks for it, not
 because it blocks adoption: at this cutoff 24.70% of all OCR words would be flagged for review.
 
+**Decision (2026-12-12): the cutoff is not adopted as a global default.** M2c ships
+low-confidence highlighting **off by default**, **per book**, with a sensitivity control that
+re-renders the stored per-word `conf` values; changing it never re-runs OCR. The measured value
+is the starting point for that control, not a constant the app applies. The four escalation
+cases above were reported to the user, and this is the outcome.
+
 Two earlier runs were recorded here and both were wrong, for different reasons. The first, at
 0.9454, counted printed words the reference normaliser was discarding as OCR errors: it reported
 8157 errors and a 31.21% flagged rate. The second, at 0.9324, fixed that but still aligned with

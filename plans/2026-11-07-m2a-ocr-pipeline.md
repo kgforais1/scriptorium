@@ -670,8 +670,16 @@ Highlighting can only flag words the OCR wrote. A word it left out has nothing t
 user-docs section on OCR weak spots says so, and tells the curator to compare a page with its
 scan rather than rely on the highlights alone.
 
-`docs/ocr.md` records the result, and M2c takes the threshold from it. The per-book reporting
-and the curator's own setting in M2c stay as described above.
+`docs/ocr.md` records the result. The measured cutoff is not adopted as a global default: M2c
+ships highlighting off by default, per book, with a user-adjustable threshold that re-renders
+the stored `conf` values and never re-runs OCR. The measured value is the starting point for
+that control. The four escalation cases were reported to the user on 2026-12-12, and the
+outcome was no global adoption.
+
+A second signal is evaluated separately — a lexicon/OOV check, line-level confidence, or a
+second OCR run or engine (average confidence, words one misses that the other writes, and
+disagreements). It ships only after passing the same catch/flag reporting on the same corpus.
+The candidate list is in [`to_do.md`](../to_do.md).
 
 ### Errors
 
