@@ -30,7 +30,7 @@ Internal / developer-facing changes that do not belong in the public
   table spans header, footer, and body, so cell boundaries cannot be known — which leaves 17
   books and 135 pages; numbered and empty template fields follow MediaWiki's own numbering; and
   a trailing pipe no longer changes what a sized wrapper prints. The recorded measurement is
-  cutoff 0.9313, calibration catch 69.01% (67.83–70.02), spike catch 30.47% (24.92–36.66), six
+  cutoff 0.9313, calibration catch 69.01% (67.83–70.16), spike catch 30.47% (24.92–36.66), six
   books below the calibration bound, and the verdict that the threshold does not hold.
 
 - The OCR book scorer rejects non-object layers, reports JSON write errors on stderr with exit
