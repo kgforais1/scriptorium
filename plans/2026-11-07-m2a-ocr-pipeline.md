@@ -679,7 +679,9 @@ outcome was no global adoption.
 A second signal is evaluated separately — a lexicon/OOV check, line-level confidence, or a
 second OCR run or engine (average confidence, words one misses that the other writes, and
 disagreements). It ships only after passing the same catch/flag reporting on the same corpus.
-The candidate list is in [`to_do.md`](../to_do.md).
+The lexicon candidate was measured on 2026-12-12 and did not improve the signal: it is redundant
+with confidence and adds false positives (see `docs/ocr.md`). The candidate list is in
+[`to_do.md`](../to_do.md).
 
 ### Errors
 

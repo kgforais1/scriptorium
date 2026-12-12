@@ -40,14 +40,15 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **M2c: highlighting controls** — low-confidence highlighting ships off by default, per
   book, with a user-adjustable threshold that re-renders the stored `conf` values (no re-OCR).
   The measured cutoff is a starting point, not a default. Decision recorded 2026-12-12.
-- **OCR second-signal evaluation** — measure a lexicon/OOV flag first, then line-level
-  confidence and a second method: another Tesseract configuration (`tessdata_best`, PSM or
-  preprocessing) or an engine such as PaddleOCR or EasyOCR. For the second method, score the hard
-  pages (Dulac, small caps, decorative type) on CER/WER, its incremental catch and flags over
-  confidence, runtime, binary size, licence, and language coverage; compare an offline
-  cross-check with bundling it. The engine comparison also covers average confidence, words one
-  misses that the other writes, and disagreements. Ship only what passes the same catch/flag
-  reporting.
+- **OCR second-signal evaluation** — the lexicon/OOV check was measured (2026-12-12) and does
+  not earn a place: it is redundant with confidence and adds false positives (see
+  [docs/ocr.md](docs/ocr.md#second-signals)). Next: line-level confidence and a second method —
+  another Tesseract configuration (`tessdata_best`, PSM or preprocessing) or an engine such as
+  PaddleOCR or EasyOCR. For the second method, score the hard pages (Dulac, small caps,
+  decorative type) on CER/WER, its incremental catch and flags over confidence, runtime, binary
+  size, licence, and language coverage; compare an offline cross-check with bundling it. The
+  engine comparison also covers average confidence, words one misses that the other writes, and
+  disagreements. Ship only what passes the same catch/flag reporting.
 - **Packaged-app smoke test for #116** — open the largest realistic book in the packaged app,
   turn and save, reopen it, and run OCR; report the result. Phase H of the archived calibration
   plan; the caveat stays open until it runs.
