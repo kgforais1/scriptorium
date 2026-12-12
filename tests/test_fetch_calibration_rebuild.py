@@ -639,6 +639,25 @@ class RebuildFromPins(unittest.TestCase):
             with self.assertRaisesRegex(cal.CalibrationError, "must be an object"):
                 cal.apply_receipt({"books": manifest["books"], "pages": [123]}, forged, root)
 
+    def test_either_changed_upload_field_refuses_the_page_before_writing(self) -> None:
+        """A timestamp or SHA-1 mismatch invalidates the pin even with a cached image."""
+        for key, value in (("timestamp", "2030-01-01T00:00:00Z"), ("sha1", "b" * 40)):
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                manifest = self._manifest(root, body="original pinned body")
+                record = manifest["pages"][0]
+                body = root / record["body_text_file"]
+                commons = {
+                    "timestamp": record["upload_timestamp"],
+                    "sha1": record["scan_sha1"],
+                    "thumburl": record["thumb_url"],
+                    key: value,
+                }
+                with mock.patch.object(rebuild_module, "query_commons", return_value=commons):
+                    with self.assertRaisesRegex(cal.CalibrationError, "Page:book-1/1.*pinned upload"):
+                        self._rebuild(manifest, tmp)
+                self.assertEqual(body.read_text(encoding="utf-8"), "original pinned body\n")
+
     def test_a_good_image_is_kept_and_never_re_downloaded(self) -> None:
         """An image that already hashes to its pin is kept, so nothing is fetched again."""
         with tempfile.TemporaryDirectory() as tmp:

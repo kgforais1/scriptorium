@@ -198,6 +198,67 @@ class CalibrationRun(unittest.TestCase):
         self.assertIsNone(result["spike"]["overall"]["flagged_rate"])
         self.assertIn("N/A", cal.format_calibration_report(result))
 
+    def test_cli_reports_spike_pages_at_the_calibration_cutoff(self) -> None:
+        """The spike set uses the learned cutoff and counts an omission as a miss."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._manifest(root, "the cot sat", 0.9)
+            report = root / "report.json"
+            truth = root / "truth"
+            truth.mkdir()
+            (truth / "spike-book-0001.txt").write_text("the cat slept", encoding="utf-8")
+            images = root / "images"
+            spike_image = images / "spike-book" / "jpg" / "0001.jpg"
+            spike_image.parent.mkdir(parents=True)
+            spike_image.touch()
+
+            words_by_image = {
+                root / "scan-1.img": [_word("the", 0.9), _word("cot", 0.2), _word("sat", 0.9)],
+                spike_image: [_word("the", 0.1), _word("cot", 0.9)],
+            }
+            reader = mock.Mock(side_effect=words_by_image.__getitem__)
+            load_pages = cal.load_pages
+            out = io.StringIO()
+            with (
+                _calibration(root, reader, validator=[]),
+                mock.patch.object(cal, "load_pages", load_pages),
+                mock.patch.object(cal, "DEFAULT_TRUTH", truth),
+                mock.patch.object(cal, "DEFAULT_CORPUS", images),
+                redirect_stdout(out),
+            ):
+                spike.main(
+                    [
+                        "--calibration", str(manifest),
+                        "--json", str(report),
+                        "--truth", str(root / "unused-truth"),
+                        "--corpus", str(root / "unused-images"),
+                    ]
+                )
+
+            self.assertEqual(
+                reader.call_args_list, [mock.call(root / "scan-1.img"), mock.call(spike_image)]
+            )
+            result = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(result["threshold"], 0.9)
+            row = result["spike"]["overall"]
+            self.assertEqual((row["tp"], row["fn"], row["fp"]), (0, 2, 1))
+            self.assertEqual((row["catch_rate"], row["flagged_rate"]), (0.0, 0.5))
+            self.assertEqual(result["spike"]["books"][0]["book"], "spike-book")
+            self.assertIn("Chosen threshold: 0.9000", out.getvalue())
+
+    def test_missing_spike_image_is_reported_before_any_spike_ocr(self) -> None:
+        """A partial spike inventory must not yield a comparison report."""
+        reader = mock.Mock()
+        with mock.patch.object(cal, "load_pages", return_value=([], [Path("missing.jpg")])):
+            with self.assertRaisesRegex(spike.BookScoreError, r"1 spike page image\(s\) missing"):
+                cal.score_spike_pages(reader, 0.9)
+        reader.assert_not_called()
+
+    def test_empty_ocr_set_cannot_choose_a_cutoff(self) -> None:
+        """With only omissions there are no observed confidences to compare."""
+        with self.assertRaisesRegex(spike.BookScoreError, "produced no OCR words"):
+            self._run([], [])
+
     def test_running_head_text_is_not_scored_as_a_body_error(self) -> None:
         """A footer page number on its own OCR line is furniture, not a body omission."""
         overall = self._run_entries(
@@ -373,6 +434,21 @@ class CalibrationRun(unittest.TestCase):
             with _calibration(root):
                 with self.assertRaisesRegex(spike.BookScoreError, "not JSON"):
                     cal.score_calibration(manifest, ocr_page=script, validator=lambda manifest: [])
+
+    def test_score_calibration_rejects_malformed_ocr_words(self) -> None:
+        """Invalid confidence or line values must fail with the affected image named."""
+        for field in ("conf", "line"):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                manifest = self._manifest(root, "the cat sat", 0.9)
+                words = _line(("the", 0.9), ("cat", 0.9), ("sat", 0.9))
+                words[-1][field] = "invalid"
+                script = _fake_ocr_page(root, _dev_page(words))
+                with _calibration(root):
+                    with self.assertRaisesRegex(
+                        spike.BookScoreError, r"scan-1\.img has a malformed word"
+                    ):
+                        cal.score_calibration(manifest, ocr_page=script, validator=lambda _: [])
 
     def test_missing_ocr_page_binary_is_a_clear_error(self) -> None:
         """Naming an `ocr_page` that does not exist stops before the first page."""

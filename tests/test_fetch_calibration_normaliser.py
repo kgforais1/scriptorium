@@ -374,6 +374,20 @@ class ReferenceWriter(unittest.TestCase):
         self.assertEqual(body.strip(), "<!-- x -->body")
 
 
+    def test_empty_body_does_not_publish_reference_sections(self) -> None:
+        """Printed headers and footers cannot make a markup-only body scorable."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = (
+                "<noinclude>Chapter One</noinclude>"
+                "<!-- no body text -->"
+                "<noinclude>42</noinclude>"
+            )
+            with self.assertRaisesRegex(cal.CalibrationError, "Page:scan/1 body is empty"):
+                cal.write_reference_sections(root, "scan", 1, raw)
+            self.assertEqual(list(root.iterdir()), [])
+
+
 class PrintedTextForms(unittest.TestCase):
     """Markup that stands for printed text, not metadata about the page."""
 
