@@ -1,9 +1,9 @@
 # Plan: M2a Phase 4 Chunk 7 remediation
 
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-12
 Date: 2026-12-09
 Author: step-5-preview (opencode/nvidia)
-Status: approved
+Status: complete
 Linked issue/PR: [#116](https://github.com/kgforais1/scriptorium/pull/116)
 
 ## Goal
@@ -325,7 +325,8 @@ before it is made.
       test-module boundary at `:143` named so the other `from_string` sites are not mistaken for
       production.
 - [ ] Run the packaged-app smoke test on the largest realistic book (open, turn and save, reopen,
-      OCR) and report the result before treating that caveat as closed.
+      OCR) and report the result before treating that caveat as closed. **Recorded for after the
+      merge:** [`to_do.md`](../../../to_do.md) under Unplanned / small; the caveat is not closed.
 
 ## Verification
 
@@ -356,19 +357,19 @@ before it is made.
   rule stays contextual and conservative.
 - **The re-measured threshold may still not hold.** An acceptable, recordable outcome; the plan
   requires reporting, not a particular number.
-- **Follow-up after this plan:** `ocr_calibration.py` is 703 lines under a documented
+- **Follow-up after this plan:** `ocr_calibration.py` is 747 lines under a documented
   `allow=750`. The next change to it should move the running-head rules and `apply_reviewer_marks`
   into their own module, which first needs `OcrWord` moved out of the scorer to break the import
-  cycle. Recorded here because the marker is a cap, not a home.
+  cycle. Recorded in [`to_do.md`](../../../to_do.md); the marker is a cap, not a home.
 - **File-size pressure.** New code in files already past the 600-line soft cap needs a split, not a
   blanket allowance.
 
 ## Completion
 
-- [ ] Every finding has a test; the corpus restores file by file; `--repin` is receipt-guarded
-- [ ] The re-measured threshold, intervals and per-book table are committed and linked
-- [x] `to_do.md` and `plans/README.md` list this plan as active, and #116 links it
-- [ ] On merge: move this plan to `plans/archive/completed/` and update `plans/README.md`
+- [x] Every finding has a test; the corpus restores file by file; `--repin` is receipt-guarded
+- [x] The re-measured threshold, intervals and per-book table are committed and linked
+- [x] `to_do.md` and `plans/README.md` listed this plan as active, and #116 linked it
+- [x] On merge: this plan moved to `plans/archive/completed/` and `plans/README.md` was updated
 
 ## Branch, PR and review protocol
 
@@ -461,3 +462,6 @@ three work read-only; none triggers CI, a Greptile review, or a merge.
   justified `# policy:file-size` markers for one pipeline and its test surface, and a follow-up
   below records the split that would remove the second marker. Verified byte-identical: all 405 reference sections across the 135
   pinned pages still hash to their manifest values.
+- **Merge** (commit `9bc2723`): #116 merged on 2026-12-12. The branch and its worktree were
+  removed. The packaged-app smoke test (Phase H) stays open and is recorded in
+  [`to_do.md`](../../../to_do.md).
