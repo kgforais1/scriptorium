@@ -86,6 +86,14 @@ class ReferenceNormalisation(unittest.TestCase):
         with self.assertRaisesRegex(cal.CalibrationError, "private-use"):
             cal.split_reference_sections("<noinclude><nowiki>head</nowiki></noinclude>body\ue000")
 
+    def test_an_entity_assembled_by_a_markup_rule_is_refused(self) -> None:
+        """The check runs again after the rules, because a tag can join the entity's halves."""
+        with self.assertRaisesRegex(cal.CalibrationError, "entity"):
+            cal.normalise_reference("&#xE0<span></span>00;<nowiki>a</nowiki>")
+        # An entity the scan already saw is refused before it can be decoded.
+        with self.assertRaisesRegex(cal.CalibrationError, "entity"):
+            cal.normalise_reference("{{c|&#xE000;}}<nowiki>a</nowiki>")
+
     def test_an_entity_for_a_reserved_character_is_refused(self) -> None:
         """Decoding happens after the scan, so an encoded placeholder collides too."""
         with self.assertRaisesRegex(cal.CalibrationError, "entity"):
@@ -97,6 +105,18 @@ class ReferenceNormalisation(unittest.TestCase):
         """MediaWiki numbers `2=` as the second positional parameter, not as a style."""
         self.assertEqual(cal.normalise_reference("{{right|2=5|1=1}}"), "1")
         self.assertEqual(cal.normalise_reference("{{right|1=1|2=5}}"), "1")
+
+    def test_an_explicitly_empty_field_is_not_a_gap(self) -> None:
+        """`2=` is a position the page left blank, so a later plain field goes past it."""
+        with self.assertRaisesRegex(cal.CalibrationError, "unsupported parameters"):
+            cal.normalise_reference("{{fs|1=180%|2=|replacement}}")
+
+    def test_an_out_of_range_parameter_number_is_refused(self) -> None:
+        """Fetched text decides the number, so it must not size an allocation."""
+        with self.assertRaisesRegex(cal.CalibrationError, "out of range"):
+            cal.normalise_reference("{{c|999999999=z}}")
+        with self.assertRaisesRegex(cal.CalibrationError, "out of range"):
+            cal.normalise_reference("{{c|" + "9" * 50 + "=z}}")
 
     def test_a_plain_field_fills_an_earlier_numbered_gap(self) -> None:
         """`{{fs|2=AN INDEX|180%}}` puts the plain size in the empty first slot."""

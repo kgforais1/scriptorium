@@ -30,9 +30,10 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   [`scripts/fetch_calibration_common.py`](scripts/fetch_calibration_common.py) `METADATA_TEMPLATES` and [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py) `_printed_word`.
 - **Calibration reference: positional-field order** — a plain template field after an explicit
   `1=` takes the next slot, so `{{fs|1=180%|AN INDEX}}` prints `AN INDEX` where MediaWiki prints
-  nothing, and a negative or fractional name such as `-1=` or `0.5=` is passed through as text.
-  No page in the committed 135-page corpus uses either shape. Fix by counting plain fields
-  against the numbered ones instead of filling the first empty slot. See
+  nothing; a negative or fractional name such as `-1=` or `0.5=` is passed through as text; and
+  `0001=` is refused where MediaWiki reads it as position 1. No page in the committed 135-page
+  corpus uses any of these shapes. Fix by counting plain fields against the numbered ones and by
+  normalising a leading-zero name before the bound. See
   [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py)
   `_template_fields`.
 - **Cap decoded scan size** — Cap decoded scan size (createImageBitmap resize) so huge scans don't spike memory — CodeRabbit #68.

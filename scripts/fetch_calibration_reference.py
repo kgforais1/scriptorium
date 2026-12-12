@@ -115,33 +115,14 @@ def _parameter_number(name: str) -> int | None:
     """The positional number a field's name states, or None when it is not one.
 
     MediaWiki numbers positional parameters from 1, so `1=` and `2=` are positions while `0=`
-    is a name. Anything that is not a positive number is left to the other branches.
+    is a name. The number is bounded because fetched text decides it: a field named
+    `999999999=` would otherwise allocate a list that long before anything looked at it.
     """
-    return int(name) if name.isdigit() and int(name) > 0 else None
-
-
-def _place_numbered(positional: list[str], number: int, value: str) -> None:
-    """Put a numbered parameter's value at its position, in any order it is written.
-
-    `1=` is the first positional parameter spelled out and `2=` the second. The number is the
-    position, so an earlier gap stays empty for a plain field to fill, and a repeated number
-    replaces the value already there.
-    """
-    while len(positional) < number - 1:
-        positional.append("")
-    if len(positional) == number - 1:
-        positional.append(value)
-    else:
-        positional[number - 1] = value
-
-
-def _place_plain(positional: list[str], value: str) -> None:
-    """Add a plain field, filling an earlier numbered gap rather than appending past it."""
-    for index, existing in enumerate(positional):
-        if not existing:
-            positional[index] = value
-            return
-    positional.append(value)
+    if not name.isdigit():
+        return None
+    if len(name) > len(str(MAX_TEMPLATE_POSITION)) or int(name) > MAX_TEMPLATE_POSITION:
+        raise CalibrationError(f"template parameter number {name} is out of range")
+    return int(name) if int(name) > 0 else None
 
 
 def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
@@ -152,8 +133,9 @@ def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
     a width, an alignment, an alt text, and so on.
     """
     fields = [field.strip() for field in raw_parameters.split("|")]
-    positional = []
+    slots: dict[int, str] = {}
     named = []
+    next_plain = 1
     for field in fields:
         if not field:
             continue
@@ -163,17 +145,22 @@ def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
         # whole field is text. `1=` is the first positional parameter spelled out.
         number = _parameter_number(name.strip()) if sep else None
         if number is not None:
-            _place_numbered(positional, number, value.strip())
+            slots[number] = value.strip()
         elif sep and (PARAMETER_NAME_RE.fullmatch(name.strip()) or name.strip().isdigit()):
             # `0=` is a name rather than a position, and a wrapper that does not take it
             # refuses the page instead of printing `0=value` as though the page said so.
             named.append(name.strip())
         else:
-            # A bare numeral is text too: `{{right|1}}` prints the numeral.
-            _place_plain(positional, field)
-    # A gap stays in the list: it is a position the page left empty, and dropping it would
-    # hand a later field an earlier slot's meaning. `{{c|2=hello}}` prints nothing, not hello.
-    return positional, named
+            # A bare field takes the next position no numbered field has claimed. A field
+            # written `2=` is claimed even when it is empty, so a later bare field does not
+            # slide into it and change what the page printed.
+            while next_plain in slots:
+                next_plain += 1
+            slots[next_plain] = field
+            next_plain += 1
+    if not slots:
+        return [], named
+    return [slots.get(index, "") for index in range(1, max(slots) + 1)], named
 
 
 def _printed_word(name: str, positional: list[str]) -> str | None:
@@ -319,8 +306,34 @@ def _replace_links(text: str) -> str:
     return re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
 
 
+# The highest numbered template field this reader will place. Wikisource wrappers use a
+# handful; anything past this is not a template shape a page really has.
+MAX_TEMPLATE_POSITION = 100
+
+
 # The private-use code range the scan uses to stand in for shielded spans.
 PLACEHOLDER_BASE = 0xE000
+
+
+def _require_no_reserved_entities(text: str, start: int, count: int) -> None:
+    """Refuse an entity that decodes to a character the placeholders are using.
+
+    Decoding runs after the scan, so `&#xE000;` would put a second copy of a placeholder into
+    the text and the restore would then write a span there. The check is repeated after the
+    markup rules, because a template can bring an entity into the text that was not there
+    when the scan looked.
+    """
+    if not count:
+        return
+    for match in ENTITY_RE.finditer(text):
+        decoded = html.unescape(match.group(0))
+        if (
+            len(decoded) == 1
+            and PLACEHOLDER_BASE + start <= ord(decoded) < PLACEHOLDER_BASE + start + count
+        ):
+            raise CalibrationError(
+                "page uses an entity for a private-use character the normaliser reserves"
+            )
 
 
 def _require_placeholder_room(text: str, start: int, count: int) -> None:
@@ -336,17 +349,7 @@ def _require_placeholder_room(text: str, start: int, count: int) -> None:
             raise CalibrationError(
                 "page carries a private-use character the normaliser reserves for spans"
             )
-    # An entity is decoded after the scan, so a reserved character written as `&#xE000;`
-    # would appear only once the placeholders are already in place.
-    for match in ENTITY_RE.finditer(text):
-        decoded = html.unescape(match.group(0))
-        if (
-            len(decoded) == 1
-            and PLACEHOLDER_BASE + start <= ord(decoded) < PLACEHOLDER_BASE + start + count
-        ):
-            raise CalibrationError(
-                "page uses an entity for a private-use character the normaliser reserves"
-            )
+    _require_no_reserved_entities(text, start, count)
 
 
 def _opener_first(opener: re.Match[str] | None, comment: int) -> re.Match[str] | None:
@@ -532,6 +535,9 @@ def _normalise_text(
     text = _replace_tags(text, _replace_tag)
     _refuse_unplaceable(text)
     text = HORIZONTAL_RULE_RE.sub("\n", text)
+    # A template can carry an entity the scan never saw, so the collision is checked again
+    # on the transformed text, just before decoding would turn it into a placeholder.
+    _require_no_reserved_entities(text, 0, len(literal))
     text = _decode_entities(text)
     text = _restore_literal(text, literal)
     text = fold_printed_text(text)
