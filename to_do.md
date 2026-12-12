@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-12-11
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -10,7 +10,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual script (macOS exhaustive, A9 Dulac), Windows WebView2 release build, ADR-0001 open platform items, layout default
 - [Drop the openjpeg-sys patch](#unplanned--small) — when an `openjpeg-sys` release bundles OpenJPEG 2.5.4
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
-- [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phases 1–3 merged (Phase 3 in #86, #93, #96, #98); Phase 4 chunk 1 merged in #100; chunk 2 in #101; chunk 3 in #103; chunk 4 in #104; chunk 5 in #106; chunk 6, dev tools and the book scorer, is in this PR; see [its plan](plans/2026-11-23-m2a-phase4-ocr-job.md)
+- [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phases 1–3 merged (Phase 3 in #86, #93, #96, #98); Phase 4 chunk 1 merged in #100; chunk 2 in #101; chunk 3 in #103; chunk 4 in #104; chunk 5 in #106; chunk 6 in #114; chunk 7, calibration set and threshold, is in #116 — the Greptile remediation landed there and the PR is green, waiting on the user's merge; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md) and [the remediation plan](plans/2026-12-09-m2a-phase4-calibration-remediation.md))
 
 ## Active plans
 
@@ -20,11 +20,14 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual and platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes |
-| [M2a Phase 4: OCR job](plans/2026-11-23-m2a-phase4-ocr-job.md) | in-progress | Chunk 1 merged in #100; chunk 2 in #101; chunk 3 in #103; chunk 4 in #104; chunk 5 in #106; chunk 6, dev tools and the book scorer, is in progress |
+| [M2a Phase 4: OCR job](plans/2026-11-23-m2a-phase4-ocr-job.md) | in-progress | Chunk 1 merged in #100; chunk 2 in #101; chunk 3 in #103; chunk 4 in #104; chunk 5 in #106; chunk 6 in #114; chunk 7 corpus and threshold in #116; the threshold does not hold, recorded in docs/ocr.md |
+| [M2a Phase 4: calibration remediation](plans/2026-12-09-m2a-phase4-calibration-remediation.md) | in-progress | Greptile findings on #116: steps A–G landed, #116 green; post-merge smoke test and plan archive remain |
 
 ## Unplanned / small
 
 - **Drop the openjpeg-sys patch** — `src-tauri/Cargo.toml` patches `openjpeg-sys` 1.0.12 to a fork commit that bundles OpenJPEG 2.5.4 (fixes CVE-2025-54874). Upstream PR [Enet4/openjpeg-sys#5](https://github.com/Enet4/openjpeg-sys/pull/5) asks for a release with 2.5.4. When one ships, bump the crate, delete the `[patch.crates-io]` block, and update `THIRD_PARTY_NOTICES.md`.
+- **Calibration reference: figure captions** — `{{fis|caption=...}}` prints a caption under a figure, but the reader treats `fis` as furniture and drops it, so a caption would be lost from the reference. No page in the committed 135-page corpus uses one. Fix by giving `fis` a caption-printing rule when a calibration page that carries one is added. See
+  [`scripts/fetch_calibration_common.py`](scripts/fetch_calibration_common.py) `METADATA_TEMPLATES` and [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py) `_printed_word`.
 - **Cap decoded scan size** — Cap decoded scan size (createImageBitmap resize) so huge scans don't spike memory — CodeRabbit #68.
 - **Sonar backlog (22 local issues)** — all in template hook and CI scripts (complexity, regexes, duplicated literals). See
   `tmp/sonar-latest-issues.md` after a scan.

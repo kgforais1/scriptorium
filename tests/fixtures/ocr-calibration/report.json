@@ -1,0 +1,1960 @@
+{
+  "manifest": "tests/fixtures/ocr-calibration/manifest.json",
+  "threshold": 0.931312084197998,
+  "table": [
+    {
+      "tp": 0,
+      "fn": 6079,
+      "fp": 0,
+      "catch_rate": 0.0,
+      "flagged_rate": 0.0,
+      "f2": 0.0,
+      "threshold": 0.0,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.0,
+          0.0006315237453910043
+        ],
+        "flagged_rate": [
+          0.0,
+          0.00010133143988130057
+        ]
+      }
+    },
+    {
+      "tp": 405,
+      "fn": 5674,
+      "fp": 32,
+      "catch_rate": 0.06662279980259911,
+      "flagged_rate": 0.011528517912731493,
+      "f2": 0.08180826566476791,
+      "threshold": 0.05,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.060623872273066697,
+          0.07316910331740298
+        ],
+        "flagged_rate": [
+          0.010502290701552414,
+          0.012653740161152284
+        ]
+      }
+    },
+    {
+      "tp": 467,
+      "fn": 5612,
+      "fp": 42,
+      "catch_rate": 0.07682184569830565,
+      "flagged_rate": 0.013427953358307392,
+      "f2": 0.09405840886203425,
+      "threshold": 0.1,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.07039138846430719,
+          0.08378679703824862
+        ],
+        "flagged_rate": [
+          0.01231758872252744,
+          0.014636928086271735
+        ]
+      }
+    },
+    {
+      "tp": 549,
+      "fn": 5530,
+      "fp": 56,
+      "catch_rate": 0.0903109063990788,
+      "flagged_rate": 0.01596053395240859,
+      "f2": 0.11014806789454677,
+      "threshold": 0.15,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.08336202236989292,
+          0.09777724720993806
+        ],
+        "flagged_rate": [
+          0.014747086190173397,
+          0.017272078546751737
+        ]
+      }
+    },
+    {
+      "tp": 641,
+      "fn": 5438,
+      "fp": 73,
+      "catch_rate": 0.10544497450238526,
+      "flagged_rate": 0.018836068168627658,
+      "f2": 0.12804634438673593,
+      "threshold": 0.2,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.09797200806836506,
+          0.11341628267133562
+        ],
+        "flagged_rate": [
+          0.017515478270834214,
+          0.020254172134483946
+        ]
+      }
+    },
+    {
+      "tp": 767,
+      "fn": 5312,
+      "fp": 90,
+      "catch_rate": 0.12617206777430498,
+      "flagged_rate": 0.022608558011924233,
+      "f2": 0.15234576729035076,
+      "threshold": 0.25,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.1180605195114512,
+          0.1347557784689406
+        ],
+        "flagged_rate": [
+          0.021159767918907574,
+          0.02415409762934822
+        ]
+      }
+    },
+    {
+      "tp": 899,
+      "fn": 5180,
+      "fp": 116,
+      "catch_rate": 0.1478861654877447,
+      "flagged_rate": 0.02677676357304912,
+      "f2": 0.17745055465634993,
+      "threshold": 0.3,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.13918488831106537,
+          0.15703217915957432
+        ],
+        "flagged_rate": [
+          0.025198993572462438,
+          0.02845043835750067
+        ]
+      }
+    },
+    {
+      "tp": 1042,
+      "fn": 5037,
+      "fp": 159,
+      "catch_rate": 0.17140977134397103,
+      "flagged_rate": 0.031683638474120195,
+      "f2": 0.20417760708547242,
+      "threshold": 0.35,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.16214430084555137,
+          0.18109026690619012
+        ],
+        "flagged_rate": [
+          0.029967268587136768,
+          0.033494918703570395
+        ]
+      }
+    },
+    {
+      "tp": 1202,
+      "fn": 4877,
+      "fp": 193,
+      "catch_rate": 0.19772988978450404,
+      "flagged_rate": 0.03680156175803303,
+      "f2": 0.23375209054490295,
+      "threshold": 0.4,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.18790994605874028,
+          0.20793161501451382
+        ],
+        "flagged_rate": [
+          0.03495268199540542,
+          0.038744314650056295
+        ]
+      }
+    },
+    {
+      "tp": 1337,
+      "fn": 4742,
+      "fp": 226,
+      "catch_rate": 0.21993748971870372,
+      "flagged_rate": 0.04123357779771013,
+      "f2": 0.2583175547741412,
+      "threshold": 0.45,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.20970384928102714,
+          0.23052486240725314
+        ],
+        "flagged_rate": [
+          0.039278032698822185,
+          0.04328209782085996
+        ]
+      }
+    },
+    {
+      "tp": 1478,
+      "fn": 4601,
+      "fp": 271,
+      "catch_rate": 0.24313209409442343,
+      "flagged_rate": 0.0461404526987812,
+      "f2": 0.2835219643199693,
+      "threshold": 0.5,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.2325129113297058,
+          0.2540757132231575
+        ],
+        "flagged_rate": [
+          0.04407413024648788,
+          0.04829875563393833
+        ]
+      }
+    },
+    {
+      "tp": 1627,
+      "fn": 4452,
+      "fp": 319,
+      "catch_rate": 0.26764270439216975,
+      "flagged_rate": 0.051337519126259695,
+      "f2": 0.30976315589064046,
+      "threshold": 0.55,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.25666260406386,
+          0.2789162830196618
+        ],
+        "flagged_rate": [
+          0.04916102222829921,
+          0.05360494325463548
+        ]
+      }
+    },
+    {
+      "tp": 1798,
+      "fn": 4281,
+      "fp": 415,
+      "catch_rate": 0.2957723309754894,
+      "flagged_rate": 0.05838125890360365,
+      "f2": 0.3388744392928493,
+      "threshold": 0.6,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.2844314588555626,
+          0.3073711523403258
+        ],
+        "flagged_rate": [
+          0.05606539774470589,
+          0.06078661978832913
+        ]
+      }
+    },
+    {
+      "tp": 1952,
+      "fn": 4127,
+      "fp": 531,
+      "catch_rate": 0.3211054449745024,
+      "flagged_rate": 0.06550414182451327,
+      "f2": 0.36419269375722974,
+      "threshold": 0.65,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.3094845862879537,
+          0.3329522559798905
+        ],
+        "flagged_rate": [
+          0.06305723127909563,
+          0.06803910855179368
+        ]
+      }
+    },
+    {
+      "tp": 2151,
+      "fn": 3928,
+      "fp": 693,
+      "catch_rate": 0.3538410922849153,
+      "flagged_rate": 0.07502770010024798,
+      "f2": 0.3959867452135493,
+      "threshold": 0.7,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.3419167992197122,
+          0.3659499909917633
+        ],
+        "flagged_rate": [
+          0.0724185737110715,
+          0.0777229525995415
+        ]
+      }
+    },
+    {
+      "tp": 2359,
+      "fn": 3720,
+      "fp": 905,
+      "catch_rate": 0.3880572462576082,
+      "flagged_rate": 0.08610774019944072,
+      "f2": 0.4276649746192893,
+      "threshold": 0.75,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.3758816271863243,
+          0.4003742543431175
+        ],
+        "flagged_rate": [
+          0.08332552505306655,
+          0.08897383594309753
+        ]
+      }
+    },
+    {
+      "tp": 2611,
+      "fn": 3468,
+      "fp": 1206,
+      "catch_rate": 0.4295114328014476,
+      "flagged_rate": 0.10069645966337783,
+      "f2": 0.4640457825329684,
+      "threshold": 0.8,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.41711628944879847,
+          0.4419956065620256
+        ],
+        "flagged_rate": [
+          0.09770742068076597,
+          0.10376642265137372
+        ]
+      }
+    },
+    {
+      "tp": 2965,
+      "fn": 3114,
+      "fp": 1634,
+      "catch_rate": 0.4877446948511268,
+      "flagged_rate": 0.1213264390861605,
+      "f2": 0.5127096662631851,
+      "threshold": 0.85,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.47519113880855546,
+          0.5003137299261151
+        ],
+        "flagged_rate": [
+          0.11807785979826907,
+          0.12465176144839671
+        ]
+      }
+    },
+    {
+      "tp": 3443,
+      "fn": 2636,
+      "fp": 2649,
+      "catch_rate": 0.5663760486922191,
+      "flagged_rate": 0.16071334353400518,
+      "f2": 0.5661339121283873,
+      "threshold": 0.9,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.5538802019887139,
+          0.5787880592939756
+        ],
+        "flagged_rate": [
+          0.15705053187307644,
+          0.16444491600579833
+        ]
+      }
+    },
+    {
+      "tp": 4423,
+      "fn": 1656,
+      "fp": 7837,
+      "catch_rate": 0.7275867741404837,
+      "flagged_rate": 0.3234316467050071,
+      "f2": 0.6046314523184602,
+      "threshold": 0.95,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.7162541534593806,
+          0.7386319419175734
+        ],
+        "flagged_rate": [
+          0.3187406075126401,
+          0.32815846974832785
+        ]
+      }
+    },
+    {
+      "tp": 4947,
+      "fn": 1132,
+      "fp": 32959,
+      "catch_rate": 0.8137851620332291,
+      "flagged_rate": 1.0,
+      "f2": 0.39752820545787665,
+      "threshold": 1.0,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.8038023344875838,
+          0.8233716640173238
+        ],
+        "flagged_rate": [
+          0.9998986685601187,
+          1.0000000000000002
+        ]
+      }
+    }
+  ],
+  "calibration": {
+    "overall": {
+      "tp": 4195,
+      "fn": 1884,
+      "fp": 5169,
+      "catch_rate": 0.6900806053627241,
+      "flagged_rate": 0.24703213211628766,
+      "f2": 0.6227731591448931,
+      "threshold": 0.931312084197998,
+      "total_errors": 6079,
+      "ocr_words": 37906,
+      "intervals": {
+        "catch_rate": [
+          0.6783382591885223,
+          0.7015828707052761
+        ],
+        "flagged_rate": [
+          0.2427162175639275,
+          0.25139931386524056
+        ]
+      }
+    },
+    "books": [
+      {
+        "tp": 25,
+        "fn": 138,
+        "fp": 64,
+        "catch_rate": 0.15337423312883436,
+        "flagged_rate": 0.14759535655058043,
+        "f2": 0.16869095816464239,
+        "threshold": 0.931312084197998,
+        "total_errors": 163,
+        "ocr_words": 603,
+        "intervals": {
+          "catch_rate": [
+            0.10609709223007449,
+            0.21661321731329855
+          ],
+          "flagged_rate": [
+            0.1215173068966746,
+            0.17813502597800382
+          ]
+        },
+        "book": "An Index of Prohibited Books (1840).djvu"
+      },
+      {
+        "tp": 700,
+        "fn": 225,
+        "fp": 352,
+        "catch_rate": 0.7567567567567568,
+        "flagged_rate": 0.6884816753926701,
+        "f2": 0.7365319865319865,
+        "threshold": 0.931312084197998,
+        "total_errors": 925,
+        "ocr_words": 1528,
+        "intervals": {
+          "catch_rate": [
+            0.7280829144194134,
+            0.7833068340561606
+          ],
+          "flagged_rate": [
+            0.6648126785348678,
+            0.7112053464919781
+          ]
+        },
+        "book": "Arraigning and indicting of Sir John Barleycorn (1).pdf"
+      },
+      {
+        "tp": 59,
+        "fn": 20,
+        "fp": 82,
+        "catch_rate": 0.7468354430379747,
+        "flagged_rate": 0.10617469879518072,
+        "f2": 0.6455142231947484,
+        "threshold": 0.931312084197998,
+        "total_errors": 79,
+        "ocr_words": 1328,
+        "intervals": {
+          "catch_rate": [
+            0.6410574056272599,
+            0.8297213633030821
+          ],
+          "flagged_rate": [
+            0.09072697741359198,
+            0.12389425766479209
+          ]
+        },
+        "book": "Chartism.djvu"
+      },
+      {
+        "tp": 119,
+        "fn": 68,
+        "fp": 288,
+        "catch_rate": 0.6363636363636364,
+        "flagged_rate": 0.08213925327951564,
+        "f2": 0.5151515151515151,
+        "threshold": 0.931312084197998,
+        "total_errors": 187,
+        "ocr_words": 4955,
+        "intervals": {
+          "catch_rate": [
+            0.5653143126179757,
+            0.7019232169793916
+          ],
+          "flagged_rate": [
+            0.07481384537178305,
+            0.09011206839501687
+          ]
+        },
+        "book": "Doctrine of State Rights.djvu"
+      },
+      {
+        "tp": 114,
+        "fn": 49,
+        "fp": 183,
+        "catch_rate": 0.6993865030674846,
+        "flagged_rate": 0.12834917891097666,
+        "f2": 0.6006322444678609,
+        "threshold": 0.931312084197998,
+        "total_errors": 163,
+        "ocr_words": 2314,
+        "intervals": {
+          "catch_rate": [
+            0.6250684949042024,
+            0.764522919960229
+          ],
+          "flagged_rate": [
+            0.11533443944369824,
+            0.142595824313372
+          ]
+        },
+        "book": "Electoral purity and economy.djvu"
+      },
+      {
+        "tp": 158,
+        "fn": 13,
+        "fp": 147,
+        "catch_rate": 0.9239766081871345,
+        "flagged_rate": 0.2757685352622061,
+        "f2": 0.7987866531850354,
+        "threshold": 0.931312084197998,
+        "total_errors": 171,
+        "ocr_words": 1106,
+        "intervals": {
+          "catch_rate": [
+            0.8742867838918311,
+            0.9550359692928264
+          ],
+          "flagged_rate": [
+            0.25024090221964634,
+            0.30284841872981216
+          ]
+        },
+        "book": "England's alarm!.djvu"
+      },
+      {
+        "tp": 228,
+        "fn": 83,
+        "fp": 348,
+        "catch_rate": 0.7331189710610932,
+        "flagged_rate": 0.16252821670428894,
+        "f2": 0.6263736263736264,
+        "threshold": 0.931312084197998,
+        "total_errors": 311,
+        "ocr_words": 3544,
+        "intervals": {
+          "catch_rate": [
+            0.6813324976981806,
+            0.7792167595156834
+          ],
+          "flagged_rate": [
+            0.15074820962558436,
+            0.17503902529919635
+          ]
+        },
+        "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu"
+      },
+      {
+        "tp": 101,
+        "fn": 37,
+        "fp": 233,
+        "catch_rate": 0.7318840579710145,
+        "flagged_rate": 0.11937097927090778,
+        "f2": 0.5699774266365688,
+        "threshold": 0.931312084197998,
+        "total_errors": 138,
+        "ocr_words": 2798,
+        "intervals": {
+          "catch_rate": [
+            0.652433755548519,
+            0.7987742377428095
+          ],
+          "flagged_rate": [
+            0.10787622572580208,
+            0.13190945404762622
+          ]
+        },
+        "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu"
+      },
+      {
+        "tp": 9,
+        "fn": 2,
+        "fp": 74,
+        "catch_rate": 0.8181818181818182,
+        "flagged_rate": 0.07063829787234042,
+        "f2": 0.3543307086614173,
+        "threshold": 0.931312084197998,
+        "total_errors": 11,
+        "ocr_words": 1175,
+        "intervals": {
+          "catch_rate": [
+            0.5230194380391558,
+            0.948632310253915
+          ],
+          "flagged_rate": [
+            0.05734443168809889,
+            0.08673046281943099
+          ]
+        },
+        "book": "Marriage as a Trade.djvu"
+      },
+      {
+        "tp": 920,
+        "fn": 339,
+        "fp": 956,
+        "catch_rate": 0.7307386814932486,
+        "flagged_rate": 0.5763440860215053,
+        "f2": 0.6655092592592593,
+        "threshold": 0.931312084197998,
+        "total_errors": 1259,
+        "ocr_words": 3255,
+        "intervals": {
+          "catch_rate": [
+            0.7055619250253778,
+            0.7545116621552073
+          ],
+          "flagged_rate": [
+            0.5592884572225097,
+            0.5932197289780713
+          ]
+        },
+        "book": "Mother goose's fairy tales (2).pdf"
+      },
+      {
+        "tp": 36,
+        "fn": 10,
+        "fp": 76,
+        "catch_rate": 0.782608695652174,
+        "flagged_rate": 0.07387862796833773,
+        "f2": 0.6081081081081081,
+        "threshold": 0.931312084197998,
+        "total_errors": 46,
+        "ocr_words": 1516,
+        "intervals": {
+          "catch_rate": [
+            0.6442631262842106,
+            0.8773909467543745
+          ],
+          "flagged_rate": [
+            0.06176113352464008,
+            0.08815019933075227
+          ]
+        },
+        "book": "On Liberty (4th Edition).djvu"
+      },
+      {
+        "tp": 296,
+        "fn": 30,
+        "fp": 1040,
+        "catch_rate": 0.9079754601226994,
+        "flagged_rate": 0.4260204081632653,
+        "f2": 0.5606060606060606,
+        "threshold": 0.931312084197998,
+        "total_errors": 326,
+        "ocr_words": 3136,
+        "intervals": {
+          "catch_rate": [
+            0.8716692877244271,
+            0.9347787584097639
+          ],
+          "flagged_rate": [
+            0.40881420494167625,
+            0.4434076329805875
+          ]
+        },
+        "book": "Onthetendencyofspecies.pdf"
+      },
+      {
+        "tp": 58,
+        "fn": 36,
+        "fp": 77,
+        "catch_rate": 0.6170212765957447,
+        "flagged_rate": 0.08463949843260188,
+        "f2": 0.5675146771037182,
+        "threshold": 0.931312084197998,
+        "total_errors": 94,
+        "ocr_words": 1595,
+        "intervals": {
+          "catch_rate": [
+            0.5159955881639535,
+            0.7088579684486637
+          ],
+          "flagged_rate": [
+            0.07195744550183238,
+            0.09931748442316447
+          ]
+        },
+        "book": "Some aspects of the Victorian age.djvu"
+      },
+      {
+        "tp": 119,
+        "fn": 57,
+        "fp": 190,
+        "catch_rate": 0.6761363636363636,
+        "flagged_rate": 0.09611197511664074,
+        "f2": 0.5873642645607108,
+        "threshold": 0.931312084197998,
+        "total_errors": 176,
+        "ocr_words": 3215,
+        "intervals": {
+          "catch_rate": [
+            0.603879250416792,
+            0.7408688427457271
+          ],
+          "flagged_rate": [
+            0.08640032008369308,
+            0.10678765353229291
+          ]
+        },
+        "book": "Sturla the Historian.djvu"
+      },
+      {
+        "tp": 428,
+        "fn": 297,
+        "fp": 844,
+        "catch_rate": 0.5903448275862069,
+        "flagged_rate": 0.3350013168290756,
+        "f2": 0.5129434324065196,
+        "threshold": 0.931312084197998,
+        "total_errors": 725,
+        "ocr_words": 3797,
+        "intervals": {
+          "catch_rate": [
+            0.5541633859046974,
+            0.6255739196705992
+          ],
+          "flagged_rate": [
+            0.32016194952826266,
+            0.3501742079844018
+          ]
+        },
+        "book": "The Clipper Ship Era.djvu"
+      },
+      {
+        "tp": 66,
+        "fn": 7,
+        "fp": 191,
+        "catch_rate": 0.9041095890410958,
+        "flagged_rate": 0.20543565147881696,
+        "f2": 0.6010928961748634,
+        "threshold": 0.931312084197998,
+        "total_errors": 73,
+        "ocr_words": 1251,
+        "intervals": {
+          "catch_rate": [
+            0.815043633098338,
+            0.9527710454031941
+          ],
+          "flagged_rate": [
+            0.18396517929821696,
+            0.22870962928466482
+          ]
+        },
+        "book": "The War and the Churches.djvu"
+      },
+      {
+        "tp": 759,
+        "fn": 473,
+        "fp": 24,
+        "catch_rate": 0.6160714285714286,
+        "flagged_rate": 0.9911392405063291,
+        "f2": 0.6645070915776572,
+        "threshold": 0.931312084197998,
+        "total_errors": 1232,
+        "ocr_words": 790,
+        "intervals": {
+          "catch_rate": [
+            0.5885933688349545,
+            0.6428279012306384
+          ],
+          "flagged_rate": [
+            0.981823815103584,
+            0.9957013460952291
+          ]
+        },
+        "book": "Washington - State of the Union.djvu"
+      }
+    ]
+  },
+  "spike": {
+    "overall": {
+      "tp": 71,
+      "fn": 162,
+      "fp": 149,
+      "catch_rate": 0.30472103004291845,
+      "flagged_rate": 0.1371571072319202,
+      "f2": 0.3081597222222222,
+      "threshold": 0.931312084197998,
+      "total_errors": 233,
+      "ocr_words": 1604,
+      "intervals": {
+        "catch_rate": [
+          0.24918229621295857,
+          0.3665944328567036
+        ],
+        "flagged_rate": [
+          0.12118650135096375,
+          0.15486152340033185
+        ]
+      }
+    },
+    "books": [
+      {
+        "tp": 58,
+        "fn": 157,
+        "fp": 85,
+        "catch_rate": 0.26976744186046514,
+        "flagged_rate": 0.15245202558635396,
+        "f2": 0.28913260219341974,
+        "threshold": 0.931312084197998,
+        "total_errors": 215,
+        "ocr_words": 938,
+        "intervals": {
+          "catch_rate": [
+            0.2148659013728247,
+            0.33275180994432196
+          ],
+          "flagged_rate": [
+            0.1308692155692301,
+            0.17686990135562128
+          ]
+        },
+        "book": "dulac-picture-book"
+      },
+      {
+        "tp": 13,
+        "fn": 5,
+        "fp": 64,
+        "catch_rate": 0.7222222222222222,
+        "flagged_rate": 0.11561561561561562,
+        "f2": 0.436241610738255,
+        "threshold": 0.931312084197998,
+        "total_errors": 18,
+        "ocr_words": 666,
+        "intervals": {
+          "catch_rate": [
+            0.4912734343970254,
+            0.8750024662044601
+          ],
+          "flagged_rate": [
+            0.09350452746364658,
+            0.14213549860847174
+          ]
+        },
+        "book": "princess-and-goblin"
+      }
+    ]
+  },
+  "removed_lines": [
+    "B 2 head,",
+    "[ 4 ]",
+    "attempting",
+    "latter",
+    "thole",
+    "nity",
+    "[ 8 ]",
+    "Britith",
+    "4",
+    "7",
+    "9",
+    "12",
+    "Fairy Taies. 3",
+    "4 Fairy Tales.",
+    "Fairy Tales. 5",
+    "bs Fairy Tales.",
+    "Fairy Tales. 7",
+    "2 CHARTISM.",
+    "4 CHARTISM.",
+    "CHAP. I. CONDITION-OF-ENGLAND QUESTION. 5",
+    "vi PREFACE.",
+    "206 THE NORTH AMERICAN REVIEW.",
+    "THE DOCTRINE OF STATE RIGHTS. 207",
+    "208 THE NORTH AMERICAN REVIEW.",
+    "THE DOCTRINE OF STATE RIGHTS. 209",
+    "210 THE NORTH AMERICAN REVIEW.",
+    "THE DOCTRINE OF STATE RIGHTS. 211",
+    "212 THE NORTH AMERICAN REVIEW.",
+    "THE DOCTRINE OF STATE RIGHTS. 213",
+    "214 THE NORTH AMERICAN REVIEW.",
+    "THE DOCTRINE OF STATE RIGHTS. 215",
+    "216 THE NORTH AMERICAN REVIEW.",
+    "[229]",
+    "[230]",
+    "[231]",
+    "[232]",
+    "[233]",
+    "[234]",
+    "[235]",
+    "[236]",
+    "[237]",
+    "[238]",
+    "6",
+    "8 INTRODUCTORY.",
+    "INTRODUCTORY. 9",
+    "10 INTRODUCTORY.",
+    "INTRODUCTORY. 11",
+    "12 INTRODUCTORY.",
+    "TENDENCY OF SPECINS TO FORM VARIETIES. a7",
+    "48 \u2018MESSRS. \u00a9. DARWIN AND a, WALLACE ON THE",
+    "TENDENOY OF SPECIES TO FORM VARIETIES. 49",
+    "ot MESSUS. C, DARWIN AND A. WALLACE ON THE",
+    "\u2018TENDENOY OF SPECIES TO FOMM VARIETIES. 55",
+    "56 MESSRS, C. DARWIN AND A, WALLACE ON THE",
+    "6 Electoral Purity and Economy.",
+    "Electoral Purity and Economy. \"4",
+    "8 Electoral Purity and Economy.",
+    "Electoral Purity and Economy. 9",
+    "10 Electoral Purity and Economy.",
+    "4 The Romanes Lecture 1906",
+    "Sturla the Historian 5",
+    "6 The Romanes Lecture 1906",
+    "Sturla the Historian 7",
+    "8 The Romanes Lecture 1906",
+    "Sturla the Historian 9",
+    "10 The Romanes Lecture 1906",
+    "Sturla the Historian Il",
+    "12 The Romanes Lecture 1906",
+    "| PREFACE",
+    "PREFACE vii",
+    "2 MARRIAGE AS A TRADE",
+    "MARRIAGE AS A TRADE 3",
+    "4 MARRIAGE AS A TRADE",
+    "308 QUARTERLY JOURNAL OF ECONOMICS",
+    "PETTY\u2019S PLACE IN ECONOMIC THEORY 311",
+    "312 QUARTERLY JOURNAL OF ECONOMICS",
+    "PETTY\u2019S PLACE IN ECONOMIC THEORY 313",
+    "314 QUARTERLY JOURNAL OF ECONOMICS",
+    "PETTY\u2019S PLACE IN ECONOMIC THEORY 315",
+    "316 QUARTERLY JOURNAL OF ECONOMICS",
+    "PETTY\u2019S PLACE IN ECONOMIC THEORY 317",
+    "4 SOME ASPECTS OF",
+    "THE VICTORIAN AGE 5",
+    "6 SOME ASPECTS OF",
+    "THE VICTORIAN AGE 7",
+    "8 SOME ASPECTS OF",
+    "vi PREFACE",
+    "PREFACE vii",
+    "viii PREFACE",
+    "377",
+    "378",
+    "380",
+    "382",
+    "384",
+    "386",
+    "388"
+  ],
+  "review_lines": [],
+  "marked_lines": [],
+  "stale_marks": [],
+  "audit": [
+    {
+      "book": "England's alarm!.djvu",
+      "page": 7,
+      "removed": [
+        "B 2 head,"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "England's alarm!.djvu",
+      "page": 8,
+      "removed": [
+        "[ 4 ]",
+        "attempting"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "England's alarm!.djvu",
+      "page": 9,
+      "removed": [
+        "latter"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "England's alarm!.djvu",
+      "page": 10,
+      "removed": [
+        "thole"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "England's alarm!.djvu",
+      "page": 11,
+      "removed": [
+        "nity"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "England's alarm!.djvu",
+      "page": 12,
+      "removed": [
+        "[ 8 ]",
+        "Britith"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Arraigning and indicting of Sir John Barleycorn (1).pdf",
+      "page": 4,
+      "removed": [
+        "4"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Arraigning and indicting of Sir John Barleycorn (1).pdf",
+      "page": 7,
+      "removed": [
+        "7"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Arraigning and indicting of Sir John Barleycorn (1).pdf",
+      "page": 9,
+      "removed": [
+        "9"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Arraigning and indicting of Sir John Barleycorn (1).pdf",
+      "page": 12,
+      "removed": [
+        "12"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Mother goose's fairy tales (2).pdf",
+      "page": 3,
+      "removed": [
+        "Fairy Taies. 3"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Mother goose's fairy tales (2).pdf",
+      "page": 4,
+      "removed": [
+        "4 Fairy Tales."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Mother goose's fairy tales (2).pdf",
+      "page": 5,
+      "removed": [
+        "Fairy Tales. 5"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Mother goose's fairy tales (2).pdf",
+      "page": 6,
+      "removed": [
+        "bs Fairy Tales."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Mother goose's fairy tales (2).pdf",
+      "page": 7,
+      "removed": [
+        "Fairy Tales. 7"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Chartism.djvu",
+      "page": 9,
+      "removed": [
+        "2 CHARTISM."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Chartism.djvu",
+      "page": 11,
+      "removed": [
+        "4 CHARTISM."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Chartism.djvu",
+      "page": 12,
+      "removed": [
+        "CHAP. I. CONDITION-OF-ENGLAND QUESTION. 5"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "An Index of Prohibited Books (1840).djvu",
+      "page": 12,
+      "removed": [
+        "vi PREFACE."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 2,
+      "removed": [
+        "206 THE NORTH AMERICAN REVIEW."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 3,
+      "removed": [
+        "THE DOCTRINE OF STATE RIGHTS. 207"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 4,
+      "removed": [
+        "208 THE NORTH AMERICAN REVIEW."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 5,
+      "removed": [
+        "THE DOCTRINE OF STATE RIGHTS. 209"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 6,
+      "removed": [
+        "210 THE NORTH AMERICAN REVIEW."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 7,
+      "removed": [
+        "THE DOCTRINE OF STATE RIGHTS. 211"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 8,
+      "removed": [
+        "212 THE NORTH AMERICAN REVIEW."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 9,
+      "removed": [
+        "THE DOCTRINE OF STATE RIGHTS. 213"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 10,
+      "removed": [
+        "214 THE NORTH AMERICAN REVIEW."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 11,
+      "removed": [
+        "THE DOCTRINE OF STATE RIGHTS. 215"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Doctrine of State Rights.djvu",
+      "page": 12,
+      "removed": [
+        "216 THE NORTH AMERICAN REVIEW."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 1,
+      "removed": [
+        "[229]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 2,
+      "removed": [
+        "[230]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 3,
+      "removed": [
+        "[231]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 4,
+      "removed": [
+        "[232]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 5,
+      "removed": [
+        "[233]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 6,
+      "removed": [
+        "[234]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 7,
+      "removed": [
+        "[235]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 8,
+      "removed": [
+        "[236]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 9,
+      "removed": [
+        "[237]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "History of Fiat Money and Currency Inflation in New England from 1620 to 1789.djvu",
+      "page": 10,
+      "removed": [
+        "[238]"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "On Liberty (4th Edition).djvu",
+      "page": 6,
+      "removed": [
+        "6"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "On Liberty (4th Edition).djvu",
+      "page": 8,
+      "removed": [
+        "8 INTRODUCTORY."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "On Liberty (4th Edition).djvu",
+      "page": 9,
+      "removed": [
+        "INTRODUCTORY. 9"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "On Liberty (4th Edition).djvu",
+      "page": 10,
+      "removed": [
+        "10 INTRODUCTORY."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "On Liberty (4th Edition).djvu",
+      "page": 11,
+      "removed": [
+        "INTRODUCTORY. 11"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "On Liberty (4th Edition).djvu",
+      "page": 12,
+      "removed": [
+        "12 INTRODUCTORY."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Onthetendencyofspecies.pdf",
+      "page": 3,
+      "removed": [
+        "TENDENCY OF SPECINS TO FORM VARIETIES. a7"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Onthetendencyofspecies.pdf",
+      "page": 4,
+      "removed": [
+        "48 \u2018MESSRS. \u00a9. DARWIN AND a, WALLACE ON THE"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Onthetendencyofspecies.pdf",
+      "page": 5,
+      "removed": [
+        "TENDENOY OF SPECIES TO FORM VARIETIES. 49"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Onthetendencyofspecies.pdf",
+      "page": 10,
+      "removed": [
+        "ot MESSUS. C, DARWIN AND A. WALLACE ON THE"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Onthetendencyofspecies.pdf",
+      "page": 11,
+      "removed": [
+        "\u2018TENDENOY OF SPECIES TO FOMM VARIETIES. 55"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Onthetendencyofspecies.pdf",
+      "page": 12,
+      "removed": [
+        "56 MESSRS, C. DARWIN AND A, WALLACE ON THE"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Electoral purity and economy.djvu",
+      "page": 8,
+      "removed": [
+        "6 Electoral Purity and Economy."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Electoral purity and economy.djvu",
+      "page": 9,
+      "removed": [
+        "Electoral Purity and Economy. \"4"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Electoral purity and economy.djvu",
+      "page": 10,
+      "removed": [
+        "8 Electoral Purity and Economy."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Electoral purity and economy.djvu",
+      "page": 11,
+      "removed": [
+        "Electoral Purity and Economy. 9"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Electoral purity and economy.djvu",
+      "page": 12,
+      "removed": [
+        "10 Electoral Purity and Economy."
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 4,
+      "removed": [
+        "4 The Romanes Lecture 1906"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 5,
+      "removed": [
+        "Sturla the Historian 5"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 6,
+      "removed": [
+        "6 The Romanes Lecture 1906"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 7,
+      "removed": [
+        "Sturla the Historian 7"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 8,
+      "removed": [
+        "8 The Romanes Lecture 1906"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 9,
+      "removed": [
+        "Sturla the Historian 9"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 10,
+      "removed": [
+        "10 The Romanes Lecture 1906"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 11,
+      "removed": [
+        "Sturla the Historian Il"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Sturla the Historian.djvu",
+      "page": 12,
+      "removed": [
+        "12 The Romanes Lecture 1906"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Marriage as a Trade.djvu",
+      "page": 6,
+      "removed": [
+        "| PREFACE"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Marriage as a Trade.djvu",
+      "page": 7,
+      "removed": [
+        "PREFACE vii"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Marriage as a Trade.djvu",
+      "page": 10,
+      "removed": [
+        "2 MARRIAGE AS A TRADE"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Marriage as a Trade.djvu",
+      "page": 11,
+      "removed": [
+        "MARRIAGE AS A TRADE 3"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Marriage as a Trade.djvu",
+      "page": 12,
+      "removed": [
+        "4 MARRIAGE AS A TRADE"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
+      "page": 2,
+      "removed": [
+        "308 QUARTERLY JOURNAL OF ECONOMICS"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
+      "page": 5,
+      "removed": [
+        "PETTY\u2019S PLACE IN ECONOMIC THEORY 311"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
+      "page": 6,
+      "removed": [
+        "312 QUARTERLY JOURNAL OF ECONOMICS"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
+      "page": 7,
+      "removed": [
+        "PETTY\u2019S PLACE IN ECONOMIC THEORY 313"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
+      "page": 8,
+      "removed": [
+        "314 QUARTERLY JOURNAL OF ECONOMICS"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
+      "page": 9,
+      "removed": [
+        "PETTY\u2019S PLACE IN ECONOMIC THEORY 315"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
+      "page": 10,
+      "removed": [
+        "316 QUARTERLY JOURNAL OF ECONOMICS"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Hull 1900 Petty's Place in the History of Economic Theory.djvu",
+      "page": 11,
+      "removed": [
+        "PETTY\u2019S PLACE IN ECONOMIC THEORY 317"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Some aspects of the Victorian age.djvu",
+      "page": 8,
+      "removed": [
+        "4 SOME ASPECTS OF"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Some aspects of the Victorian age.djvu",
+      "page": 9,
+      "removed": [
+        "THE VICTORIAN AGE 5"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Some aspects of the Victorian age.djvu",
+      "page": 10,
+      "removed": [
+        "6 SOME ASPECTS OF"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Some aspects of the Victorian age.djvu",
+      "page": 11,
+      "removed": [
+        "THE VICTORIAN AGE 7"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "Some aspects of the Victorian age.djvu",
+      "page": 12,
+      "removed": [
+        "8 SOME ASPECTS OF"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The War and the Churches.djvu",
+      "page": 10,
+      "removed": [
+        "vi PREFACE"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The War and the Churches.djvu",
+      "page": 11,
+      "removed": [
+        "PREFACE vii"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The War and the Churches.djvu",
+      "page": 12,
+      "removed": [
+        "viii PREFACE"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The Clipper Ship Era.djvu",
+      "page": 461,
+      "removed": [
+        "377"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The Clipper Ship Era.djvu",
+      "page": 462,
+      "removed": [
+        "378"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The Clipper Ship Era.djvu",
+      "page": 464,
+      "removed": [
+        "380"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The Clipper Ship Era.djvu",
+      "page": 466,
+      "removed": [
+        "382"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The Clipper Ship Era.djvu",
+      "page": 468,
+      "removed": [
+        "384"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The Clipper Ship Era.djvu",
+      "page": 470,
+      "removed": [
+        "386"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    },
+    {
+      "book": "The Clipper Ship Era.djvu",
+      "page": 472,
+      "removed": [
+        "388"
+      ],
+      "review": [],
+      "marked": [],
+      "stale_marks": []
+    }
+  ]
+}

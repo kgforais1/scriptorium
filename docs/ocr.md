@@ -1,6 +1,6 @@
 # OCR engine
 
-Last reviewed: 2026-12-04
+Last reviewed: 2026-12-11
 
 Scriptorium bundles **Tesseract 5.5.4** with the `tessdata_fast` English model as its OCR
 engine. M2a Phase 3 adds it as a sidecar binary, so a crash on a bad page cannot take down the
@@ -129,6 +129,170 @@ src-tauri/target/debug/ocr_page tests/fixtures/ocr/smoke.png
 
 It is behind the `dev-tools` feature and a required-feature binary target, so release builds do
 not contain it.
+
+## Confidence calibration
+
+OCR confidence is only useful once a cutoff is chosen: below it, a word is presumed wrong. The
+cutoff is measured, not guessed, on a public-domain calibration set held in a committed
+manifest, and then applied to the 12 committed spike pages.
+
+**A calibration run has happened, and its threshold does not hold.** See
+[The measured cutoff](#the-measured-cutoff) below for what it measures and why it is not
+adopted: the spike set falls well outside the calibration interval, and six books catch far
+fewer errors than the set as a whole.
+
+### Fetcher
+
+`scripts/fetch_calibration_set.py` builds the set and commits only the manifest. Images and
+texts stay in gitignored `tmp/ocr-calibration/` and are rebuilt from the pinned revisions and
+hashes, so the manifest is the durable record:
+
+```sh
+# Curate first. The file is a JSON object {"books":[...]} naming public-domain scans and
+# which validated pages of each to keep. Page selection and content tags are curation work,
+# not something the API can infer, so this file is written by hand.
+python3 scripts/fetch_calibration_set.py --sources tmp/calibration-sources.json
+python3 scripts/fetch_calibration_set.py --manifest tests/fixtures/ocr-calibration/manifest.json
+```
+
+The second command is the rebuild path the scorer demands when a pinned file is missing: the
+manifest exists, so `--sources` is ignored and the pages are refetched from the pinned Commons
+checks. A page whose bytes, upload timestamp, or SHA-1 no longer matches is reported and
+stopped, never silently rescored.
+
+`--pack-images <archive>` copies the restored corpus into one deterministic archive and verifies
+every image against its pin first, so what is packed is the verified corpus and not whatever
+happens to be on disk. Names are sorted, entry timestamps and owners are fixed, and the gzip
+header carries no time, so packing the same corpus twice produces the same bytes. The archive is
+written beside its target and moved into place only once every image has checked out, so a refused
+pack leaves no partial file and never replaces an existing archive. Nothing is uploaded: publishing the `ocr-calibration-v1` asset is
+deferred by decision 14, so packing is a hand-run step, not a release pipeline.
+
+### Measuring
+
+```sh
+python3 scripts/ocr_spike.py --calibration tests/fixtures/ocr-calibration/manifest.json
+python3 scripts/ocr_spike.py --calibration <manifest> --ocr-page src-tauri/target/debug/ocr_page
+```
+
+The default reader is decision 13's `cargo run --manifest-path src-tauri/Cargo.toml
+--features dev-tools --bin ocr_page`; `--ocr-page` names an already built binary instead. Each
+page is read through the app's own OCR path, so the measurement uses the engine the app ships
+with, `--psm 3 --oem 1` on `tessdata_fast`.
+
+Every page's image, body, header, and footer text is checked against its SHA-256 before use.
+Running heads are removed before alignment, and each page is aligned with
+`SequenceMatcher(None, reference_words, ocr_words).get_opcodes()`: an `insert` block is OCR-only
+wrong words, a `delete` block is reference-only omissions, and a `replace` block pairs words up
+to the shorter side and counts the leftovers on both sides. An omission is an error no
+confidence can catch.
+
+Every distinct observed confidence is tried as a cutoff. A word is flagged **only** when its
+confidence is strictly below the cutoff, so the lowest observed confidence is the "flag nothing"
+cut and one value above the highest is added to make "flag everything" a candidate too. The
+winner maximises `F2 = 5TP / (5TP + 4FN + FP)`, where TP are wrong words flagged, FN are errors
+missed (omissions included), and FP are right words flagged; a tie goes to the lower cutoff. Catch rate is `TP / (TP + FN)`, flagged-word rate is
+`(TP + FP) / total OCR words`, both with a 95% Wilson score interval, overall and per book, on
+the calibration set and on the spike pages. A zero denominator is reported as `N/A`, never as
+0% or 100%.
+
+The normalisation rules the two sets are scored under are in
+[`scripts/fetch_calibration_reference.py`](../scripts/fetch_calibration_reference.py) and
+[`scripts/fetch_calibration_common.py`](../scripts/fetch_calibration_common.py) (the template
+sets). They are:
+
+**Templates.** Every template is classified by what it prints.
+
+- *visible* keeps its text: `{{c}}`, `{{sc}}`, `{{right}}`, `{{block center}}`, `{{border}}`,
+  and the `larger`/`smaller` family.
+- *sized* keeps the text and drops the size: `{{fs|180%|AN INDEX}}` gives `AN INDEX` and
+  `{{right|5|2em}}` gives `5`.
+- *printing* prints the parameter the page shows: `{{SIC|tho|though}}` gives `tho`, `{{ls}}`
+  gives a long s, and `{{hws|sleep|sleeping}}` gives `sleep-`.
+- *spacing* prints blank space, so it is a word break: `{{gap}}`, `{{gap|3em}}`.
+- *metadata* prints nothing whatever it carries: `{{pagequality}}`, `{{anchor}}`, `{{ts}}`,
+  and `{{rh}}` in the body.
+- *delimiter* opens or closes a block and prints nothing: `{{c/s}}`, `{{block center/s}}`,
+  `{{border/s}}`.
+
+A template outside the allowlist is refused with its page, and so is a visible template whose
+parameters this reader cannot place, because guessing would put words in the reference that the
+page never printed. A numbered field is positional, so `1=` and `2=` carry text rather than a
+style, and only an identifier-shaped field is a named parameter, which keeps
+`<poem style="...">` inside a parameter as text.
+
+**Tables, links, and switches.** A wikitext table is refused with its page: its grammar spans
+lines and sometimes sections, so converting it would mean guessing where one cell ends.
+An external link (`[https://… label]`) is refused for the same reason, an unknown magic word
+such as `__TOC__` is refused because the table it prints cannot be rebuilt, and a horizontal
+rule prints no words, so it separates the text around it.
+
+**Emphasis.** A run of two, three, or five apostrophes opens or closes italic or bold and prints
+nothing; four print one apostrophe, and a longer run prints the excess over five. A single
+apostrophe inside a word, as in `don't`, is printed text and survives. A `<nowiki>` span is set
+aside before these rules and restored after the entities, because it prints its contents
+literally.
+
+**Entities.** Every named, decimal, or hexadecimal HTML entity MediaWiki recognises is decoded
+with the standard library's HTML5 table, so `&eacute;` becomes `é`: an entity stands for a
+printed character, and decoding it reproduces the page. A reference the table cannot resolve is
+refused rather than left as literal text.
+
+**The rest.** Long s and the ligatures fold to plain letters; a hyphen at a line ending — and a
+`<br>`, which is a line break — rejoins the word it splits; `<ref>` bodies are appended once at
+the end of that page in printed order; and reference words are whitespace-delimited tokens that
+keep their case and punctuation.
+
+Report here when a run exists: the chosen threshold, the per-book table for both sets, the
+method above, and the intervals. The threshold holds only when both overall catch rates are
+defined and the spike share falls inside the calibration interval; if it does not, the plan
+requires reporting that to the user before M2c adopts anything.
+
+### The measured cutoff
+
+Measured 2026-12-12 on the 135-page committed manifest, through
+`src-tauri/target/debug/ocr_page`, with the 12 committed spike pages scored at the same
+cutoff. The full run is committed at
+[`tests/fixtures/ocr-calibration/report.json`](../tests/fixtures/ocr-calibration/report.json).
+
+| Set | TP | FN | FP | Errors | OCR words | Catch rate (95% CI) | Flagged rate (95% CI) |
+|---|---|---|---|---|---|---|---|
+| Calibration | 4195 | 1884 | 5169 | 6079 | 37906 | 69.01% (67.83-70.16) | 24.70% (24.27-25.14) |
+| Spike | 71 | 162 | 149 | 233 | 1604 | 30.47% (24.92-36.66) | 13.72% (12.12-15.49) |
+
+**The chosen cutoff is 0.9313.** It maximises F2 over every distinct confidence in the set.
+
+It does **not** hold. The rule in [the pipeline plan](../plans/2026-11-07-m2a-ocr-pipeline.md) is
+that the spike set's share of errors caught falls inside the calibration set's interval, and here
+it does not: 30.47%, against 67.83-70.16%. The two sets do not agree on how often a wrong word
+carries low confidence.
+
+That plan also names four cases that go to the user before M2c adopts a value. Two of them
+apply here:
+
+- The spike set falls outside the calibration interval, as above.
+- Some books catch far fewer errors than the rest. Six of the seventeen sit below the
+  calibration set's lower bound: An Index of Prohibited Books 15.34%, The Clipper Ship Era
+  59.03%, Some Aspects of the Victorian Age 61.70%, Washington's State of the Union 61.61%,
+  The Doctrine of State Rights 63.64%, and Sturla the Historian 67.61%. The set's own pages
+  therefore do not behave alike.
+
+The other two cases do not apply: the cutoff catches 4195 errors, and the calibration interval
+does not include zero. The flagged-word rate is reported because the method asks for it, not
+because it blocks adoption: at this cutoff 24.70% of all OCR words would be flagged for review.
+
+Two earlier runs were recorded here and both were wrong, for different reasons. The first, at
+0.9454, counted printed words the reference normaliser was discarding as OCR errors: it reported
+8157 errors and a 31.21% flagged rate. The second, at 0.9324, fixed that but still aligned with
+`SequenceMatcher`'s autojunk heuristic, which stops matching any word that appears in more than
+one percent of a page, so `the` and `and` were dropped from the alignment on every long page and
+the pairing was not the best one. Disabling the heuristic moved the counts again, and added
+Sturla the Historian to the books below the bound. The numbers above are the ones this branch
+stands behind; no production cutoff is set by them.
+
+Per-book detail is in the committed report, and the scorer prints it as its own per-book
+table. The 96 running-head and page-number lines it removed, and the pages they came from,
+are in the same report's `audit` list, so the alignment is auditable page by page.
 
 ## Bumping
 
