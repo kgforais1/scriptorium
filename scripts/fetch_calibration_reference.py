@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# policy:file-size allow=650 reason=the normaliser keeps the markup rules, the two scanners,
+# and the section writer together so one page reads top to bottom; the tests are separate
 """Conservative Wikisource reference-text normalization for the calibration fetcher."""
 
 from __future__ import annotations
@@ -109,6 +111,39 @@ def _replace_templates(text: str, replace: Callable[[str, str], str]) -> str:
         cursor = end
 
 
+def _parameter_number(name: str) -> int | None:
+    """The positional number a field's name states, or None when it is not one.
+
+    MediaWiki numbers positional parameters from 1, so `1=` and `2=` are positions while `0=`
+    is a name. Anything that is not a positive number is left to the other branches.
+    """
+    return int(name) if name.isdigit() and int(name) > 0 else None
+
+
+def _place_numbered(positional: list[str], number: int, value: str) -> None:
+    """Put a numbered parameter's value at its position, in any order it is written.
+
+    `1=` is the first positional parameter spelled out and `2=` the second. The number is the
+    position, so an earlier gap stays empty for a plain field to fill, and a repeated number
+    replaces the value already there.
+    """
+    while len(positional) < number - 1:
+        positional.append("")
+    if len(positional) == number - 1:
+        positional.append(value)
+    else:
+        positional[number - 1] = value
+
+
+def _place_plain(positional: list[str], value: str) -> None:
+    """Add a plain field, filling an earlier numbered gap rather than appending past it."""
+    for index, existing in enumerate(positional):
+        if not existing:
+            positional[index] = value
+            return
+    positional.append(value)
+
+
 def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
     """Split template parameters into positional fields and style names.
 
@@ -126,15 +161,18 @@ def _template_fields(raw_parameters: str) -> tuple[list[str], list[str]]:
         # A parameter name is an identifier. Anything else that happens to contain `=` is
         # text carrying an attribute, such as `<poem style="font-size:smaller">`, so the
         # whole field is text. `1=` is the first positional parameter spelled out.
-        if sep and name.strip().isdigit():
-            # `1=` is the first positional parameter spelled out, and `2=` the second;
-            # MediaWiki numbers them, so the value is the text and the name is not.
-            positional.append(value.strip())
-        elif sep and PARAMETER_NAME_RE.fullmatch(name.strip()):
+        number = _parameter_number(name.strip()) if sep else None
+        if number is not None:
+            _place_numbered(positional, number, value.strip())
+        elif sep and (PARAMETER_NAME_RE.fullmatch(name.strip()) or name.strip().isdigit()):
+            # `0=` is a name rather than a position, and a wrapper that does not take it
+            # refuses the page instead of printing `0=value` as though the page said so.
             named.append(name.strip())
         else:
             # A bare numeral is text too: `{{right|1}}` prints the numeral.
-            positional.append(field)
+            _place_plain(positional, field)
+    # A gap stays in the list: it is a position the page left empty, and dropping it would
+    # hand a later field an earlier slot's meaning. `{{c|2=hello}}` prints nothing, not hello.
     return positional, named
 
 
@@ -281,6 +319,36 @@ def _replace_links(text: str) -> str:
     return re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
 
 
+# The private-use code range the scan uses to stand in for shielded spans.
+PLACEHOLDER_BASE = 0xE000
+
+
+def _require_placeholder_room(text: str, start: int, count: int) -> None:
+    """Refuse a page that already carries a character a new placeholder would occupy.
+
+    A placeholder must stand for its span and nothing else. A page that prints one of the
+    reserved private-use characters itself cannot be shielded without the two meanings
+    colliding, and restoring would then copy a span into text that never held it. Numbering
+    begins at ``start``, so a caller's own placeholders are expected rather than refused.
+    """
+    for index in range(start, start + count):
+        if chr(PLACEHOLDER_BASE + index) in text:
+            raise CalibrationError(
+                "page carries a private-use character the normaliser reserves for spans"
+            )
+    # An entity is decoded after the scan, so a reserved character written as `&#xE000;`
+    # would appear only once the placeholders are already in place.
+    for match in ENTITY_RE.finditer(text):
+        decoded = html.unescape(match.group(0))
+        if (
+            len(decoded) == 1
+            and PLACEHOLDER_BASE + start <= ord(decoded) < PLACEHOLDER_BASE + start + count
+        ):
+            raise CalibrationError(
+                "page uses an entity for a private-use character the normaliser reserves"
+            )
+
+
 def _opener_first(opener: re.Match[str] | None, comment: int) -> re.Match[str] | None:
     """Return the opener when it starts before the next comment marker, else None."""
     if opener is None or (comment != -1 and comment < opener.start()):
@@ -336,6 +404,7 @@ def _shield_literal(text: str, start: int = 0, keep_markup: bool = False) -> tup
     An unclosed comment runs to the end, as it does in HTML; an unclosed nowiki is left as
     text, where the tag rules print nothing for it.
     """
+    _require_placeholder_room(text, start, len(NOWIKI_START_RE.findall(text)))
     literal: list[str] = []
     out: list[str] = []
     cursor = 0
@@ -356,7 +425,7 @@ def _shield_literal(text: str, start: int = 0, keep_markup: bool = False) -> tup
                 if keep_markup
                 else text[nowiki.end() : closing.start()]
             )
-            out.append(chr(0xE000 + start + len(literal) - 1))
+            out.append(chr(PLACEHOLDER_BASE + start + len(literal) - 1))
             cursor = closing.end()
         elif comment != -1:
             out.append(text[cursor:comment])
@@ -425,7 +494,7 @@ HORIZONTAL_RULE_RE = re.compile(r"(?m)^-{4,}[ \t]*$")
 def _restore_literal(text: str, literal: list[str]) -> str:
     """Put shielded spans back in place of the placeholders a scan left behind."""
     for index, original in enumerate(literal):
-        text = text.replace(chr(0xE000 + index), original)
+        text = text.replace(chr(PLACEHOLDER_BASE + index), original)
     return text
 
 

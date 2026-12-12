@@ -76,9 +76,41 @@ class ReferenceNormalisation(unittest.TestCase):
         """A rule is a line, not text, so it separates the words around it."""
         self.assertEqual(cal.normalise_reference("one\n----\ntwo"), "one two")
 
+    def test_a_reordered_numbered_parameter_keeps_its_position(self) -> None:
+        """`2=` is the second field wherever it is written, so `fs` still prints its text."""
+        self.assertEqual(cal.normalise_reference("{{fs|2=AN INDEX|1=180%}}"), "AN INDEX")
+        self.assertEqual(cal.normalise_reference("{{fs|1=180%|2=AN INDEX}}"), "AN INDEX")
+
+    def test_a_reserved_private_use_character_is_refused(self) -> None:
+        """A page that prints a placeholder character cannot be shielded without ambiguity."""
+        with self.assertRaisesRegex(cal.CalibrationError, "private-use"):
+            cal.split_reference_sections("<noinclude><nowiki>head</nowiki></noinclude>body\ue000")
+
+    def test_an_entity_for_a_reserved_character_is_refused(self) -> None:
+        """Decoding happens after the scan, so an encoded placeholder collides too."""
+        with self.assertRaisesRegex(cal.CalibrationError, "entity"):
+            cal.normalise_reference("<nowiki>a</nowiki>&#xE000;")
+        with self.assertRaisesRegex(cal.CalibrationError, "entity"):
+            cal.normalise_reference("<nowiki>a</nowiki>&#57344;")
+
     def test_a_numbered_parameter_is_positional(self) -> None:
         """MediaWiki numbers `2=` as the second positional parameter, not as a style."""
-        self.assertEqual(cal.normalise_reference("{{c|2=hello}}"), "hello")
+        self.assertEqual(cal.normalise_reference("{{right|2=5|1=1}}"), "1")
+        self.assertEqual(cal.normalise_reference("{{right|1=1|2=5}}"), "1")
+
+    def test_a_plain_field_fills_an_earlier_numbered_gap(self) -> None:
+        """`{{fs|2=AN INDEX|180%}}` puts the plain size in the empty first slot."""
+        self.assertEqual(cal.normalise_reference("{{fs|2=AN INDEX|180%}}"), "AN INDEX")
+
+    def test_a_gap_left_by_a_numbered_parameter_is_not_closed(self) -> None:
+        """`{{c|2=hello}}` leaves the first field empty, so the wrapper refuses the page."""
+        with self.assertRaisesRegex(cal.CalibrationError, "unsupported parameters"):
+            cal.normalise_reference("{{c|2=hello}}")
+
+    def test_a_zero_numbered_parameter_is_a_name(self) -> None:
+        """`0=` is a parameter name, not a position, so no text is invented for it."""
+        with self.assertRaisesRegex(cal.CalibrationError, "unsupported template parameter"):
+            cal.normalise_reference("{{c|0=z}}")
 
     def test_unsupported_tag_is_rejected(self) -> None:
         with self.assertRaisesRegex(cal.CalibrationError, "unsupported tag"):
