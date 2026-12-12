@@ -22,6 +22,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _load_module() -> ModuleType:
     """Load the script as a module for direct calls."""
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
     path = ROOT / "scripts" / "ocr_spike.py"
     spec = importlib.util.spec_from_file_location("ocr_spike", path)
     assert spec is not None
@@ -38,6 +42,20 @@ def _load_module() -> ModuleType:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def _sibling(name: str) -> Any:
+    """Load a sibling script that ocr_spike imports, under the same module name.
+
+    The module is loaded the same way it is at runtime, so its own type annotations are
+    resolved from the loaded module rather than restated here.
+    """
+    assert name in sys.modules, f"{name} was not imported by ocr_spike"
+    return sys.modules[name]
+
+
+spike = _load_module()
+cal = _sibling("ocr_calibration")
 
 
 spike = _load_module()

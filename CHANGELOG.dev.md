@@ -7,6 +7,26 @@ Internal / developer-facing changes that do not belong in the public
 
 ### Fixed
 
+- OCR calibration remediation (M2a Phase 4 Chunk 7, `scripts/fetch_calibration_*.py`,
+  `scripts/ocr_*.py`, `tests/fixtures/ocr-calibration/`). The fetcher rebuilds the corpus from
+  its committed pins and only reads `--sources` to create a manifest: a rebuild is a complete
+  pass recorded in a receipt bound to the manifest, the texts root, and a digest of the
+  normaliser source, and `--repin` moves only the text-hash fields, never images or book data.
+  The reference normaliser keeps the printed words it was discarding: a text-bearing template
+  keeps its text, `{{sic}}`/`{{ls}}`/`{{hws}}`/`{{hwe}}` print the parameter the page shows, a
+  run of five or more apostrophes prints the excess over five, entities decode through the
+  HTML5 table, and `<br>` is a line break so a split word rejoins. The OCR side folds the same
+  way — long s, ligatures, and a word whose hyphen ends a line — through one shared module, so
+  correct OCR is no longer counted as two wrong words. A numeral-shaped edge line is removed
+  only when the header or footer states exactly that number, never by similarity, and
+  `running_head_lines` reviewer marks are applied before alignment, listed in the report, and
+  reported when they match nothing. `--pack-images` packs the verified corpus into a
+  deterministic archive (nothing is published; decision 14 still gates the release asset), and
+  the result now carries an audit keyed by book and page. The re-measured cutoff and per-book
+  table, including the books that do not agree with the set, are recorded in
+  [`docs/ocr.md`](docs/ocr.md) and the durable run in
+  [`tests/fixtures/ocr-calibration/report.json`](tests/fixtures/ocr-calibration/report.json).
+
 - The OCR book scorer rejects non-object layers, reports JSON write errors on stderr with exit
   status 2, and documents how to create the report directory before scoring.
 

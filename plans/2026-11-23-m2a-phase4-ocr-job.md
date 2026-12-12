@@ -734,18 +734,152 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
 
 ### Chunk 7: the calibration set and the threshold
 
-- Write `scripts/fetch_calibration_set.py` as the parent's "Calibration set" describes: at least
-  120 validated pages from at least 12 public-domain books, at least 5 pages from each, spread
-  across the late 18th to early 20th century, with the content mix the parent lists. Commit
-  `tests/fixtures/ocr-calibration/manifest.json`. Ask the user before publishing the image archive
-  (decision 14).
-- Add a manifest check, run in `Tests & coverage`: book and page counts, pages per book, the
-  licence and source fields, and the shape of each SHA-1 and SHA-256.
-- Extend `scripts/ocr_spike.py` with the alignment, running-head removal, candidate thresholds,
-  and the F2 choice. Record the threshold, the per-book table, and the normalisation rules in
-  `docs/ocr.md`. If any of the parent's four conditions holds, report to the user before M2c
-  adopts the threshold.
-- Checks: ruff, basedpyright, and unit tests for the alignment and running-head rules.
+- **Fetcher.** Write `scripts/fetch_calibration_set.py` as the parent's "Calibration set"
+  describes. The user has approved fetching public-domain Wikisource and Commons scans for the
+  calibration set; it does **not** approve publishing the image archive, which decision 14 still
+  gates. The default run fetches and verifies pages under `tmp/ocr-calibration/` and commits only
+  `tests/fixtures/ocr-calibration/manifest.json`. A separate `--pack-images <archive>` writes the
+  packed image archive under `tmp/` for a later approved release; it never publishes.
+  Requirements:
+  - At least 120 validated pages, at least 12 public-domain English books, at least 5 pages per
+    book, spread across the late 18th to early 20th century, with the parent's content mix.
+  - Query each `Page:<file>/<n>` with `action=query&prop=revisions|proofread` and keep a page only
+    when proofread quality is `4` (validated; the response field is `proofread.quality`). Page `n` maps to scan page `n`, with no offset.
+  - Fetch each page image from Commons with
+    `action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url|timestamp|sha1|mime&iiurlwidth=2000&iiurlparam=page<n>-2000px`.
+    `iiprop` must include `url`, because otherwise the API returns no `thumburl`. Use 2000 px
+    for every page and record the returned `thumburl`; skip a book whose scan is not a DjVu or
+    PDF on Commons.
+  - Send a descriptive `User-Agent`, `maxlag=5`, one request at a time with exponential backoff,
+    and a retry limit. On initial manifest creation, exhausted retries stop the fetch and name the
+    page; on a rebuild they stop only after the approved release fallback also fails.
+  - Only scans explicitly curated as US public domain are kept. Each book record contains its
+    title, publication year, language, Commons file title and description URL, US-public-domain
+    licence template and licence URL. Each page record contains its page number, proofread
+    quality, revision id, Wikisource URL, `thumburl`, requested width, Commons upload timestamp
+    and SHA-1, rendered-image SHA-256, content tags, and any reviewer-supplied running-head marks.
+  - On initial manifest creation, fetch the rendered bytes, compute and record each image's
+    SHA-256, and only then admit the page. On every later fetch, rebuild, or scoring run, require
+    the bytes to match the manifest's SHA-256 before use. Fetch reference content by its pinned
+    revision with `revids=<revision_id>&rvprop=ids|content&rvslots=main`, and require the
+    returned page title and revision id to match the manifest; never silently score the latest
+    revision. If the pinned revision cannot be retrieved, refuse and name the page.
+  - Rebuild path: from the pinned manifest, re-check the Commons upload timestamp and SHA-1 before
+    fetching. If either differs from the manifest—regardless of whether the upload is newer or
+    older—Commons or the thumbnail is unavailable after retries, the page is no longer served, or
+    the rendered bytes differ, fetch the pinned image from the approved `ocr-calibration-v1`
+    release asset when one exists (decision 14); otherwise refuse and report. Never render a page
+    locally. Every image, from either source, must match its pinned SHA-256 before it is used, and
+    the script stops and reports any page it cannot verify.
+  - When the target manifest file already exists and `--check` is not set, rebuild gitignored
+    images and texts under `--images` and `--texts` from that manifest (pinned revisions,
+    Commons checks, release fallback), and ignore `--sources`. Read `--sources` only for initial
+    manifest creation when the committed manifest is not present yet.
+  - Images and texts stay in gitignored `tmp/`; the committed manifest is the durable record.
+- **Reference text.** Normalise Wikisource body text into a reference the scorer can align. Use an
+  explicit allowlist of supported templates and tags, unwrapping constructs such as `{{rh}}`,
+  `{{c}}`, and `{{sc}}` while keeping wrapped text, and drop a page containing an unsupported
+  template, tag, or transclusion rather than silently deleting or guessing its visible text.
+  Append each `<ref>` body exactly once to the end of that page's reference words in printed
+  order; drop a page whose footnotes were moved off the page. Normalise long s, ligatures, and
+  hyphenation on both sides. After normalisation, reference words are whitespace-delimited tokens;
+  preserve case and punctuation otherwise, and dehyphenate only a hyphen at a line ending. Header
+  and footer sections are kept separately for running-head removal. List the exact allowlist,
+  long-s/ligature mappings, and tokenisation rules in `docs/ocr.md`. Split each pinned `Page:`
+  revision into noinclude header, body, and footer sections before body normalization; write the
+  three normalized text files under gitignored `tmp/`, and store only their file names and
+  SHA-256 hashes in the manifest.
+- **Manifest check.** Add a check run in `Tests & coverage` for
+  `tests/fixtures/ocr-calibration/manifest.json`: at least 120 pages, at least 12 books, at least
+  5 pages per book, required licence/source/URL/revision fields, URL is the expected Wikimedia
+  form, upload timestamp is RFC 3339, SHA-1 is 40 lowercase hex, SHA-256 per page is 64 lowercase
+  hex, page numbers are unique per book, and no duplicate image SHA-256. Every book has
+  `language: "en"` and a publication year from 1750 through 1920. The set contains at least one
+  book in each of 1750–1799, 1800–1849, 1850–1899, and 1900–1920. Every page has
+  `proofread_quality: 4`, `requested_width: 2000`, and the per-page body/header/footer text file
+  names and SHA-256 hashes. Aggregated page content tags cover roman,
+  italic, verse, small caps, footnotes, two-column pages, captions, and worn-or-show-through print.
+  The check rejects missing book-level US-public-domain licence evidence and unknown or empty
+  content tags.
+- **CLI contract.** `scripts/ocr_spike.py --calibration <manifest> [--json out.json]` measures
+  the threshold from a committed calibration manifest. It reads pinned page images and
+  header/body/footer text by resolving each page's image_file, body_text_file, header_text_file,
+  and footer_text_file under `tmp/ocr-calibration/` (the fetcher's default `--images` and
+  `--texts` roots), verifying SHA-256 against the manifest before use. It runs each image through
+  `ocr_page`, and also scores the 12 committed spike pages using the existing
+  `tests/fixtures/ocr/` truth directory. `--corpus`, `--truth`, and `--engines` remain
+  engine-comparison flags and must not change calibration behaviour. If the manifest, a pinned
+  image, or a pinned text file is missing, print exactly
+  `python3 scripts/fetch_calibration_set.py --manifest <same path as --calibration> --images tmp/ocr-calibration --texts tmp/ocr-calibration`
+  (paths relative to the repo root) and exit `2`. That invocation must run the Fetcher rebuild
+  path below, not `--check`. The written 0.05 table has columns `threshold`, `wrong flagged`,
+  `errors missed`, `right flagged`, `F2`, `catch rate`, and `flagged rate`; the chosen
+  threshold, per-book sections, and spike section follow, each rate with its 95% Wilson score
+  interval. Curated rebuild input comes from the committed manifest; `--sources` is ignored once
+  that manifest exists.
+- **Threshold measurement.** Extend `scripts/ocr_spike.py` with `--calibration` measuring the
+  threshold on the calibration pages through the app's own OCR path. It runs `ocr_page`, which
+  already applies the engine-input step and Tesseract with `--psm 3 --oem 1` and `tessdata_fast`
+  in TSV mode, and it drops TSV rows with empty text or confidence `-1` as `tesseract.rs` does:
+  - After normalisation, reference words are whitespace-delimited tokens. Align with
+    `SequenceMatcher(None, reference_words, ocr_words).get_opcodes()`, so `insert` spans
+    OCR-only words and `delete` spans reference-only words. For `equal`, paired words are right.
+    For `replace`, pair words positionally up to the shorter block length and count each pair as
+    one wrong OCR word; count leftover OCR words as wrong and leftover reference words as
+    omissions. For `insert`, every OCR word is wrong; for `delete`, every reference word is an
+    omission. Each wrong OCR word retains its own confidence; every omitted reference word is an
+    error no threshold can catch.
+  - Before alignment, remove candidate running-head and page-number lines. Only the first and
+    last OCR lines are candidates. Compare each candidate with the page header/footer using
+    `SequenceMatcher.ratio`; a candidate reaching 0.8 is removed only when the match is
+    unambiguous against the reference's own first and last body lines. Ambiguous candidates are
+    kept and listed for review; a reviewer can mark them in the manifest for later removal. A
+    candidate holding only a number or roman numeral is removed only when it equals the
+    header/footer page number. List every removed line.
+  - A word is flagged **if and only if** its confidence is strictly below the candidate threshold,
+    never when it equals the threshold. Candidate thresholds are every distinct observed confidence
+    plus one value above the highest, so every possible cut is tried. For each candidate count TP,
+    FN, and FP.
+  - Let TP be wrong words flagged, FN be errors missed including omissions, and FP be right words
+    flagged. Compute `F2 = 5TP / (5TP + 4FN + FP)`; when its denominator is zero, record F2 as
+    zero and trigger user reporting. Choose the candidate with the highest F2, breaking a tie in
+    favour of the lowest candidate threshold.
+  - At the chosen threshold, report TP, FN, FP, total errors, and total OCR words, overall and per
+    book, for both the calibration set and the 12 spike pages. Report error catch rate as
+    `TP / (TP + FN)` and flagged-word rate as `(TP + FP) / total OCR words`. Give both rates a
+    95% Wilson score interval overall and per book on both sets. A zero denominator is `N/A`,
+    never zero or 100%. Also report the 0.05 table for reading and the exact chosen value.
+  - The threshold holds only when both overall catch rates are defined and the spike share falls
+    inside the calibration interval. Report the result to the user before M2c adopts it if it
+    catches no errors, either overall catch rate is `N/A`, the calibration interval includes zero,
+    the spike set falls outside it, or a book with at least one error has a catch rate below the
+    lower bound of the overall calibration catch-rate interval. The last condition defines "one
+    book catches far fewer errors"; zero-error books do not trigger it.
+- **Docs.** `docs/ocr.md` records the chosen threshold, per-book table, calibration method,
+  confidence intervals, and the normalisation rules. If no calibration run exists yet, the page
+  records that prerequisite and the fetch/measure commands rather than a value.
+- **Tests and checks.** Python tests cover MediaWiki query URL construction and parameter
+  encoding, proofread-quality filtering, content-mix inventory, manifest writing and hash/timestamp
+  reconciliation, validation failures, reference normalisation (allowlist handling, footnote move,
+  long-s/ligature/dehyphenation, tokenisation), `SequenceMatcher` error counting including unequal
+  `replace` blocks, insertions, and omissions, running-head removal including ambiguous and
+  page-number-only cases, candidate threshold generation, strict-below flagging, F2 selection and
+  ties, and zero-denominator intervals.
+  The curated sources file defaults to `tmp/calibration-sources.json`, is read only when no
+  committed manifest exists yet, and must be a JSON object `{"books":[...]}` with the book fields
+  validated by `fetch_calibration_set.py`. Missing calibration input exits `2` after printing exactly
+  `python3 scripts/fetch_calibration_set.py --manifest tests/fixtures/ocr-calibration/manifest.json --images tmp/ocr-calibration --texts tmp/ocr-calibration`
+  when no committed manifest exists yet, or the same `--manifest` path the caller used when a
+  manifest path was supplied; a live fetch remains opt-in under the user's approved download scope.
+  `fetch_calibration_set.py` runs with no network in tests by injecting a fake session/response.
+  Implement the committed-manifest validation as `tests/test_ocr_calibration_manifest.py`,
+  requiring neither images nor network. Add fake-session cases for pinned-revision retrieval,
+  initial hash recording, older/newer timestamp or SHA-1 mismatches, Commons failure with and
+  without the release fallback, and hash verification from both sources. Add scorer cases for
+  unequal `replace` blocks, insertions and omissions, confidence exactly equal to the threshold,
+  F2 ties, and zero-denominator intervals. Checks: ruff, basedpyright,
+  `pytest tests/test_fetch_calibration_set.py tests/test_ocr_spike.py tests/test_ocr_calibration_manifest.py`,
+  and an opt-in live fetch command that honours the user's approved download scope.
 
 ### Chunk 8: docs and close-out
 

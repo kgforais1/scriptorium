@@ -31,9 +31,15 @@ default ground-truth set is incomplete or empty, it names the missing files and 
 Usage:
     python3 scripts/ocr_spike.py [--json out.json]
     python3 scripts/ocr_spike.py --score-book <package> [--book NAME] [--json out.json]
+    python3 scripts/ocr_spike.py --calibration <manifest> [--ocr-page BIN] [--json out.json]
 
 The score-book mode reads an existing book package's published OCR text for the ground-truth
 pages and prints CER and WER. Run it once per book; the 12 spike pages span two books.
+
+The calibration mode measures the OCR confidence threshold from a committed calibration
+manifest and applies it to the 12 spike pages; scripts/ocr_calibration.py does the work.
+`--corpus`, `--truth`, and `--engines` stay engine-comparison flags there, so `--truth` and
+`--corpus` never change which pages the threshold is measured on.
 
 A `--json` report is written atomically and only under the current directory or the system
 temporary directory; a path outside those roots exits 2.
@@ -44,7 +50,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import tempfile
 import statistics
 import subprocess
@@ -54,9 +59,71 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-REPO = Path(__file__).resolve().parent.parent
-DEFAULT_CORPUS = REPO / "tmp" / "fixtures" / "corpus"
-DEFAULT_TRUTH = REPO / "tests" / "fixtures" / "ocr"
+from ocr_calibration import (
+    MissingCalibrationInput,
+    calibration_rebuild_command,
+    format_calibration_report,
+    score_calibration,
+)
+from ocr_common import (
+    BATCH_SUFFIXES,
+    DEFAULT_CORPUS,
+    DEFAULT_TRUTH,
+    PAGE_TIMEOUT_S,
+    BookScoreError,
+    Page,
+    REPO,
+    edit_distance,
+    is_batch_file,
+    load_pages,
+    normalize,
+    single_thread_env,
+    which_or_none,
+)
+
+# Re-exported for callers and tests that import the shared pieces from this script.
+__all__ = [
+    "BATCH_SUFFIXES",
+    "BookScoreError",
+    "DEFAULT_CORPUS",
+    "DEFAULT_PLAIN",
+    "DEFAULT_TRUTH",
+    "ENGINES",
+    "EngineResult",
+    "EXPECTED_PAGES",
+    "PAGE_TIMEOUT_S",
+    "Page",
+    "REPO",
+    "Recognizer",
+    "build_recognizers",
+    "edit_distance",
+    "format_book_score",
+    "format_calibration_report",
+    "format_table",
+    "inventory_problems",
+    "is_batch_file",
+    "load_pages",
+    "main",
+    "make_ocrs",
+    "make_tesseract",
+    "normalize",
+    "page_filename",
+    "parse_args",
+    "published_text",
+    "ratio",
+    "reference_rate",
+    "run_calibration",
+    "run_engine",
+    "score_book",
+    "score_calibration",
+    "score_engine",
+    "score_page",
+    "select_truth",
+    "single_thread_env",
+    "which_or_none",
+    "write_json_report",
+]
+
 # Plain prose pages: no display type, drop cap, or plate. The 3% gate uses these.
 DEFAULT_PLAIN = ("dulac-picture-book-0109", "princess-and-goblin-0036")
 # The committed ground truth. A run on the default directory scores only this complete set.
@@ -77,17 +144,6 @@ EXPECTED_PAGES = frozenset(
     }
 )
 ENGINES = ("tesseract-fast", "tesseract-best", "ocrs")
-PAGE_TIMEOUT_S = 300
-BATCH_SUFFIXES = (".bat", ".cmd")
-
-
-@dataclass
-class Page:
-    """One ground-truth page and the image it transcribes."""
-
-    key: str
-    image: Path
-    truth: str
 
 
 @dataclass
@@ -105,37 +161,6 @@ class EngineResult:
 
 
 Recognizer = Callable[[Path], str]
-
-
-def normalize(text: str) -> str:
-    """Collapse whitespace runs to single spaces and trim the ends."""
-    return " ".join(text.split())
-
-
-def edit_distance(a: Sequence[str], b: Sequence[str]) -> int:
-    """Levenshtein distance between two sequences (insert, delete, substitute = 1)."""
-    if not a:
-        return len(b)
-    prev = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        cur = [i]
-        for j, y in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
-        prev = cur
-    return prev[-1]
-
-
-def load_pages(truth_dir: Path, corpus: Path) -> Tuple[List[Page], List[Path]]:
-    """Read every truth file and pair it with its image; also return missing images."""
-    pages: List[Page] = []
-    missing: List[Path] = []
-    for txt in sorted(truth_dir.glob("*.txt")):
-        book, _, num = txt.stem.rpartition("-")
-        image = corpus / book / "jpg" / f"{num}.jpg"
-        if not image.is_file():
-            missing.append(image)
-        pages.append(Page(txt.stem, image, txt.read_text(encoding="utf-8")))
-    return pages, missing
 
 
 def run_engine(cmd: List[str], env: Dict[str, str]) -> str:
@@ -157,24 +182,6 @@ def run_engine(cmd: List[str], env: Dict[str, str]) -> str:
     if proc.returncode != 0:
         raise RuntimeError(f"exit {proc.returncode}: {proc.stderr.strip()[:200]}")
     return proc.stdout
-
-
-def single_thread_env() -> Dict[str, str]:
-    """Environment that pins Tesseract (OpenMP) and ocrs (rten) to one thread."""
-    env = dict(os.environ)
-    env["OMP_THREAD_LIMIT"] = "1"
-    env["RTEN_NUM_THREADS"] = "1"
-    return env
-
-
-def which_or_none(name: str) -> Optional[str]:
-    """Resolve a binary name or path, or return None when it cannot be found."""
-    return shutil.which(name)
-
-
-def is_batch_file(exe: str) -> bool:
-    """True for a Windows .bat or .cmd file, which cmd.exe runs and re-parses."""
-    return Path(exe).suffix.lower() in BATCH_SUFFIXES
 
 
 def make_tesseract(
@@ -359,10 +366,6 @@ def inventory_problems(pages: List[Page], truth_dir: Path, plain: Sequence[str])
     if unknown:
         problems.append(f"--plain names pages with no ground truth: {', '.join(unknown)}")
     return problems
-
-
-class BookScoreError(Exception):
-    """A book package or its ground-truth set cannot be scored."""
 
 
 META_MAX_BYTES = 1_000_000
@@ -568,6 +571,16 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="score an existing book package's published OCR text instead of running engines",
     )
     p.add_argument("--book", help="book name prefix for --score-book (default: package name)")
+    p.add_argument(
+        "--calibration",
+        type=Path,
+        help="measure the OCR confidence threshold from a committed calibration manifest",
+    )
+    p.add_argument(
+        "--ocr-page",
+        type=Path,
+        help="an already built ocr_page binary; default: decision 13's cargo run invocation",
+    )
     p.add_argument("--json", type=Path, help="also write the full results to this file")
     return p.parse_args(argv)
 
@@ -585,19 +598,44 @@ def build_recognizers(args: argparse.Namespace) -> Dict[str, Tuple[Optional[Reco
     return made
 
 
-def main(argv: Optional[Sequence[str]] = None) -> None:
-    """Entry point: score each available engine and print (and optionally save) the table."""
-    args = parse_args(argv)
-    if args.score_book is not None:
-        try:
-            result = score_book(args.score_book, args.truth, args.book)
-        except BookScoreError as exc:
-            print(str(exc), file=sys.stderr)
-            sys.exit(2)
-        print(format_book_score(result))
-        if args.json:
-            emit_json_report(args.json, result)
-        return
+def run_calibration(manifest: Path, ocr_page: Optional[Path], json_path: Optional[Path]) -> None:
+    """Measure the threshold, print the report, and optionally save the full result.
+
+    A missing manifest or pinned file prints the fetcher's rebuild command and exits 2:
+    the committed manifest is the durable record and the gitignored pages are rebuilt from
+    it, so the scorer never creates them itself. The detail goes to stderr, which leaves
+    stdout carrying exactly the command to run.
+    """
+    try:
+        result = score_calibration(manifest, ocr_page)
+    except MissingCalibrationInput as exc:
+        print(str(exc), file=sys.stderr)
+        print(calibration_rebuild_command(manifest))
+        sys.exit(2)
+    except BookScoreError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)
+    print(format_calibration_report(result))
+    if json_path:
+        emit_json_report(json_path, result)
+
+
+def run_book_score(
+    package: Path, truth_dir: Path, book: Optional[str], json_path: Optional[Path]
+) -> None:
+    """Score one published book package and print or save its CER and WER."""
+    try:
+        result = score_book(package, truth_dir, book)
+    except BookScoreError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)
+    print(format_book_score(result))
+    if json_path:
+        emit_json_report(json_path, result)
+
+
+def run_engine_comparison(args: argparse.Namespace) -> None:
+    """Score every available engine on the ground-truth pages and print the table."""
     pages, missing = load_pages(args.truth, args.corpus)
     # An empty custom directory is a notice; the default set must be complete, so it falls
     # through to the inventory check and fails there.
@@ -627,6 +665,17 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     print(format_table(results))
     if args.json:
         emit_json_report(args.json, [r.__dict__ for r in results])
+
+
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    """Entry point: run the one requested mode; engine comparison is the default."""
+    args = parse_args(argv)
+    if args.calibration is not None:
+        run_calibration(args.calibration, args.ocr_page, args.json)
+    elif args.score_book is not None:
+        run_book_score(args.score_book, args.truth, args.book, args.json)
+    else:
+        run_engine_comparison(args)
 
 
 if __name__ == "__main__":
