@@ -256,7 +256,6 @@ LIGATURES = {
     "æ": "ae",
     "œ": "oe",
 }
-HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 NOINCLUDE_SECTION_RE = re.compile(r"(?is)<noinclude>(.*?)</noinclude>")
 NOINCLUDE_RE = re.compile(r"(?is)<noinclude>.*?</noinclude>")
 # A section count of one means the page puts its whole running-head block in a single

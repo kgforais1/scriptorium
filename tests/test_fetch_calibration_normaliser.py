@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 from pathlib import Path
 from types import ModuleType
 import unittest
@@ -228,6 +229,20 @@ class SharedFold(unittest.TestCase):
         self.assertEqual(cal.normalise_reference("{{c|lo" + long_s + "t}}"), "lost")
 
 
+class ReferenceWriter(unittest.TestCase):
+    """The writer is where the splitter's comment handling reaches the written text."""
+
+    def test_a_comment_inside_nowiki_reaches_the_written_body(self) -> None:
+        """The splitter must leave a comment a span prints, so the writer keeps it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = cal.write_reference_sections(
+                root, "scan", 1, "<nowiki><!-- x --></nowiki>body"
+            )
+            body = (root / record["body_text_file"]).read_text(encoding="utf-8")
+        self.assertEqual(body.strip(), "<!-- x -->body")
+
+
 class PrintedTextForms(unittest.TestCase):
     """Markup that stands for printed text, not metadata about the page."""
 
@@ -310,6 +325,24 @@ class PrintedTextForms(unittest.TestCase):
     def test_a_nowiki_inside_a_comment_is_dropped_with_it(self) -> None:
         """A comment is not printed, so a span opened inside one cannot shield what follows."""
         self.assertEqual(cal.normalise_reference("a<!-- <nowiki>x -->b</nowiki>c"), "abc")
+
+    def test_an_unclosed_nowiki_still_lets_a_comment_be_removed(self) -> None:
+        """An opener that never closes is text, so a comment after it is still markup."""
+        self.assertEqual(cal.normalise_reference("x<nowiki>y<!-- c -->z"), "xyz")
+
+    def test_the_splitter_drops_a_comment_before_any_span_inside_it(self) -> None:
+        """The splitter itself removes the comment; a span inside it must not shield the text.
+
+        Asserting on the split body, not on its normalised form, is what pins the order: the
+        normaliser would strip the same comment again and hide a splitter that left it in.
+        """
+        _header, body, _footer = cal.split_reference_sections("a<!-- <nowiki> -->b</nowiki>c")
+        self.assertEqual(body, "ab</nowiki>c")
+
+    def test_the_splitter_keeps_a_comment_written_inside_nowiki(self) -> None:
+        """The splitter must not strip a comment a span prints before sectioning."""
+        _header, body, _footer = cal.split_reference_sections("<nowiki><!-- x --></nowiki>")
+        self.assertEqual(cal.normalise_reference(body), "<!-- x -->")
 
     def test_a_malformed_empty_comment_keeps_the_text_after_it(self) -> None:
         """HTML reads `<!-->` and `<!--->` as closed empty comments, not as open ones."""

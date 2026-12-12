@@ -21,7 +21,6 @@ from fetch_calibration_common import (
     DASH_TEMPLATES,
     DROP_INITIAL_SIZE_RE,
     DROP_INITIAL_TEMPLATES,
-    HTML_COMMENT_RE,
     LONG_DASH,
     NOWIKI_END_RE,
     NOWIKI_START_RE,
@@ -281,6 +280,40 @@ def _replace_links(text: str) -> str:
     return re.sub(r"\[\[([^\[\]]+)\]\]", lambda match: _link_target(match.group(1)), text)
 
 
+def _strip_comments(text: str) -> str:
+    """Remove HTML comments, leaving a comment written inside a `<nowiki>` span alone.
+
+    The splitter runs before sectioning, so it needs the same encounter-order rule the
+    normaliser uses: a comment is markup unless a span prints it, and a `<nowiki>` opener
+    inside a comment is not an opener. Nothing is shielded here; the span is left in place
+    for the normaliser to print.
+    """
+    out: list[str] = []
+    cursor = 0
+    while cursor < len(text):
+        comment = text.find("<!--", cursor)
+        nowiki = NOWIKI_START_RE.search(text, cursor)
+        if nowiki is not None and (comment == -1 or nowiki.start() < comment):
+            closing = NOWIKI_END_RE.search(text, nowiki.end())
+            if closing is None:
+                # An unclosed opener is text; keep scanning, or a comment after it survives.
+                out.append(text[cursor : nowiki.end()])
+                cursor = nowiki.end()
+                continue
+            out.append(text[cursor : closing.end()])
+            cursor = closing.end()
+        elif comment != -1:
+            out.append(text[cursor:comment])
+            closing = text.find("-->", comment + 2)
+            if closing == -1:
+                return "".join(out)
+            cursor = closing + len("-->")
+        else:
+            out.append(text[cursor:])
+            break
+    return "".join(out)
+
+
 def _shield_literal(text: str, start: int = 0) -> tuple[str, list[str]]:
     """Set nowiki spans aside and drop comments, in the order the page writes them.
 
@@ -303,8 +336,11 @@ def _shield_literal(text: str, start: int = 0) -> tuple[str, list[str]]:
             out.append(text[cursor : nowiki.start()])
             closing = NOWIKI_END_RE.search(text, nowiki.end())
             if closing is None:
-                out.append(text[nowiki.start() :])
-                break
+                # The opener never closes, so it is text. Emit it and keep scanning; stopping
+                # here would leave every comment after it in the page.
+                out.append(text[nowiki.start() : nowiki.end()])
+                cursor = nowiki.end()
+                continue
             literal.append(text[nowiki.end() : closing.start()])
             out.append(chr(0xE000 + start + len(literal) - 1))
             cursor = closing.end()
@@ -420,7 +456,7 @@ def split_reference_sections(text: str) -> tuple[str, str, str]:
     used as both the header and the footer. Three or more sections are not a shape this
     normaliser can read, so the page is refused rather than guessed at.
     """
-    text = HTML_COMMENT_RE.sub("", text)
+    text = _strip_comments(text)
     sections = NOINCLUDE_SECTION_RE.findall(text)
     body = NOINCLUDE_RE.sub("\n", text)
     non_empty = [section for section in sections if section.strip()]
