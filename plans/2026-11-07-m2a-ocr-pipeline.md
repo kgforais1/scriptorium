@@ -498,7 +498,7 @@ file leaves the file unchanged and marks the page `failed`.
 
 ### UI
 
-M2a adds only status, since showing text is M2b:
+M2a adds only status. Search and the hidden text layer are M2b; the reader review/correction text panel is M2c:
 
 - The home screen has no book list until M5, so status shows in the reader. `ReaderHeader`, beside the page indicator,
   shows "Reading text… 34 of 202" while the job runs, and "Text ready" or "Text ready, 1 page
