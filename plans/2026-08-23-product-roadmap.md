@@ -182,6 +182,12 @@ and M2d page export with embedded text.
       open a zoomed view of that region at full scan resolution, with a caption. Until M7's
       deep-zoom panel lands, the detail opens as a scaled crop in the notes panel
 - [ ] Import/export annotations JSON (interchange with IIIF-style bodies later)
+- [ ] Annotation assets (images and any other files a note carries) live inside the package
+      with relative paths under the same portability rules as pages, so a book with notes
+      survives `.scriptorium` export and static hosting unchanged
+- **Publishing is public.** A static bundle exposes every annotation it carries. Role-gated or
+  private notes need the hosted service (M8) or a separate private store, not a flag in
+  `annotations.json`.
 
 ### M7 — Polish & extraction
 
