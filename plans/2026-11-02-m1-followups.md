@@ -1,6 +1,6 @@
 # Plan: M1 follow-ups after 0.2.0
 
-Last reviewed: 2026-11-07
+Last reviewed: 2026-12-13
 Date: 2026-11-02
 Author: Claude (release 0.2.0)
 Status: in-progress
@@ -44,6 +44,15 @@ run on 2026-11-02. These items are the rest. Section links point at the archived
       WKWebView frame rate, and an RSS sample.
 - [x] Mark the `rust-cross` CI job required on Windows and macOS in the branch ruleset (done 2026-11-06, with `Lint & test (TypeScript)` and `Third-party licences`).
 - [ ] Decide single versus spread layout defaults.
+
+### Reader feedback (2026-12-13)
+
+- [ ] Fix the page-shading jump when the pointer is released at the end of a drag (and the
+      mirrored case on the other side of the spread); make the shading slightly less prominent
+      and fade in smoothly. See the
+      [feedback assessment](../assessments/2026-12-13-reader-feedback.md). The scrubber, wheel,
+      page-number, zoom, library/public-mode, and text-view items are routed to M7, M5, and M2c;
+      they are not additions to this plan.
 
 ### Hardening ([M0 review follow-ups](archive/completed/2026-08-23-m1-scan-viewer.md#follow-ups-from-m0-senior-reviews-2026-08-25))
 

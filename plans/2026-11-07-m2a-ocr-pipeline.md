@@ -23,15 +23,17 @@ M2 is too large for one plan. It ships as four plans, in this order:
 |---|---|---|
 | **M2a (this plan)** | Engine choice, bundling, OCR job, `ocr/` schema v1 with boxes, precedence rules, status | M1.5 |
 | M2b | Full-text search UI, jump and highlight, hidden text layer for select and copy | M2a |
-| M2c | Curator correction editor, low-confidence word highlighting, curator-supplied text, correction history, "reviewed" mark | M2a |
+| [M2c](2026-12-13-m2c-highlighting-and-correction.md) | Curator correction editor, low-confidence word highlighting, curator-supplied text, correction history, "reviewed" mark | M2a |
 | M2d | Page export, with the page text embedded in exported JPEG, PNG, and PDF files | M2a |
 
 M2b and M2c can run in parallel once M2a merges. The roadmap's M2 checklist maps onto them as
-listed. Each later plan is written when M2a's schema has settled.
+listed. M2b remains to be written; the [M2c draft](2026-12-13-m2c-highlighting-and-correction.md)
+is ready for review.
 
 ## Out of scope
 
-- Search, the text layer, and any UI that shows page text. Those are M2b.
+- Search and the hidden text layer. Those are M2b. The reader review/correction text panel is
+  M2c.
 - Editing text, and curator-supplied text. M2c adds the `curator` layer. M2a only reserves its
   place in the schema and proves OCR never touches it.
 - Export with embedded text. That is M2d.
@@ -496,7 +498,7 @@ file leaves the file unchanged and marks the page `failed`.
 
 ### UI
 
-M2a adds only status, since showing text is M2b:
+M2a adds only status. Search and the hidden text layer are M2b; the reader review/correction text panel is M2c:
 
 - The home screen has no book list until M5, so status shows in the reader. `ReaderHeader`, beside the page indicator,
   shows "Reading text… 34 of 202" while the job runs, and "Text ready" or "Text ready, 1 page

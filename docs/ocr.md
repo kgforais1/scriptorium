@@ -1,6 +1,6 @@
 # OCR engine
 
-Last reviewed: 2026-12-11
+Last reviewed: 2026-12-13
 
 Scriptorium bundles **Tesseract 5.5.4** with the `tessdata_fast` English model as its OCR
 engine. M2a Phase 3 adds it as a sidecar binary, so a crash on a bad page cannot take down the
@@ -302,7 +302,8 @@ because it blocks adoption: at this cutoff 24.70% of all OCR words would be flag
 low-confidence highlighting **off by default**, **per book**, with a sensitivity control that
 re-renders the stored per-word `conf` values; changing it never re-runs OCR. The measured value
 is the starting point for that control, not a constant the app applies. The four escalation
-cases above were reported to the user, and this is the outcome.
+cases above were reported to the user, and this is the outcome. The implementation plan is
+[M2c highlighting controls and curator correction](../plans/2026-12-13-m2c-highlighting-and-correction.md).
 
 ### Second signals
 

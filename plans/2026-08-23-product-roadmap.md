@@ -1,6 +1,6 @@
 # Plan: Scriptorium product roadmap
 
-Last reviewed: 2026-10-28
+Last reviewed: 2026-12-13
 Date: 2026-08-23
 Author: bootstrap session
 Status: approved
@@ -86,6 +86,11 @@ Closed by [`2026-11-05-m05-harness-followups.md`](archive/completed/2026-11-05-m
 
 **Out of scope for M1:** library shelf, authoring, OCR, hotspots, web deploy.
 
+**Post-0.2.0 reader feedback (2026-12-13):** the page-shading release jump is in
+[M1 follow-ups](2026-11-02-m1-followups.md); the interaction polish is in M7, the library/
+public-mode items are in M5, and the OCR text panel is [M2c](2026-12-13-m2c-highlighting-and-correction.md).
+See the [assessment](../assessments/2026-12-13-reader-feedback.md).
+
 ### M1.5 — PDF import
 
 - [ ] Rasterize PDF pages at ingest (pdfium bundled per platform), capped at a long edge of
@@ -99,7 +104,7 @@ Closed by [`2026-11-05-m05-harness-followups.md`](archive/completed/2026-11-05-m
 **Target:** app is “aware” of text while still showing scans; search, select, copy.
 
 M2 ships as four plans: M2a engine and pipeline
-([plan](2026-11-07-m2a-ocr-pipeline.md)), M2b search and text layer, M2c curator correction,
+([plan](2026-11-07-m2a-ocr-pipeline.md)), M2b search and text layer, [M2c highlighting and correction](2026-12-13-m2c-highlighting-and-correction.md),
 and M2d page export with embedded text.
 
 - [ ] Bundled OCR: ship an OCR engine with the app (lead candidate: Tesseract as a Tauri
@@ -152,6 +157,10 @@ and M2d page export with embedded text.
       book whose `meta.json` is missing or invalid is listed as damaged with its `BookError`
       message, never hidden; checksum drift is caught when the book is opened. The cache key is
       `meta.json`'s size and mtime plus the book directory's mtime (files added or removed)
+- [ ] Library home is the default and public mode: open on the bookshelf instead of the last
+      book; a public mode that never writes or restores `lastReadPage`; optional spine-style
+      book presentation. The 2026-12-13 feedback asks for this; see the
+      [assessment](../assessments/2026-12-13-reader-feedback.md).
 - [ ] Create / import / remove books; remove asks first and moves the package to the OS trash
 - [ ] Export a built book as a single `.scriptorium` file: a zip of the package folder, stored
       uncompressed because pages are already compressed. Spec the bundle in
@@ -192,8 +201,11 @@ and M2d page export with embedded text.
 ### M7 — Polish & extraction
 
 - [ ] Figure/image extraction from page regions (crop to assets)
-- [ ] Deep-zoom inspect on a page or region (OpenSeadragon-style panel), with pinch-to-zoom on touch;
-      also renders M6 curator detail views
+- [ ] Deep-zoom inspect on a page or region (OpenSeadragon-style panel), with a magnifier,
+      pinch-to-zoom on touch; also renders M6 curator detail views
+- [ ] Reader interaction polish from the 2026-12-13 feedback: hide the scrubber when idle
+      (spacebar or a faint button reveals it), mouse-wheel paging, clickable page numbers to
+      jump. The deep-zoom bullet above covers the magnifier and pinch gestures.
 - [ ] Fullscreen page view: open one page alone, fitted to the screen at full scan resolution,
       with keyboard, swipe, and Escape to return to the book
 - [ ] Book polish beyond the M1 engine: page thickness, cover open/close, richer paper detail

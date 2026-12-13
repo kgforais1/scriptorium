@@ -7,6 +7,9 @@ Internal / developer-facing changes that do not belong in the public
 
 ### Fixed
 
+- Rust coverage removes the runner image's broken Microsoft apt source before installing the
+  Tauri Linux dependencies and verifies `cargo-llvm-cov` before use rather than trusting the
+  binary cache. A blocked apt update or a stale tool cache no longer fails the coverage job.
 - OCR calibration remediation (M2a Phase 4 Chunk 7, `scripts/fetch_calibration_*.py`,
   `scripts/ocr_*.py`, `tests/fixtures/ocr-calibration/`). The fetcher rebuilds the corpus from
   its committed pins and only reads `--sources` to create a manifest: a rebuild is a complete
@@ -48,6 +51,12 @@ Internal / developer-facing changes that do not belong in the public
 - `tests/test_tauri_csp.py` locks the production CSP object, empty configured asset scope, and default capability permissions. The production directive names must be exactly the approved set, and each source list must equal that directive's approved sources. Permissions are the union of the `*.json` capability files that `app.security.capabilities` selects (all of them when it is absent or empty) and that Tauri would apply to the `main` window (`windows` or `webviews` glob), and that union must be `core:default` and `dialog:allow-open`. Any other file under `src-tauri/capabilities/`, or an `app.security.capabilities` entry that is not a string identifier of one of those JSON files, fails until this test is extended. A10–A12 were already covered in Rust tests; the release-build console CSP check remains manual (`docs/manual-test-m1.md` section 8). The `pageLabel` length test uses U+1F4D4 (`📖`), one scalar and two UTF-16 units, so a UTF-16 count cannot pass 256.
 
 ### Changed
+- Recorded the 2026-12-13 reader feedback in
+  [`assessments/2026-12-13-reader-feedback.md`](assessments/2026-12-13-reader-feedback.md) and
+  routed it to M1/M5/M7/M2c. Added the draft
+  [`plans/2026-12-13-m2c-highlighting-and-correction.md`](plans/2026-12-13-m2c-highlighting-and-correction.md)
+  for off-by-default per-book highlighting, the curator layer/history/reviewed/skip, and the
+  reader text panel. No code changed.
 - M2a Phase 4 close-out documentation (`docs/development.md`, `docs/user/getting-started.md`,
   `docs/book-format.md`). Development docs cover the `dev-tools` `ocr_page` binary, the
   calibration fetch and measure commands, the `--repin` receipt rule, and the OCR tests. User
