@@ -60,8 +60,13 @@ Spec: [`docs/book-format.md`](book-format.md).
 
 ## OCR development
 
-The OCR pipeline has two developer tools behind the `dev-tools` feature, which release builds
-exclude. Fetch the sidecar first (`pnpm tesseract:fetch`):
+The `ocr_page` binary and its `ocr_dev` module are behind the `dev-tools` feature, which release
+builds exclude. The calibration scripts are standalone Python tools. Fetch the sidecar first
+(`pnpm tesseract:fetch`).
+
+The calibration fetch rebuilds the 135 pages; the measurement also reads the 12 spike pages
+under `tmp/fixtures/corpus/`, which are not committed. Rebuild them with the recipes in
+[`tests/fixtures/README.md`](../tests/fixtures/README.md).
 
 ```sh
 # One image through the app's input step and Tesseract, as JSON words with confidence.
@@ -80,7 +85,8 @@ pinned revisions and hashes. Moving a text hash is a reviewed act: `--repin` acc
 receipt and changes only the text-hash fields. The method, the measured result, the confidence
 decision, and how to score a preserved book are in [`ocr.md`](ocr.md).
 
-The OCR checks are `cargo test` (the job, the engine input limits, and the fake engine) and
+The OCR checks are `cargo test --manifest-path src-tauri/Cargo.toml` (the job, the engine input
+limits, and the fake engine) and
 `python3 -m pytest tests/test_ocr_*.py tests/test_fetch_calibration_*.py` (the scorer and the
 fetcher).
 

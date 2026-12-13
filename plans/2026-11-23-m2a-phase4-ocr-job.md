@@ -894,6 +894,7 @@ For every item in the parent's
 - [x] `ocr/job.rs` has the pool, ordering, skip rule, progress, cancel, and per-page failure:
       `src-tauri/src/ocr/job/` (`api.rs`, `worker.rs`, `mod.rs`), exercised by
       `job/tests/` (`job.rs`, `events.rs`, `status.rs`, `second_instance.rs`).
+- [x] The engine-input step already checked in the parent: `src-tauri/src/ocr/input.rs`; tests in `src-tauri/src/ocr/input_tests.rs` (`a_16mp_baseline_jpeg_is_a_small_page`, `a_100mp_baseline_jpeg_is_decoded_at_a_reduced_scale`, `a_60mp_rgba_png_is_refused_before_decoding`, `a_20mp_16bit_rgba_png_is_accepted_under_the_large_page_permit`, `only_one_large_page_holds_the_permit`), with the counting allocator in `src-tauri/src/lib.rs`.
 - [x] `run_ocr`, `cancel_ocr`, and `ocr_status` exist and are registered, and a successful
       import starts a job: `src-tauri/src/commands/ocr.rs`, `src-tauri/src/lib.rs`; name the
       start-after-open path and its test.

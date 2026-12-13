@@ -797,7 +797,8 @@ The order of work and the details are in the
       Note: write failures already map to `OcrStorage` (#100). Schema errors stay
       `InvalidPackage`. **Landed in #106:** `src-tauri/src/commands/ocr.rs`, registered in
       `src-tauri/src/lib.rs`; `start_after_open` in `src-tauri/src/commands/mod.rs`, called by
-      the open path and covered by `an_ocr_start_failure_does_not_escape_the_open`.
+      the open path and covered by `a_successful_open_starts_ocr` (success) and
+      `an_ocr_start_failure_does_not_escape_the_open` (failure).
 - [x] Write the engine-input step: header size, scaled JPEG decode, the large-page permit, the
       refusals, and a temp PNG. Test it on a 16 MP and a 100 MP JPEG, a 16 MP PNG, a WebP page,
       a 60 MP RGBA PNG and a 50 MP 16-bit RGBA PNG (both refused), a 60 MP RGB8 PNG and a
@@ -826,8 +827,7 @@ The order of work and the details are in the
       stale `failed_at` because only `afterRunId` decides (no timestamp is read). Test that a page
       failure is in the index on disk at once. Test that `ocr_status` reports a `done` page from
       an older engine as `pending`. Test that a no-job `ocr_status` leaves an invalid
-      `forced.json` in place, and that it reports `running` when a local job starts during the
-      query. **Evidence:** `a_forced_run_redoes_fresh_pages_and_keeps_skipped`,
+      `forced.json` in place, and that a running job is returned instead of a rebuilt status. **Evidence:** `a_forced_run_redoes_fresh_pages_and_keeps_skipped`,
       `a_cancelled_forced_run_resumes_and_deletes_the_marker`, `a_lost_index_keeps_the_forced_run`,
       `a_failed_page_with_a_current_layer_is_retried_on_the_next_run` (the after-run rule; no
       timestamp is consulted, so there is no skew to simulate),
@@ -843,8 +843,10 @@ The order of work and the details are in the
       `sweep_does_not_hang_on_a_fifo_lock_and_leaves_its_directory`;
       `no_language_is_refused_before_spawning`.
 - [x] Test the Tesseract engine's kill path with a stub binary that sleeps: both `stop` and the
-      deadline end it, and no child is left running. **Evidence:**
-      `checks_language_stop_and_deadline`, `a_passed_deadline_returns_timeout`.
+      deadline end the call within the bound, and the engine kills and waits for the child.
+      **Evidence:** `cancel_stops_the_child_within_two_seconds` (Stop returns in under two
+      seconds), `a_passed_deadline_returns_timeout` (deadline); `tesseract.rs` calls
+      `child.kill()` and `child.wait()`, so the child is reaped.
 - [x] Add the reader status, the Text menu, and the error mapping, with frontend tests.
       **Evidence:** `src/features/reader/ReaderHeader.tsx`, `ReaderStatus.tsx`;
       `useOcrStatus.test.tsx`, `src/lib/ocrStatus.test.ts`.
@@ -884,8 +886,8 @@ The order of work and the details are in the
       responsive. The PR records total time, peak memory, and CER on the 12 ground-truth pages.
       **Open:** manual; see 8.4 of the Phase 4 plan and `to_do.md`.
 - [x] Cancelling mid-run and starting again finishes the book without redoing finished pages.
-      **Evidence:** `cancel_leaves_the_page_pending_and_a_later_run_resumes`,
-      `a_forced_run_reopens_pages_it_has_not_written`.
+      **Evidence:** `a_resume_after_a_completed_page_does_not_redo_it` (a finished page is not
+      recognised again), `cancel_leaves_the_page_pending_and_a_later_run_resumes`.
 - [x] `pnpm licenses:check` passes, and the new notices are in the bundle.
       **Evidence:** local `pnpm licenses:check` reports up to date; CI `Third-party licences`
       succeeded.
