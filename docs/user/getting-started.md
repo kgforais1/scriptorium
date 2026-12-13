@@ -104,6 +104,26 @@ not curl the page.
 
 Press **Close book** to return to the home screen.
 
+## Text recognition (OCR)
+
+Scriptorium recognises the text on each page after you import a book and stores it with the
+book. The text is used by features that arrive in later releases, starting with search and
+copying. Recognition runs in the background. The header shows "Text ready", "Text incomplete,
+N pages left", "Stopping…", or why recognition is unavailable. The **Text** menu offers
+**Stop**, **Resume**, and **Recognise text again**. Opening an existing book does not start
+recognition; use **Resume** for pages that have not been read.
+
+Recognised text is good on ordinary printed prose and weaker on:
+
+- small caps and decorative or display type;
+- faint captions under plates;
+- languages other than English.
+
+Recognition can also leave a word out entirely, and a later highlighting feature can only mark
+words the engine wrote, so it cannot show a missing one. When the text matters, compare the page
+with its scan. Corrections are planned for a later release; for now you can recognise the text
+again.
+
 ## Where your books live
 
 Scriptorium copies each new book into its library folder. The folder name is the book id.

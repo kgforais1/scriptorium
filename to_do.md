@@ -10,7 +10,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual script (macOS exhaustive, A9 Dulac), Windows WebView2 release build, ADR-0001 open platform items, layout default
 - [Drop the openjpeg-sys patch](#unplanned--small) — when an `openjpeg-sys` release bundles OpenJPEG 2.5.4
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
-- [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phases 1–3 merged (Phase 3 in #86, #93, #96, #98); Phase 4 chunk 1 merged in #100; chunk 2 in #101; chunk 3 in #103; chunk 4 in #104; chunk 5 in #106; chunk 6 in #114; chunk 7 merged in #116 with the calibration set and threshold; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
+- [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phases 1–3 merged (Phase 3 in #86, #93, #96, #98); Phase 4 chunk 1 merged in #100; chunk 2 in #101; chunk 3 in #103; chunk 4 in #104; chunk 5 in #106; chunk 6 in #114; chunk 7 merged in #116 with the calibration set and threshold; chunk 8 docs and parent audit done; the manual Dulac run and packaged-app smoke test remain; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 
 ## Active plans
 
@@ -20,7 +20,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual and platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes |
-| [M2a Phase 4: OCR job](plans/2026-11-23-m2a-phase4-ocr-job.md) | in-progress | Chunk 1 merged in #100; chunk 2 in #101; chunk 3 in #103; chunk 4 in #104; chunk 5 in #106; chunk 6 in #114; chunk 7 corpus and threshold merged in #116; the threshold does not hold, recorded in docs/ocr.md |
+| [M2a Phase 4: OCR job](plans/2026-11-23-m2a-phase4-ocr-job.md) | in-progress | Chunk 1 merged in #100; chunk 2 in #101; chunk 3 in #103; chunk 4 in #104; chunk 5 in #106; chunk 6 in #114; chunk 7 corpus and threshold merged in #116; chunk 8 docs and parent audit done; the manual Dulac run and packaged-app smoke test remain before archival |
 
 ## Unplanned / small
 
@@ -49,6 +49,12 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   size, licence, and language coverage; compare an offline cross-check with bundling it. The
   engine comparison also covers average confidence, words one misses that the other writes, and
   disagreements. Ship only what passes the same catch/flag reporting.
+- **Dulac 202-page OCR verification** — import the Dulac book in the packaged app, record total
+  OCR time, app peak memory, and the Tesseract children's working set while the reader stays
+  responsive; cancel mid-run and resume; score the preserved package on its 6 ground-truth pages
+  (and the Princess package on its 6) and record CER/WER in
+  [docs/ocr.md](docs/ocr.md#scoring-a-book). Shares the manual session with the packaged-app
+  smoke test and the M1 A9 measurements.
 - **Packaged-app smoke test for #116** — open the largest realistic book in the packaged app,
   turn and save, reopen it, and run OCR; report the result. Phase H of the archived calibration
   plan; the caveat stays open until it runs.

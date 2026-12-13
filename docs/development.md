@@ -58,6 +58,32 @@ python3 scripts/generate-fixture-book.py --pages 8 --seed 42
 Output lands under gitignored `tmp/fixtures/` (see [`tests/fixtures/README.md`](../tests/fixtures/README.md)).
 Spec: [`docs/book-format.md`](book-format.md).
 
+## OCR development
+
+The OCR pipeline has two developer tools behind the `dev-tools` feature, which release builds
+exclude. Fetch the sidecar first (`pnpm tesseract:fetch`):
+
+```sh
+# One image through the app's input step and Tesseract, as JSON words with confidence.
+cargo run --manifest-path src-tauri/Cargo.toml --features dev-tools --bin ocr_page -- page.jpg
+
+# Rebuild the pinned calibration corpus into gitignored tmp/ocr-calibration/.
+python3 scripts/fetch_calibration_set.py --manifest tests/fixtures/ocr-calibration/manifest.json
+
+# Measure the cutoff on the calibration set and the 12 spike pages.
+python3 scripts/ocr_spike.py --calibration tests/fixtures/ocr-calibration/manifest.json \
+  --ocr-page src-tauri/target/debug/ocr_page
+```
+
+The manifest is the durable record; images and texts stay in `tmp/` and are rebuilt from the
+pinned revisions and hashes. Moving a text hash is a reviewed act: `--repin` accepts a rebuild
+receipt and changes only the text-hash fields. The method, the measured result, the confidence
+decision, and how to score a preserved book are in [`ocr.md`](ocr.md).
+
+The OCR checks are `cargo test` (the job, the engine input limits, and the fake engine) and
+`python3 -m pytest tests/test_ocr_*.py tests/test_fetch_calibration_*.py` (the scorer and the
+fetcher).
+
 ## Reader screenshots
 
 `pnpm shots` runs the reader in headless Chrome and writes screenshots to gitignored
