@@ -67,7 +67,7 @@ curator. The scan remains the reading surface; the panel makes the text inspecta
 | Where confidence is shown | In the text panel, on the **Original OCR** view; not as a scan overlay in v1 | Reviewing text is the curator task; a scan overlay would compete with the page-turn shading and needs word boxes on every render. The stored boxes make an overlay possible later. |
 | Setting storage | A UI preference in the webview's `localStorage`, keyed by the canonical package root plus the book id; off by default | Keeps the book package portable and avoids a `meta.json`/format bump. Keying by id alone collides when two roots hold a book with the same id; the canonical root keeps them separate. M5's public mode can ignore it. |
 | Threshold | Slider from 0 to 1; when enabled it starts at 0.9313; show the flagged-word count and percentage | The measured value is a starting point, not a default. The count makes the cost visible (24.70% at 0.9313). |
-| Curator geometry | Word-level boxes: `curator.lines[]` entries carry `text`, `bbox`, and `words[]` (`text`, `bbox`). The editor preserves OCR word boxes for unchanged words, divides a source box proportionally for a split or added word, unions boxes on merge, and removes a box with its word. A paragraph break is a line with empty `text` and `bbox: null`. When the page has no OCR word boxes (PDF-only or an empty plate), the curator can add a transcription whose line/word boxes are null; M2b can search it but has no precise scan hit. PDF-only text stays view-only in M2c. | M2b needs a box for every selectable/searchable corrected word; line-only boxes duplicate on a split and cannot position new words. These rules keep geometry stable without re-measuring the scan. |
+| Curator geometry | Word-level boxes: `curator.lines[]` entries carry `text`, `bbox`, and `words[]` (`text`, `bbox`). The editor preserves OCR word boxes for unchanged words, divides a source box proportionally for a split or added word, unions boxes on merge, and removes a box with its word. A paragraph break is a line with empty `text` and `bbox: null`. An empty plate with no OCR boxes can receive a new transcription whose line/word boxes are null; M2b can search it but has no precise scan hit. PDF-only text stays view-only in M2c; editing it waits for M2b character boxes. | M2b needs a box for precise hits when the source has one; line-only boxes duplicate on a split and cannot position new words. An empty-plate transcription has no source box, so it is searchable only at page level. |
 | Published text | The `curator` layer with `text` wins; a metadata-only layer (reviewed or skipped, with no `text`) does not win. `skipped` suppresses future OCR only and never hides existing `curator`/`ocr`/`pdf` text. A skipped page with no text publishes empty. | Matches M2a's precedence. Metadata-only layers leave the OCR/PDF text published, and "do not OCR" is a job instruction, not a request to erase readable text. |
 | History | Each save appends the previous curator layer (text, lines, timestamp, optional note); keep at most 20 revisions or 256 KB per page, whichever is smaller, pruning oldest first before the write | The audit trail stays useful while a long session cannot grow the package without bound. |
 | Editing | Read-only until **Edit**; **Save**, **Cancel**, **Restore** from history, **Mark reviewed**, **Do not OCR this page** | Keeps normal reading safe; destructive actions are explicit. |
@@ -204,10 +204,10 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, history, skip, acce
       retry with the same change id appends one revision.
 - [ ] A skipped page with existing text keeps it; unskip resumes OCR; a legacy index skip is
       retained and not silently OCRed.
-- [ ] Split/merge/add/remove edits and paragraph breaks validate and produce word boxes M2b can
-      use for selection and search hits. A metadata-only reviewed/skipped layer leaves the
-      published OCR/PDF text unchanged; a PDF-only page is view-only; an empty-plate transcription
-      saves with null boxes.
+- [ ] Split/merge/add/remove edits and paragraph breaks validate and produce word boxes for
+      precise selection/search hits when a source box exists; an empty-plate transcription has
+      null boxes and is page-level. A metadata-only reviewed/skipped layer leaves the published
+      OCR/PDF text unchanged; a PDF-only page is view-only.
 - [ ] A forced or ordinary OCR re-run leaves a curator layer identical and does not clear
       `reviewed`; a skipped page is not OCRed.
 - [ ] The manual Dulac check above passes, and the updated user guide explains the feature.
@@ -216,8 +216,8 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, history, skip, acce
 ## Open questions
 
 - [ ] Curator geometry: word-level boxes are the v1 choice; a split or added word uses a
-      proportional slice of the source box. Confirm the hit-testing with M2b and refine if a
-      selection drifts.
+      proportional slice of the source box when one exists. An empty-plate transcription has no
+      box and stays page-level. Confirm the hit-testing with M2b and refine if a selection drifts.
 - [ ] PDF text editing: the `pdf` layer has no boxes in M2a. Keep it view-only in M2c; M2b can
       add character boxes and make PDF text editable.
 - [ ] Settings location: `localStorage` keyed by the canonical package root plus id. Does M5's
