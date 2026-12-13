@@ -61,7 +61,7 @@ curator. The scan remains the reading surface; the panel makes the text inspecta
 | Where confidence is shown | In the text panel, on the **Original OCR** view; not as a scan overlay in v1 | Reviewing text is the curator task; a scan overlay would compete with the page-turn shading and needs word boxes on every render. The stored boxes make an overlay possible later. |
 | Setting storage | A UI preference in the webview's `localStorage`, keyed by book id; off by default | Keeps the book package portable and avoids a `meta.json`/format bump. M5's public mode can ignore it. |
 | Threshold | Slider from 0 to 1; when enabled it starts at 0.9313; show the flagged-word count and percentage | The measured value is a starting point, not a default. The count makes the cost visible (24.70% at 0.9313). |
-| Curator geometry | Line-level `text` + `bbox`, copied from the OCR line, edited as lines; word boxes and `conf` stay in the OCR layer | Line boxes are enough for the M2b hidden layer and search hits, and avoid re-measuring every edited word. Word-level geometry for corrections is an open question. |
+| Curator geometry | Line-level `text` + `bbox`; lines can be split, merged, added, or removed. A split keeps the parent bbox on both fragments (approximate), a merge takes the union, and a paragraph break has no bbox. Word boxes and `conf` stay in the OCR layer. | Line boxes are enough for the M2b hidden layer and search hits, and avoid re-measuring every edited word. Word-level geometry for corrections is an open question. |
 | Published text | A curator layer with `text` wins; a `skipped` page publishes empty text and is never OCRed | Matches the precedence already implemented in M2a and the "do not OCR" rule. |
 | History | Each save appends the previous curator layer (text, lines, timestamp, optional note); no cap in v1 | A page's text is small; the history is the audit trail the curator asked for. Revisit if a long editing session grows a package. |
 | Editing | Read-only until **Edit**; **Save**, **Cancel**, **Restore** from history, **Mark reviewed**, **Do not OCR this page** | Keeps normal reading safe; destructive actions are explicit. |
@@ -134,16 +134,17 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, history, skip, acce
 
 ### Phase 3: editing, history, reviewed, and skip
 
-- [ ] Add **Edit** mode for the curator text: edit line text, keep the line boxes, save the
-      curator layer, and rebuild its joined `text`.
+- [ ] Add **Edit** mode for the curator text: edit line text and line breaks (split, merge, add,
+      remove); keep the parent bbox on split fragments, take the union on merge, and store no
+      bbox for a paragraph break; save the curator layer and rebuild its joined `text`.
 - [ ] Add **History**: list saved revisions with timestamps and optional notes; **Restore** a
       revision; keep the OCR original visible and never overwrite it.
 - [ ] Add **Mark reviewed** / clear, with `reviewedAt`, and **Do not OCR this page** / clear, with
       the `skipped` marker; the job honors both.
 - [ ] Ensure an OCR re-run never touches the curator layer, and a page marked skipped is not
       OCRed even with a forced run.
-- [ ] Rust and frontend tests for edit/save, history/restore, reviewed, skip, the job skip, and
-      the post-re-run precedence.
+- [ ] Rust and frontend tests for edit/save, line-break split/merge/add/remove, history/restore,
+      reviewed, skip, the job skip, and the post-re-run precedence.
 
 ### Phase 4: integration, docs, and close-out
 
@@ -172,9 +173,9 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, history, skip, acce
 
 ## Open questions
 
-- [ ] Curator geometry: line-level boxes are the v1 choice. Does M2b need word-level boxes for
-      corrected text? Confirm while writing M2b; add them only if a real search/selection gap
-      appears.
+- [ ] Curator geometry: line-level boxes are the v1 choice; split/merge boxes are approximate.
+      Does M2b need word-level boxes for corrected text? Confirm while writing M2b; add them only
+      if a real search/selection gap appears.
 - [ ] Settings location: `localStorage` keyed by book id is enough for one window. Does M5's
       public mode need a machine-wide setting or a package-level one? Revisit in M5.
 - [ ] History retention: no cap in v1. Measure a long editing session before adding a cap.

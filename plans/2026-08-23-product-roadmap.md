@@ -1,6 +1,6 @@
 # Plan: Scriptorium product roadmap
 
-Last reviewed: 2026-10-28
+Last reviewed: 2026-12-13
 Date: 2026-08-23
 Author: bootstrap session
 Status: approved

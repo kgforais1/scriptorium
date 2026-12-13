@@ -32,7 +32,8 @@ is ready for review.
 
 ## Out of scope
 
-- Search, the text layer, and any UI that shows page text. Those are M2b.
+- Search and the hidden text layer. Those are M2b. The reader review/correction text panel is
+  M2c.
 - Editing text, and curator-supplied text. M2c adds the `curator` layer. M2a only reserves its
   place in the schema and proves OCR never touches it.
 - Export with embedded text. That is M2d.
