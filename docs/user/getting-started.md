@@ -111,7 +111,7 @@ Scriptorium recognises the text on each page after you import a book and stores 
 book. The text is used by features that arrive in later releases, starting with search and
 copying. Recognition runs in the background. The header can say:
 
-- "Reading text… N of M" — pages recognised so far;
+- "Reading text… N of M" — pages processed so far;
 - "Stopping…" — Stop was pressed and the current page is finishing;
 - "Text incomplete, N pages left" — some pages remain; **Resume** continues them;
 - "Text ready" — every page is done;

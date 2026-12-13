@@ -796,9 +796,11 @@ The order of work and the details are in the
 - [x] Add `run_ocr`, `cancel_ocr`, and `ocr_status`, and start a job after ingest.
       Note: write failures already map to `OcrStorage` (#100). Schema errors stay
       `InvalidPackage`. **Landed in #106:** `src-tauri/src/commands/ocr.rs`, registered in
-      `src-tauri/src/lib.rs`; `start_after_open` in `src-tauri/src/commands/mod.rs`, called by
-      the open path and covered by `a_successful_open_starts_ocr` (success) and
-      `an_ocr_start_failure_does_not_escape_the_open` (failure).
+      `src-tauri/src/lib.rs`; `start_after_open` in `src-tauri/src/commands/mod.rs`, called at
+      the end of `create_and_open`. `start_after_open_invokes_the_starter_on_success` proves the starter runs on
+      success; `an_ocr_start_failure_does_not_escape_the_open` proves a failure does not fail
+      the open. The import path's one-line call site is code-verified, not covered by an
+      end-to-end Tauri test.
 - [x] Write the engine-input step: header size, scaled JPEG decode, the large-page permit, the
       refusals, and a temp PNG. Test it on a 16 MP and a 100 MP JPEG, a 16 MP PNG, a WebP page,
       a 60 MP RGBA PNG and a 50 MP 16-bit RGBA PNG (both refused), a 60 MP RGB8 PNG and a

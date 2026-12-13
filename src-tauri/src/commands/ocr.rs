@@ -99,7 +99,7 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn a_successful_open_starts_ocr() {
+    fn start_after_open_invokes_the_starter_on_success() {
         let dir = std::env::temp_dir().join(format!(
             "scriptorium-ocr-start-ok-test-{}",
             std::process::id()
