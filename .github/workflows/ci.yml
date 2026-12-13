@@ -363,7 +363,7 @@ jobs:
       - name: Install cargo-llvm-cov
         run: |
           if ! cargo llvm-cov --version >/dev/null 2>&1; then
-            cargo install cargo-llvm-cov --locked --version 0.9.1
+            cargo install cargo-llvm-cov --locked --version 0.9.1 --force
           fi
 
       # cargo llvm-cov builds tests only, not examples, and cleans the workspace's own build
