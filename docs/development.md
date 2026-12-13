@@ -1,6 +1,6 @@
 # Developing Scriptorium
 
-Last reviewed: 2026-11-22
+Last reviewed: 2026-12-13
 
 How to build Scriptorium from source, run its tools, and find your way around the repository.
 Agents start at [`AGENTS.md`](../AGENTS.md).
@@ -45,6 +45,18 @@ pnpm tauri dev
 
 Scaffold generated with `create-tauri-app@4.6.2` (template `react-ts`, pnpm).
 Tauri 2 + Vite 7 + React 19 + TypeScript 5.8.
+
+### Release build on macOS
+
+Cargo's release profile strips debug info by default. With the Xcode 27.2 SDK, that stripping
+produces proc-macro dylibs with a mis-aligned LINKEDIT string pool, and the build fails with
+`can't find crate`. Build with:
+
+```sh
+CARGO_PROFILE_RELEASE_STRIP=none pnpm tauri build --bundles app
+```
+
+The bundle is ad-hoc signed; the build prints its path.
 
 ## Book fixtures
 

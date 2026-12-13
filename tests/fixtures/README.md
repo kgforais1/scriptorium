@@ -120,7 +120,9 @@ Pillow's default font.
 (`../scripts/ocr_spike.py`). The page images are **not** committed. Rebuild them with the
 two zip recipes above (Dulac) and below (*The Princess and the Goblin*), which write
 `tmp/fixtures/corpus/<book>/jpg/NNNN.jpg`; pages are numbered from `0000`. File names are
-`<book>-<NNNN>.txt`, where `<book>` is the corpus folder name.
+`<book>-<NNNN>.txt`, where `<book>` is the corpus folder name. The current Dulac rebuild starts
+at `0001`; when scoring an app package, pass `--page-offset -1`
+(see [docs/ocr.md](../../docs/ocr.md#scoring-a-book)).
 
 Transcription rules: text exactly as printed, with printed line breaks, end-of-line hyphens,
 punctuation (including the spaces before `!` `?` `;` `:` in the Dulac text), running heads and

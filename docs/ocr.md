@@ -95,9 +95,9 @@ against the ground-truth pages:
 ```sh
 mkdir -p tmp/ocr-spike
 python3 scripts/ocr_spike.py --score-book "tmp/fixtures/dulac-picture-book.book" \
-  --json tmp/ocr-spike/dulac-score.json
+  --book dulac-picture-book --page-offset -1 --json tmp/ocr-spike/dulac-score.json
 python3 scripts/ocr_spike.py --score-book "tmp/fixtures/princess-and-goblin.book" \
-  --json tmp/ocr-spike/princess-score.json
+  --book princess-and-goblin --json tmp/ocr-spike/princess-score.json
 ```
 
 The package directory name is the book prefix; `--book <name>` overrides it when the package
@@ -105,17 +105,33 @@ name differs from the fixture prefix. The command reads only files literally nam
 `<book>-<digits>.txt` under `--truth`, so a 202-page book with six checked pages scores those
 six and unrelated files are ignored. Score a preserved run while no OCR job is changing it:
 this scorer does not take the app's per-book book lock, so a concurrent job could mix text from
-two states. `NNNN` is
-the zero-based page index: corpus pages are imported in file order, and `originals/` is
-renumbered, so a stored original's filename is not a source leaf. Published text follows the
-app's order: a v0 `{source, text}` page is read as its text, then `curator`, `ocr`, `pdf`. Page
-files use the app's numbering (`max(4, pages - 1 digits)`), and both sides are
-whitespace-normalised before CER and WER are summed. An all-empty reference with non-empty
-output scores 100%, not 0%.
+two states.
 
-The 12 spike pages span two books, so run the command once per book. The Chunk 5 preserved
-202-page run has not been produced yet; once it exists, score both books with the commands above
-and record the CER/WER values here.
+`NNNN` is the truth page number, which is the corpus image number. The app numbers pages from
+zero, so the two agree only when the corpus images start at `0000`. The Dulac corpus starts at
+`0001`; pass `--page-offset -1` so truth `0013` reads app page 12. The Princess corpus starts at
+`0000`, so its default offset is 0. Without the offset the scorer compares each Dulac truth page
+with the next page and reports a false 122% CER. Published text follows the app's order: a v0
+`{source, text}` page is read as its text, then `curator`, `ocr`, `pdf`. Page files use the app's
+numbering (`max(4, pages - 1 digits)`), and both sides are whitespace-normalised before CER and
+WER are summed. An all-empty reference with non-empty output scores 100%, not 0%.
+
+### Manual run (2026-12-13)
+
+The packaged app imported and recognised the 202-page Dulac book and the 238-page Princess
+book; neither run failed a page. The Dulac run took about 20 minutes from import to finish
+(about 16 minutes of active OCR after the smoke test), with a peak app RSS of 253 MB and a peak
+Tesseract child RSS of 289 MB. The reader stayed responsive; Stop at page 32 left the in-flight
+page pending, and Resume continued at page 31 without redoing a finished page. The saved spread
+survived quit and reopen.
+
+| Book | Pages scored | CER | WER |
+|---|---|---|---|
+| Dulac | 6 | 7.92% | 20.63% |
+| Princess | 6 | 0.69% | 2.69% |
+
+The 12-page calibration run measured 5.06% CER / 13.68% WER overall (table above); the
+per-book figures are the manual run's split. The Dulac score uses `--page-offset -1`.
 
 ## Single-page dev tool
 

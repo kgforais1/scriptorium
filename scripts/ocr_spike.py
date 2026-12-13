@@ -30,11 +30,13 @@ default ground-truth set is incomplete or empty, it names the missing files and 
 
 Usage:
     python3 scripts/ocr_spike.py [--json out.json]
-    python3 scripts/ocr_spike.py --score-book <package> [--book NAME] [--json out.json]
+    python3 scripts/ocr_spike.py --score-book <package> [--book NAME] [--page-offset N] [--json out.json]
     python3 scripts/ocr_spike.py --calibration <manifest> [--ocr-page BIN] [--json out.json]
 
 The score-book mode reads an existing book package's published OCR text for the ground-truth
 pages and prints CER and WER. Run it once per book; the 12 spike pages span two books.
+`--page-offset` shifts truth page numbers to the app's zero-based index; use -1 when the corpus
+images start at 0001.
 
 The calibration mode measures the OCR confidence threshold from a committed calibration
 manifest and applies it to the 12 spike pages; scripts/ocr_calibration.py does the work.
@@ -446,8 +448,14 @@ def read_book(package: Path) -> List[Any]:
     return pages
 
 
-def select_truth(truth_dir: Path, name: str, page_count: int) -> List[Tuple[str, int, str]]:
-    """Read the truth files for ``name``; each numeric suffix is its page index."""
+def select_truth(
+    truth_dir: Path, name: str, page_count: int, page_offset: int = 0
+) -> List[Tuple[str, int, str]]:
+    """Read the truth files for ``name`` and map each numeric suffix to a package page.
+
+    ``page_offset`` is added to the file's page number. The app numbers pages from 0, so a
+    corpus whose images start at ``0001`` needs ``-1``.
+    """
     prefix = f"{name}-"
     try:
         truth_files = sorted(
@@ -466,11 +474,12 @@ def select_truth(truth_dir: Path, name: str, page_count: int) -> List[Tuple[str,
     selected: List[Tuple[str, int, str]] = []
     seen: set[int] = set()
     for path in truth_files:
-        index = int(path.stem[len(prefix) :])
-        if index in seen:
-            raise BookScoreError(f"duplicate ground-truth page {index}")
-        seen.add(index)
-        if index >= page_count:
+        truth_page = int(path.stem[len(prefix) :])
+        if truth_page in seen:
+            raise BookScoreError(f"duplicate ground-truth page {truth_page}")
+        seen.add(truth_page)
+        index = truth_page + page_offset
+        if not 0 <= index < page_count:
             raise BookScoreError(f"{path.name} maps to no page (page {index})")
         try:
             text = path.read_text(encoding="utf-8")
@@ -523,11 +532,13 @@ def score_selected(
     }
 
 
-def score_book(package: Path, truth_dir: Path, book: Optional[str]) -> Dict[str, Any]:
+def score_book(
+    package: Path, truth_dir: Path, book: Optional[str], page_offset: int = 0
+) -> Dict[str, Any]:
     """Score a package's published text against the matching ground-truth files."""
     name = book or package.name.removesuffix(".book")
     pages = read_book(package)
-    selected = select_truth(truth_dir, name, len(pages))
+    selected = select_truth(truth_dir, name, len(pages), page_offset)
     result = score_selected(package, selected, len(pages))
     result["book"] = name
     return result
@@ -571,6 +582,13 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="score an existing book package's published OCR text instead of running engines",
     )
     p.add_argument("--book", help="book name prefix for --score-book (default: package name)")
+    p.add_argument(
+        "--page-offset",
+        type=int,
+        default=0,
+        help="add to each truth page number to get the package page index\n"
+        "(use -1 when the corpus images start at 0001)",
+    )
     p.add_argument(
         "--calibration",
         type=Path,
@@ -621,11 +639,15 @@ def run_calibration(manifest: Path, ocr_page: Optional[Path], json_path: Optiona
 
 
 def run_book_score(
-    package: Path, truth_dir: Path, book: Optional[str], json_path: Optional[Path]
+    package: Path,
+    truth_dir: Path,
+    book: Optional[str],
+    page_offset: int,
+    json_path: Optional[Path],
 ) -> None:
     """Score one published book package and print or save its CER and WER."""
     try:
-        result = score_book(package, truth_dir, book)
+        result = score_book(package, truth_dir, book, page_offset)
     except BookScoreError as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(2)
@@ -673,7 +695,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     if args.calibration is not None:
         run_calibration(args.calibration, args.ocr_page, args.json)
     elif args.score_book is not None:
-        run_book_score(args.score_book, args.truth, args.book, args.json)
+        run_book_score(args.score_book, args.truth, args.book, args.page_offset, args.json)
     else:
         run_engine_comparison(args)
 

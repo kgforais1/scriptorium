@@ -1,10 +1,10 @@
 # Plan: M2a Phase 4, the OCR job, commands, and UI
 
-Last reviewed: 2026-12-12
-Status: in-progress
+Last reviewed: 2026-12-13
+Status: complete
 
 This is the implementation plan for Phase 4 of
-[`2026-11-07-m2a-ocr-pipeline.md`](2026-11-07-m2a-ocr-pipeline.md). The parent plan's "The OCR
+[`2026-11-07-m2a-ocr-pipeline.md`](../../2026-11-07-m2a-ocr-pipeline.md). The parent plan's "The OCR
 job", "Engine interface" (engine input and memory budget), "Storage", "UI", "Word confidence",
 and "Errors" sections hold the design. This plan fixes the order of work, the details those
 sections leave open, and the checks for each chunk. Where the two disagree, this plan wins for
@@ -889,7 +889,7 @@ Phase 4 checkboxes truthful, writes the docs that describe what shipped, and clo
 #### 8.1 Audit the parent's Phase 4 checklist
 
 For every item in the parent's
-[Phase 4 section](2026-11-07-m2a-ocr-pipeline.md#phase-4-job-commands-and-ui), name the file and the test that proves it. Tick only the ones with evidence; list the rest instead.
+[Phase 4 section](../../2026-11-07-m2a-ocr-pipeline.md#phase-4-job-commands-and-ui), name the file and the test that proves it. Tick only the ones with evidence; list the rest instead.
 
 - [x] `ocr/job.rs` has the pool, ordering, skip rule, progress, cancel, and per-page failure:
       `src-tauri/src/ocr/job/` (`api.rs`, `worker.rs`, `mod.rs`), exercised by
@@ -945,37 +945,29 @@ For every item in the parent's
       Windows including the real-engine test (the CI run for the merge); coverage at or above
       80%; frontend tests; Sonar no new issues; the cancel/resume tests; `pnpm licenses:check`
       and the new notices in the bundle. Cite the run or command for each.
-- [x] Leave the **Dulac 202-page run** and the **packaged-app smoke test** unticked. Both need a
-      human at the GUI; the procedure is 8.4 and the backlog records it in
-      [`to_do.md`](../to_do.md).
+- [x] Left the **Dulac 202-page run** and the **packaged-app smoke test** unticked here; both passed in 8.4 on 2026-12-13.
 
-#### 8.4 Manual verification (the only remaining gate)
+#### 8.4 Manual verification
 
-- [ ] Packaged-app smoke test: import the largest realistic book, turn and save, reopen, run OCR; report the result.
-- [ ] Dulac run, shared with the M1 follow-ups: import the 202-page Dulac book, record total OCR
-      time, app peak memory, and the Tesseract children's working set while the reader stays
-      responsive; cancel mid-run and resume, confirming no finished page is redone; preserve the package.
-- [ ] Import, OCR, and preserve the Princess and Goblin fixture package (6 ground-truth pages), so both scoring inputs exist.
-- [ ] Score the preserved packages with their ground-truth prefixes: `python3 scripts/ocr_spike.py --score-book <dulac-package> --book dulac-picture-book` and `python3 scripts/ocr_spike.py --score-book <princess-package> --book princess-and-goblin`; record CER/WER in `docs/ocr.md` and the PR.
+- [x] Packaged-app smoke test passed 2026-12-13: imported 202 Dulac pages, turned and saved, quit, reopened at the saved spread; OCR resumed.
+- [x] Dulac run: 202 pages, 0 failed; about 20 minutes from import to finish (about 16 minutes active after the smoke test); app peak 253 MB, Tesseract peak 289 MB; Stop at page 32, Resume continued at page 31 with no finished page redone.
+- [x] Imported, OCRed, and preserved the Princess and Goblin package: 238 pages, 0 failed.
+- [x] Scores with the preserved packages: Dulac 7.92% CER / 20.63% WER (`--page-offset -1`; the Dulac corpus starts at `0001`); Princess 0.69% / 2.69%. Recorded in [`docs/ocr.md`](../../../docs/ocr.md).
 
-#### 8.5 Close-out, gated on 8.4
+#### 8.5 Close-out
 
-- [ ] When 8.4 passes, tick the last boxes, set this plan to `complete`, move it to
-      `plans/archive/completed/`, update [`plans/README.md`](../plans/README.md) and
-      [`to_do.md`](../to_do.md).
-- [ ] Until then, leave this plan active with only the 8.4 boxes open. Do not archive a plan whose verification is unproven, and do not mark the parent Phase 4 complete.
+- [x] 8.4 passed; plan set to `complete` and moved to `plans/archive/completed/`; [`plans/README.md`](../../README.md) and [`to_do.md`](../../../to_do.md) updated.
+- [x] Parent Phase 4 verification ticked with the 8.4 evidence.
 
 **Checks for this chunk:** markdownlint on the changed docs; `check_todo_limits.py`,
-`check_todo_plan_sync.py`, `check_file_size.py`, and `check_doc_links.py`; Sonar no new issues. Two reviewers (SubQ Savant 1.4 Free and DeepSeek V4.1 Flash) read the diff before it is committed.
+`check_todo_plan_sync.py`, `check_file_size.py`, and `check_doc_links.py`; Sonar no new issues. Two reviewers (SubQ Savant 1.4 Free and OpenCode Go Step 5) read the diff before it is committed.
 
 ## Verification
 
 - `cargo test` passes on Linux, macOS, and Windows in CI, including the real-engine test.
 - Rust coverage stays at or above 80% lines. Frontend tests pass.
 - The local Sonar scan reports no new issues before every commit and push.
-- The built macOS app OCRs the 202-page Dulac book in the background while the reader stays
-  responsive. The PR records total time, peak memory, and the Tesseract children's working set.
-  Chunk 6 scores this preserved run and records CER/WER.
+- The built macOS app OCRed the 202-page Dulac book; 8.4 records time, memory, cancel/resume, and scores.
 - Cancelling mid-run and starting again finishes the book without redoing finished pages.
 - `pnpm licenses:check` passes, and the bundle carries the new notices.
 
