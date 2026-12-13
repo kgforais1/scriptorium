@@ -99,6 +99,30 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
+    fn start_after_open_invokes_the_starter_on_success() {
+        let dir = std::env::temp_dir().join(format!(
+            "scriptorium-ocr-start-ok-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut started_with = None;
+        super::super::start_after_open(&dir, |root| {
+            started_with = Some(root.to_path_buf());
+            Ok(BookStatus {
+                root: root.to_path_buf(),
+                seq: 1,
+                state: JobState::Finished,
+                reason: None,
+                pages: BTreeMap::new(),
+                summary: Summary::default(),
+            })
+        });
+        assert_eq!(started_with.as_deref(), Some(dir.as_path()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn an_ocr_start_failure_does_not_escape_the_open() {
         let dir =
             std::env::temp_dir().join(format!("scriptorium-ocr-start-test-{}", std::process::id()));

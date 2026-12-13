@@ -1,6 +1,6 @@
 # Scriptorium book package format
 
-Last reviewed: 2026-11-09
+Last reviewed: 2026-12-12
 
 Normative spec for a Scriptorium **book package** (formatVersion 2; formatVersion 1 is still read). A package is a
 self-contained directory that the app can open, verify, and re-locate on disk without
@@ -56,6 +56,9 @@ layout. Annotations stay provisional until M6.
 **Reading v0.** M1.5 wrote v0 page files, `{ "source": "pdf", "text": "…" }`
 ([`ocr.v0.schema.json`](ocr.v0.schema.json)). A valid v0 page reads as v1 with only a `pdf`
 layer. A file that is neither valid v0 nor valid v1 is invalid. A v0 index reads as missing.
+
+The calibration method, the measured confidence cutoff, and the highlighting decision are in
+[`ocr.md`](ocr.md).
 
 **What PDF ingest writes:**
 

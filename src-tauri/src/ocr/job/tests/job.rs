@@ -68,6 +68,30 @@ fn cancel_leaves_the_page_pending_and_a_later_run_resumes() {
 }
 
 #[test]
+fn a_resume_after_a_completed_page_does_not_redo_it() {
+    let book = TestBook::new("resume-done", 2);
+    let gate = Arc::new(AtomicBool::new(false));
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.hold = Some(Arc::clone(&gate));
+    fake.hold_page = Some(1);
+    let (fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_until("page 0 done and page 1 in flight", || {
+        (fake.calls() == vec![0, 1]).then_some(())
+    });
+    jobs.cancel(&book.key()).unwrap();
+    let stopped = wait_state(&jobs, &book.key(), JobState::Finished);
+    assert_eq!(stopped.summary.done, 1);
+    assert_eq!(stopped.summary.pending, 1);
+    drop(jobs);
+
+    let (next, _events2, jobs2) = recording(FakeEngine::new("fake 1", Ok(sample_page("ok"))), 1);
+    jobs2.start(&book.0, false).unwrap();
+    wait_state(&jobs2, &book.key(), JobState::Finished);
+    assert_eq!(next.calls(), vec![1], "the finished page was not redone");
+}
+
+#[test]
 fn cancel_returns_within_a_second_with_a_page_in_flight() {
     let book = TestBook::new("cancel-fast", 2);
     let mut fake = FakeEngine::new("fake 1", Ok(sample_page("Once")));
@@ -148,6 +172,31 @@ fn a_failure_is_not_retried_in_the_same_run_and_is_retried_once_next_time() {
     let done = wait_state(&jobs2, &book.key(), JobState::Finished);
     assert_eq!(done.summary.done, 2);
     assert_eq!(done.summary.failed, 0);
+}
+
+#[test]
+fn a_page_failure_is_in_the_index_before_the_run_ends() {
+    let book = TestBook::new("failure-at-once", 2);
+    let gate = Arc::new(AtomicBool::new(false));
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.results = Some(vec![
+        Err(OcrError::Engine("boom".into())),
+        Ok(sample_page("two")),
+    ]);
+    fake.hold = Some(Arc::clone(&gate));
+    fake.hold_page = Some(1);
+    let (fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_until("page 1 in flight after page 0 failed", || {
+        (fake.calls() == vec![0, 1]).then_some(())
+    });
+    let index = read_index(&book.0).expect("the index is on disk mid-run");
+    assert!(
+        matches!(&index.pages[&0], Entry::Failed { error, .. } if error.contains("boom")),
+        "the failure is on disk before the run ends: {index:?}"
+    );
+    jobs.cancel(&book.key()).unwrap();
+    wait_state(&jobs, &book.key(), JobState::Finished);
 }
 
 #[test]

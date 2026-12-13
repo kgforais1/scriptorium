@@ -1,6 +1,6 @@
 # Plan: M2a Phase 4, the OCR job, commands, and UI
 
-Last reviewed: 2026-11-29
+Last reviewed: 2026-12-12
 Status: in-progress
 
 This is the implementation plan for Phase 4 of
@@ -883,10 +883,90 @@ it at exit, removes the Phase 4 dead-code allowances, and adds the reader status
 
 ### Chunk 8: docs and close-out
 
-- Update `docs/book-format.md`, `docs/development.md`, and both changelogs.
-- Add the OCR weak-spots section to `docs/user/getting-started.md`, as the parent's last checklist
-  item describes.
-- Tick the parent's Phase 4 boxes and its Verification list, and archive this plan.
+The code, tests, and calibration landed in chunks 1–7 and #116. This chunk makes the parent's
+Phase 4 checkboxes truthful, writes the docs that describe what shipped, and closes the plan. It is an audit first: a box is ticked only when a file and a test prove it.
+
+#### 8.1 Audit the parent's Phase 4 checklist
+
+For every item in the parent's
+[Phase 4 section](2026-11-07-m2a-ocr-pipeline.md#phase-4-job-commands-and-ui), name the file and the test that proves it. Tick only the ones with evidence; list the rest instead.
+
+- [x] `ocr/job.rs` has the pool, ordering, skip rule, progress, cancel, and per-page failure:
+      `src-tauri/src/ocr/job/` (`api.rs`, `worker.rs`, `mod.rs`), exercised by
+      `job/tests/` (`job.rs`, `events.rs`, `status.rs`, `second_instance.rs`).
+- [x] The engine-input step already checked in the parent: `src-tauri/src/ocr/input.rs`; tests in `src-tauri/src/ocr/input_tests.rs` (`a_16mp_baseline_jpeg_is_a_small_page`, `a_100mp_baseline_jpeg_is_decoded_at_a_reduced_scale`, `a_60mp_rgba_png_is_refused_before_decoding`, `a_20mp_16bit_rgba_png_is_accepted_under_the_large_page_permit`, `only_one_large_page_holds_the_permit`), with the counting allocator in `src-tauri/src/lib.rs`.
+- [x] `run_ocr`, `cancel_ocr`, and `ocr_status` exist and are registered, and a successful
+      import starts a job: `src-tauri/src/commands/ocr.rs`, `src-tauri/src/lib.rs`; name the
+      start-after-open path and its test.
+- [x] The `FakeEngine` cases: resume after cancel, in-flight cancel, failing page, a second
+      request joining, two books sharing the pool, progress throttling, exit cancel. Name each
+      test function.
+- [x] The engine-missing cases: missing binary, non-executable, missing or truncated
+      `eng.traineddata`; each fails the job with `OcrUnavailable` before any page.
+- [x] The `force` cases: fresh vs `skipped`, cancel/resume by `runId`, lost index through
+      `forced.json`, clock skew decided by `afterRunId`, index written at once on failure,
+      older-engine `done` reported `pending`, invalid `forced.json` left in place, and a local
+      job starting during a query reported `running`.
+- [x] The sweep, kill, and empty-`langs` cases: `src-tauri/src/ocr/run_dir.rs` (prefix, symlink,
+      age), the sleeping-stub kill path for both Stop and the deadline, and
+      `no_language_is_refused_before_spawning`.
+- [x] The reader: `src/features/reader/ReaderHeader.tsx`, the status reducer, the error mapping,
+      and their frontend tests.
+- [x] The `ocr_page` dev binary: `src-tauri/src/bin/ocr_page.rs` and
+      `required-features = ["dev-tools"]` in `src-tauri/Cargo.toml`; release builds exclude it.
+- [x] The calibration work: `scripts/fetch_calibration_set.py`, the committed manifest
+      (17 books, 135 pages), `scripts/ocr_spike.py`, and the recorded result in `docs/ocr.md`.
+- [x] The parent's own doc boxes are satisfied by 8.2.
+
+#### 8.2 Docs
+
+- [x] `docs/book-format.md`: the OCR v1 page/index/forced shapes, the `curator` > `ocr` > `pdf`
+      published-text order, and the curator reservation are current. Link `docs/ocr.md` for the
+      method and refresh the review date. Do not describe M2c behavior as shipped.
+- [x] `docs/development.md`: add the `dev-tools` feature and `ocr_page`, how to build and run it,
+      the calibration fetch and measure commands, the tests to run, and the rebuild/`--repin`
+      receipt rule. Link `docs/ocr.md` instead of copying its method.
+- [x] `docs/user/getting-started.md`: a short OCR section — it starts after import; what the
+      header statuses and the **Text** menu mean; where OCR is weak (small caps, decorative and
+      display type, faint captions under plates, languages other than English); that OCR can
+      omit a word entirely and no highlight can show it, so compare a page with its scan; and
+      that corrections arrive later (M2c). Keep it reusable in a future help menu.
+- [x] `CHANGELOG.md`: the Unreleased entry covers OCR as shipped (automatic run, status, Text
+      menu, PDF text). Confirm it, and add nothing that promises M2c.
+- [x] `CHANGELOG.dev.md`: add the close-out entry, including the calibration threshold decision
+      (no global default; M2c opt-in per book) and the lexicon negative result, pointing to
+      `docs/ocr.md` rather than repeating the numbers.
+
+#### 8.3 Parent boxes and verification
+
+- [x] Tick the parent's Phase 4 checklist items that 8.1 proves, and correct any item whose
+      wording no longer matches what shipped.
+- [x] Tick the parent's Verification list only with evidence: `cargo test` on Linux, macOS, and
+      Windows including the real-engine test (the CI run for the merge); coverage at or above
+      80%; frontend tests; Sonar no new issues; the cancel/resume tests; `pnpm licenses:check`
+      and the new notices in the bundle. Cite the run or command for each.
+- [x] Leave the **Dulac 202-page run** and the **packaged-app smoke test** unticked. Both need a
+      human at the GUI; the procedure is 8.4 and the backlog records it in
+      [`to_do.md`](../to_do.md).
+
+#### 8.4 Manual verification (the only remaining gate)
+
+- [ ] Packaged-app smoke test: import the largest realistic book, turn and save, reopen, run OCR; report the result.
+- [ ] Dulac run, shared with the M1 follow-ups: import the 202-page Dulac book, record total OCR
+      time, app peak memory, and the Tesseract children's working set while the reader stays
+      responsive; cancel mid-run and resume, confirming no finished page is redone; preserve the package.
+- [ ] Import, OCR, and preserve the Princess and Goblin fixture package (6 ground-truth pages), so both scoring inputs exist.
+- [ ] Score the preserved packages with their ground-truth prefixes: `python3 scripts/ocr_spike.py --score-book <dulac-package> --book dulac-picture-book` and `python3 scripts/ocr_spike.py --score-book <princess-package> --book princess-and-goblin`; record CER/WER in `docs/ocr.md` and the PR.
+
+#### 8.5 Close-out, gated on 8.4
+
+- [ ] When 8.4 passes, tick the last boxes, set this plan to `complete`, move it to
+      `plans/archive/completed/`, update [`plans/README.md`](../plans/README.md) and
+      [`to_do.md`](../to_do.md).
+- [ ] Until then, leave this plan active with only the 8.4 boxes open. Do not archive a plan whose verification is unproven, and do not mark the parent Phase 4 complete.
+
+**Checks for this chunk:** markdownlint on the changed docs; `check_todo_limits.py`,
+`check_todo_plan_sync.py`, `check_file_size.py`, and `check_doc_links.py`; Sonar no new issues. Two reviewers (SubQ Savant 1.4 Free and DeepSeek V4.1 Flash) read the diff before it is committed.
 
 ## Verification
 

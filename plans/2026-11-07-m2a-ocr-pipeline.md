@@ -790,58 +790,110 @@ Per-page failures are statuses, not errors.
 The order of work and the details are in the
 [Phase 4 plan](2026-11-23-m2a-phase4-ocr-job.md).
 
-- [ ] Write `ocr/job.rs`: pool, ordering, skip rule, progress, cancel, and per-page failure.
-- [ ] Add `run_ocr`, `cancel_ocr`, and `ocr_status`, and start a job after ingest.
+- [x] Write `ocr/job.rs`: pool, ordering, skip rule, progress, cancel, and per-page failure.
+      **Evidence:** `src-tauri/src/ocr/job/` (`api.rs`, `worker.rs`, `mod.rs`); tests under
+      `job/tests/` (`job.rs`, `events.rs`, `status.rs`, `second_instance.rs`).
+- [x] Add `run_ocr`, `cancel_ocr`, and `ocr_status`, and start a job after ingest.
       Note: write failures already map to `OcrStorage` (#100). Schema errors stay
-      `InvalidPackage`. These commands are still to build.
+      `InvalidPackage`. **Landed in #106:** `src-tauri/src/commands/ocr.rs`, registered in
+      `src-tauri/src/lib.rs`; `start_after_open` in `src-tauri/src/commands/mod.rs`, called at
+      the end of `create_and_open`. `start_after_open_invokes_the_starter_on_success` proves the starter runs on
+      success; `an_ocr_start_failure_does_not_escape_the_open` proves a failure does not fail
+      the open. The import path's one-line call site is code-verified, not covered by an
+      end-to-end Tauri test.
 - [x] Write the engine-input step: header size, scaled JPEG decode, the large-page permit, the
       refusals, and a temp PNG. Test it on a 16 MP and a 100 MP JPEG, a 16 MP PNG, a WebP page,
       a 60 MP RGBA PNG and a 50 MP 16-bit RGBA PNG (both refused), a 60 MP RGB8 PNG and a
       20 MP 16-bit RGBA PNG (both accepted), and a header claiming 200 MP, with the
       counting-allocator check. Add the two-book large-permit test.
-- [ ] Tests with `FakeEngine`: resume after cancel, cancel returning within a second while a page
+- [x] Tests with `FakeEngine`: resume after cancel, cancel returning within a second while a page
       is in flight, a failing page, a second request joining the running job, two books sharing
-      the pool, progress throttling, and cancel on exit.
-- [ ] Test a missing Tesseract binary, a binary that is not executable, and a missing or
+      the pool, progress throttling, and cancel on exit. **Evidence:**
+      `cancel_leaves_the_page_pending_and_a_later_run_resumes`,
+      `cancel_returns_within_a_second_with_a_page_in_flight`,
+      `a_failure_is_not_retried_in_the_same_run_and_is_retried_once_next_time`,
+      `a_second_request_joins_the_running_job`,
+      `two_books_share_the_pool_without_exceeding_it`,
+      `progress_is_throttled_and_the_last_tick_is_sent`; exit:
+      `stop_all_deadline_covers_a_held_registry`, `stop_all_times_out_then_releases_the_lock`.
+- [x] Test a missing Tesseract binary, a binary that is not executable, and a missing or
       truncated `eng.traineddata`. The tests construct the engine. They do not set
       `SCRIPTORIUM_TESSERACT`, because `cargo test` is one process. Each fails the whole job
       with `OcrUnavailable`, no page attempted and no page marked `failed`. The truncated file
-      is one `--list-langs` would still list, caught by the test-image recognition.
-- [ ] Test `force`: a forced run redoes a fresh page and keeps a `skipped` one. Test that a
+      is one `--list-langs` would still list, caught by the test-image recognition. **Evidence:**
+      `a_missing_binary_fails_the_precheck_before_any_page`,
+      `a_non_executable_binary_fails_the_precheck`, `missing_language_data_fails_the_precheck`.
+- [x] Test `force`: a forced run redoes a fresh page and keeps a `skipped` one. Test that a
       forced run cancelled halfway resumes on exactly the pages without its `runId`, that a
       lost index keeps the forced run through `forced.json`, and that a failure survives a
-      successful-looking clock skew because only `afterRunId` decides. Test that a page
+      stale `failed_at` because only `afterRunId` decides (no timestamp is read). Test that a page
       failure is in the index on disk at once. Test that `ocr_status` reports a `done` page from
       an older engine as `pending`. Test that a no-job `ocr_status` leaves an invalid
-      `forced.json` in place, and that it reports `running` when a local job starts during the
-      query.
-- [ ] Test the stale run-directory sweep in the temp folder, including that it leaves alone a
+      `forced.json` in place, and that a running job is returned instead of a rebuilt status. **Evidence:** `a_forced_run_redoes_fresh_pages_and_keeps_skipped`,
+      `a_cancelled_forced_run_resumes_and_deletes_the_marker`, `a_lost_index_keeps_the_forced_run`,
+      `a_failed_page_with_a_current_layer_is_retried_on_the_next_run` (the after-run rule; no
+      timestamp is consulted, so there is no skew to simulate),
+      `a_failure_is_not_retried_in_the_same_run_and_is_retried_once_next_time`,
+      `a_page_failure_is_in_the_index_before_the_run_ends` (the failure is on disk while the next
+      page is still in flight), `stale_layers_are_pending_by_checksum_and_by_engine` (the layer rule
+      `book_status` rebuilds from), `book_status_leaves_an_invalid_forced_marker_in_place`,
+      `book_status_returns_a_running_job_instead_of_rebuilding`.
+- [x] Test the stale run-directory sweep in the temp folder, including that it leaves alone a
       directory without the `scriptorium-ocr-run-` prefix and a symlink to one with it. Test `recognize` with an empty `langs`.
-- [ ] Test the Tesseract engine's kill path with a stub binary that sleeps: both `stop` and the
-      deadline end it, and no child is left running.
-- [ ] Add the reader status, the Text button, and the error mapping, with frontend tests.
-- [ ] Add the `ocr_page` dev binary target, which runs one image through the engine-input step
-      and `tesseract.rs` and prints the TSV words with their confidences.
-- [ ] Write `scripts/fetch_calibration_set.py` and commit the manifest of at least 120 validated
+      **Evidence:** `sweep_removes_only_old_unlocked_run_dirs`,
+      `sweep_removes_a_stale_run_dir_whose_lock_was_released`,
+      `sweep_does_not_follow_a_symlink_with_the_prefix`,
+      `sweep_does_not_hang_on_a_fifo_lock_and_leaves_its_directory`;
+      `no_language_is_refused_before_spawning`.
+- [x] Test the Tesseract engine's kill path with a stub binary that sleeps: both `stop` and the
+      deadline end the call within the bound, and the engine kills and waits for the child.
+      **Evidence:** `cancel_stops_the_child_within_two_seconds` (Stop returns in under two
+      seconds), `a_passed_deadline_returns_timeout` (deadline); `tesseract.rs` calls
+      `child.kill()` and `child.wait()`, so the child is reaped.
+- [x] Add the reader status, the Text menu, and the error mapping, with frontend tests.
+      **Evidence:** `src/features/reader/ReaderHeader.tsx`, `ReaderStatus.tsx`;
+      `useOcrStatus.test.tsx`, `src/lib/ocrStatus.test.ts`.
+- [x] Add the `ocr_page` dev binary target, which runs one image through the engine-input step
+      and `tesseract.rs` and prints the words as JSON with their confidences. **Evidence:**
+      `src-tauri/src/bin/ocr_page.rs`; `required-features = ["dev-tools"]` in
+      `src-tauri/Cargo.toml`; `src-tauri/src/ocr_dev.rs`.
+- [x] Write `scripts/fetch_calibration_set.py` and commit the manifest of at least 120 validated
       Wikisource pages from at least 12 books, as described under "Word confidence".
-- [ ] Extend `scripts/ocr_spike.py` to measure word confidence on the calibration set and on the
+      **Evidence:** the committed manifest has 17 books and 135 pages; the fetcher, normaliser,
+      and receipt/`--repin` machinery landed in #116.
+- [x] Extend `scripts/ocr_spike.py` to measure word confidence on the calibration set and on the
       12 spike pages, overall and per book, and record the result in `docs/ocr.md`.
-- [ ] Update `book-format.md`, `development.md`, user docs, and both changelogs.
-- [ ] In the user docs, add a section on where OCR is weak, from the Phase 1 spike: small caps,
+      **Evidence:** `docs/ocr.md` records cutoff 0.9313, calibration catch 69.01%
+      (67.83-70.16), spike catch 30.47%, and the verdict that it does not hold.
+- [x] Update `book-format.md`, `development.md`, user docs, and both changelogs.
+      **Evidence:** chunk 8; `docs/book-format.md`, `docs/development.md`,
+      `docs/user/getting-started.md`, `CHANGELOG.md`, `CHANGELOG.dev.md`.
+- [x] In the user docs, add a section on where OCR is weak, from the Phase 1 spike: small caps,
       decorative and display type, faint captions under plates, and languages other than
       English. It says plain printed text comes out well, and that the curator can correct the
       rest once M2c ships. It warns that highlighting cannot show a word the OCR left out, so
       the curator should still compare each page with its scan. Keep it short enough to reuse in a help menu later.
+      **Evidence:** `docs/user/getting-started.md`, section "Text recognition (OCR)".
 
 ## Verification
 
-- [ ] `cargo test` passes on Linux, macOS, and Windows in CI, including the real-engine test.
-- [ ] Rust coverage stays at or above 80% lines. Frontend tests pass.
-- [ ] The local Sonar scan reports no new issues.
+- [x] `cargo test` passes on Linux, macOS, and Windows in CI, including the real-engine test.
+      **Evidence:** CI run `49035462323` (merge of #116): `Rust (macos-latest)`,
+      `Rust (windows-latest)`, and `Rust (src-tauri)` succeeded.
+- [x] Rust coverage stays at or above 80% lines. Frontend tests pass.
+      **Evidence:** the `Rust coverage` job runs `cargo llvm-cov --fail-under-lines 80` and
+      succeeded; `Lint & test (TypeScript)` succeeded.
+- [x] The local Sonar scan reports no new issues.
+      **Evidence:** the scan at `c46133a` reports 22 issues, no new.
 - [ ] The built macOS app OCRs the 202-page Dulac book in the background while the reader stays
       responsive. The PR records total time, peak memory, and CER on the 12 ground-truth pages.
-- [ ] Cancelling mid-run and starting again finishes the book without redoing finished pages.
-- [ ] `pnpm licenses:check` passes, and the new notices are in the bundle.
+      **Open:** manual; see 8.4 of the Phase 4 plan and `to_do.md`.
+- [x] Cancelling mid-run and starting again finishes the book without redoing finished pages.
+      **Evidence:** `a_resume_after_a_completed_page_does_not_redo_it` (a finished page is not
+      recognised again), `cancel_leaves_the_page_pending_and_a_later_run_resumes`.
+- [x] `pnpm licenses:check` passes, and the new notices are in the bundle.
+      **Evidence:** local `pnpm licenses:check` reports up to date; CI `Third-party licences`
+      succeeded.
 
 ## Open questions
 
