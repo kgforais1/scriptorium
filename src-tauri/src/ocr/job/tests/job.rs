@@ -175,6 +175,31 @@ fn a_failure_is_not_retried_in_the_same_run_and_is_retried_once_next_time() {
 }
 
 #[test]
+fn a_page_failure_is_in_the_index_before_the_run_ends() {
+    let book = TestBook::new("failure-at-once", 2);
+    let gate = Arc::new(AtomicBool::new(false));
+    let mut fake = FakeEngine::new("fake 1", Ok(sample_page("ok")));
+    fake.results = Some(vec![
+        Err(OcrError::Engine("boom".into())),
+        Ok(sample_page("two")),
+    ]);
+    fake.hold = Some(Arc::clone(&gate));
+    fake.hold_page = Some(1);
+    let (fake, _events, jobs) = recording(fake, 1);
+    jobs.start(&book.0, false).unwrap();
+    wait_until("page 1 in flight after page 0 failed", || {
+        (fake.calls() == vec![0, 1]).then_some(())
+    });
+    let index = read_index(&book.0).expect("the index is on disk mid-run");
+    assert!(
+        matches!(&index.pages[&0], Entry::Failed { error, .. } if error.contains("boom")),
+        "the failure is on disk before the run ends: {index:?}"
+    );
+    jobs.cancel(&book.key()).unwrap();
+    wait_state(&jobs, &book.key(), JobState::Finished);
+}
+
+#[test]
 fn a_failed_page_with_a_current_layer_is_retried_on_the_next_run() {
     let book = TestBook::new("current-failure", 1);
     std::fs::create_dir_all(book.ocr_dir()).unwrap();

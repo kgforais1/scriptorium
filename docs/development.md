@@ -76,9 +76,11 @@ cargo run --manifest-path src-tauri/Cargo.toml --features dev-tools --bin ocr_pa
 python3 scripts/fetch_calibration_set.py --manifest tests/fixtures/ocr-calibration/manifest.json
 
 # Measure the cutoff on the calibration set and the 12 spike pages.
-python3 scripts/ocr_spike.py --calibration tests/fixtures/ocr-calibration/manifest.json \
-  --ocr-page src-tauri/target/debug/ocr_page
+python3 scripts/ocr_spike.py --calibration tests/fixtures/ocr-calibration/manifest.json
 ```
+
+The scorer builds and runs `ocr_page` through Cargo by default. To reuse an already built
+binary, pass `--ocr-page src-tauri/target/debug/ocr_page` (`ocr_page.exe` on Windows).
 
 The manifest is the durable record; images and texts stay in `tmp/` and are rebuilt from the
 pinned revisions and hashes. Moving a text hash is a reviewed act: `--repin` accepts a rebuild

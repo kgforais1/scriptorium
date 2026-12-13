@@ -951,15 +951,12 @@ For every item in the parent's
 
 #### 8.4 Manual verification (the only remaining gate)
 
-- [ ] Packaged-app smoke test: import the largest realistic book, turn and save, reopen, run
-      OCR; report the result.
+- [ ] Packaged-app smoke test: import the largest realistic book, turn and save, reopen, run OCR; report the result.
 - [ ] Dulac run, shared with the M1 follow-ups: import the 202-page Dulac book, record total OCR
       time, app peak memory, and the Tesseract children's working set while the reader stays
-      responsive; cancel mid-run and resume, confirming no finished page is redone; preserve the
-      package.
-- [ ] Score the preserved Dulac package on its 6 ground-truth pages and the preserved Princess
-      package on its 6 with `python3 scripts/ocr_spike.py --score-book <package>` (the 12 spike
-      pages span both books), and record CER/WER in `docs/ocr.md` and the PR.
+      responsive; cancel mid-run and resume, confirming no finished page is redone; preserve the package.
+- [ ] Import, OCR, and preserve the Princess and Goblin fixture package (6 ground-truth pages), so both scoring inputs exist.
+- [ ] Score the preserved packages with their ground-truth prefixes: `python3 scripts/ocr_spike.py --score-book <dulac-package> --book dulac-picture-book` and `python3 scripts/ocr_spike.py --score-book <princess-package> --book princess-and-goblin`; record CER/WER in `docs/ocr.md` and the PR.
 
 #### 8.5 Close-out, gated on 8.4
 

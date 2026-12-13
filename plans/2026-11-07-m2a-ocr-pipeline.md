@@ -833,8 +833,9 @@ The order of work and the details are in the
       `a_cancelled_forced_run_resumes_and_deletes_the_marker`, `a_lost_index_keeps_the_forced_run`,
       `a_failed_page_with_a_current_layer_is_retried_on_the_next_run` (the after-run rule; no
       timestamp is consulted, so there is no skew to simulate),
-      `a_failure_is_not_retried_in_the_same_run_and_is_retried_once_next_time` (the failure is on
-      disk at once), `stale_layers_are_pending_by_checksum_and_by_engine` (the layer rule
+      `a_failure_is_not_retried_in_the_same_run_and_is_retried_once_next_time`,
+      `a_page_failure_is_in_the_index_before_the_run_ends` (the failure is on disk while the next
+      page is still in flight), `stale_layers_are_pending_by_checksum_and_by_engine` (the layer rule
       `book_status` rebuilds from), `book_status_leaves_an_invalid_forced_marker_in_place`,
       `book_status_returns_a_running_job_instead_of_rebuilding`.
 - [x] Test the stale run-directory sweep in the temp folder, including that it leaves alone a
