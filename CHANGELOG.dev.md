@@ -7,6 +7,9 @@ Internal / developer-facing changes that do not belong in the public
 
 ### Fixed
 
+- Rust coverage removes the runner image's broken Microsoft apt source before installing the
+  Tauri Linux dependencies and verifies `cargo-llvm-cov` before use rather than trusting the
+  binary cache. A blocked apt update or a stale tool cache no longer fails the coverage job.
 - OCR calibration remediation (M2a Phase 4 Chunk 7, `scripts/fetch_calibration_*.py`,
   `scripts/ocr_*.py`, `tests/fixtures/ocr-calibration/`). The fetcher rebuilds the corpus from
   its committed pins and only reads `--sources` to create a manifest: a rebuild is a complete
