@@ -1,6 +1,6 @@
 # Plan: M2a OCR engine and pipeline
 
-Last reviewed: 2026-11-28
+Last reviewed: 2026-12-13
 Date: 2026-11-07
 Author: planning pass (branch `plan/m2-ocr`)
 Status: in-progress
@@ -788,7 +788,7 @@ Per-page failures are statuses, not errors.
 ### Phase 4: job, commands, and UI
 
 The order of work and the details are in the
-[Phase 4 plan](2026-11-23-m2a-phase4-ocr-job.md).
+[Phase 4 plan](archive/completed/2026-11-23-m2a-phase4-ocr-job.md).
 
 - [x] Write `ocr/job.rs`: pool, ordering, skip rule, progress, cancel, and per-page failure.
       **Evidence:** `src-tauri/src/ocr/job/` (`api.rs`, `worker.rs`, `mod.rs`); tests under
@@ -885,9 +885,12 @@ The order of work and the details are in the
       succeeded; `Lint & test (TypeScript)` succeeded.
 - [x] The local Sonar scan reports no new issues.
       **Evidence:** the scan at `c46133a` reports 22 issues, no new.
-- [ ] The built macOS app OCRs the 202-page Dulac book in the background while the reader stays
-      responsive. The PR records total time, peak memory, and CER on the 12 ground-truth pages.
-      **Open:** manual; see 8.4 of the Phase 4 plan and `to_do.md`.
+- [x] The built macOS app OCRed the 202-page Dulac book in the background while the reader
+      stayed responsive. **Evidence:** 202 pages, 0 failed; about 20 minutes from import to
+      finish (about 16 minutes active after the smoke test); 253 MB app peak, 289 MB Tesseract
+      peak; Stop at page 32 and Resume continued at page 31 with no finished page redone.
+      Scores: Dulac 7.92% CER / 20.63% WER (`--page-offset -1`; the corpus starts at `0001`),
+      Princess 0.69% / 2.69%; [docs/ocr.md](../docs/ocr.md).
 - [x] Cancelling mid-run and starting again finishes the book without redoing finished pages.
       **Evidence:** `a_resume_after_a_completed_page_does_not_redo_it` (a finished page is not
       recognised again), `cancel_leaves_the_page_pending_and_a_later_run_resumes`.
@@ -904,7 +907,7 @@ The order of work and the details are in the
 - [x] Should OCR start automatically after ingest, or wait for the curator? Decided 2026-11-23:
       automatically after ingest only, because it is offline and cancellable. Opening a book
       does not start a job. See decision 1 of the
-      [Phase 4 plan](2026-11-23-m2a-phase4-ocr-job.md).
+      [Phase 4 plan](archive/completed/2026-11-23-m2a-phase4-ocr-job.md).
 - [ ] Follow-up, in the same plan as the language manager: bundle 14 languages in the
       installer, so a curator with no internet can OCR them from the start. They are English,
       French, German, Spanish, Italian, Portuguese, Dutch, Latin, Russian, Ancient Greek, Chinese

@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-12
+Last reviewed: 2026-12-13
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -10,7 +10,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual script (macOS exhaustive, A9 Dulac), Windows WebView2 release build, ADR-0001 open platform items, layout default
 - [Drop the openjpeg-sys patch](#unplanned--small) — when an `openjpeg-sys` release bundles OpenJPEG 2.5.4
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
-- [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 chunk 7 merged in #116 with the calibration set and threshold; the manual Dulac run and packaged-app smoke test remain; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
+- [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 and the 2026-12-13 packaged-app Dulac run passed; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 
 ## Active plans
 
@@ -19,8 +19,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [Product roadmap](plans/2026-08-23-product-roadmap.md) | living | M0–M8 horizon; not a task queue |
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual and platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
-| [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes |
-| [M2a Phase 4: OCR job](plans/2026-11-23-m2a-phase4-ocr-job.md) | in-progress | Chunk 7 corpus and threshold merged in #116; the manual Dulac run and packaged-app smoke test remain before archival |
+| [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 
 ## Unplanned / small
 
@@ -49,15 +48,10 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   size, licence, and language coverage; compare an offline cross-check with bundling it. The
   engine comparison also covers average confidence, words one misses that the other writes, and
   disagreements. Ship only what passes the same catch/flag reporting.
-- **Dulac 202-page OCR verification** — import the Dulac book in the packaged app, record total
-  OCR time, app peak memory, and the Tesseract children's working set while the reader stays
-  responsive; cancel mid-run and resume; score the preserved package on its 6 ground-truth pages
-  (and the Princess package on its 6) and record CER/WER in
-  [docs/ocr.md](docs/ocr.md#scoring-a-book). Shares the manual session with the packaged-app
-  smoke test and the M1 A9 measurements.
-- **Packaged-app smoke test for #116** — open the largest realistic book in the packaged app,
-  turn and save, reopen it, and run OCR; report the result. Phase H of the archived calibration
-  plan; the caveat stays open until it runs.
+- **Release build on macOS SDK 27.2** — `pnpm tauri build` fails with `mis-aligned LINKEDIT
+  string pool` because Cargo's default `-C strip=debuginfo` corrupts proc-macro dylibs. Build
+  with `CARGO_PROFILE_RELEASE_STRIP=none`; revisit when Rust or Xcode changes. The 2026-12-13
+  packaged app used that override.
 - **Split `scripts/ocr_calibration.py`** — the scorer is 747 lines under a
   `# policy:file-size allow=750` marker. The next change to it should move the running-head
   rules and `apply_reviewer_marks` into their own module, which first needs `OcrWord` moved out

@@ -25,7 +25,7 @@ is re-run and re-recorded, and only then is the branch pushed.
   triggered. No new review is requested until the full-branch review.
 - **Rebasing #116.** The clean merge of `main` in the worktree is kept; rebasing would
   invalidate the reviewed commit SHAs.
-- **Chunk 8** of `plans/2026-11-23-m2a-phase4-ocr-job.md` (docs/book-format.md,
+- **Chunk 8** of `plans/archive/completed/2026-11-23-m2a-phase4-ocr-job.md` (docs/book-format.md,
   docs/development.md, both changelogs) stays there. It is a *section* of that plan, not a
   separate plan — this file does not replace it. The developer-changelog entry for the
   remediation is recorded in step G below rather than left implicit.

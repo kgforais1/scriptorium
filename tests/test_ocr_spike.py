@@ -376,6 +376,24 @@ class Main(unittest.TestCase):
             )
         self.assertIn("fixture-book", out)
 
+    def test_score_book_page_offset_from_cli(self) -> None:
+        """The --page-offset flag flows through main, not just score_book."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}, {}], {1: "abc"})
+            _ocr_page(package, 0, 2, {"ocr": {"text": "abc"}})
+            out, _ = self._run(
+                [
+                    "--score-book",
+                    str(package),
+                    "--truth",
+                    str(truth),
+                    "--page-offset",
+                    "-1",
+                ]
+            )
+        self.assertIn("my-book", out)
+        self.assertIn("0.00%", out)
+
     def test_invalid_utf8_book_files_exit_two(self) -> None:
         """Invalid UTF-8 in metadata or a mapped page is a scoring error, not a traceback."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -644,6 +662,15 @@ class BookScoring(unittest.TestCase):
             result = spike.score_book(package, truth, "fixture-book")
         self.assertEqual(result["book"], "fixture-book")
         self.assertEqual(result["cer"], 0.0)
+
+    def test_page_offset_maps_truth_to_the_package_page(self) -> None:
+        """A corpus that starts at 0001 needs offset -1 for the same image."""
+        with tempfile.TemporaryDirectory() as tmp:
+            package, truth = _book_package(Path(tmp), "my-book", [{}, {}, {}], {1: "abc"})
+            _ocr_page(package, 0, 3, {"ocr": {"text": "abc"}})
+            result = spike.score_book(package, truth, None, page_offset=-1)
+        self.assertEqual(result["cer"], 0.0)
+        self.assertEqual(result["pages"][0]["page"], 0)
 
 
 if __name__ == "__main__":
