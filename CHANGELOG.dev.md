@@ -26,6 +26,12 @@ Internal / developer-facing changes that do not belong in the public
   table, including the books that do not agree with the set, are recorded in
   [`docs/ocr.md`](docs/ocr.md) and the durable run in
   [`tests/fixtures/ocr-calibration/report.json`](tests/fixtures/ocr-calibration/report.json).
+  The final round refuses wikitext tables rather than scoring their markup as omissions — one
+  table spans header, footer, and body, so cell boundaries cannot be known — which leaves 17
+  books and 135 pages; numbered and empty template fields follow MediaWiki's own numbering; and
+  a trailing pipe no longer changes what a sized wrapper prints. The recorded measurement is
+  cutoff 0.9313, calibration catch 69.01% (67.83–70.16), spike catch 30.47% (24.92–36.66), six
+  books below the calibration bound, and the verdict that the threshold does not hold.
 
 - The OCR book scorer rejects non-object layers, reports JSON write errors on stderr with exit
   status 2, and documents how to create the report directory before scoring.

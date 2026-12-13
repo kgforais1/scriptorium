@@ -171,6 +171,10 @@ and M2d page export with embedded text.
 
 - [ ] Author mode: draw region on page (`xywh` or polygon, in normalized page coordinates)
 - [ ] Attach lore popup content (markdown/HTML, images, links)
+- [ ] Internal links in notes: an annotation body may link to another page in the same book
+      (`scriptorium:page/<n>`, or an equivalent the annotation renderer resolves), and the same
+      target survives `annotations.json` export. Sanitize link markup; page numbers are stable,
+      book paths are not.
 - [ ] Long-press on touch / click on desktop → popup
 - [ ] Expandable annotations: a marker opens a short note, which expands into the full notes
       panel (long text, images, links); keyboard and screen-reader operable per `design/DESIGN.md`
@@ -178,6 +182,12 @@ and M2d page export with embedded text.
       open a zoomed view of that region at full scan resolution, with a caption. Until M7's
       deep-zoom panel lands, the detail opens as a scaled crop in the notes panel
 - [ ] Import/export annotations JSON (interchange with IIIF-style bodies later)
+- [ ] Annotation assets (images and any other files a note carries) live inside the package
+      with relative paths under the same portability rules as pages, so a book with notes
+      survives `.scriptorium` export and static hosting unchanged
+- **Publishing is public.** A static bundle exposes every annotation it carries. Role-gated or
+  private notes need the hosted service (M8) or a separate private store, not a flag in
+  `annotations.json`.
 
 ### M7 — Polish & extraction
 

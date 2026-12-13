@@ -281,6 +281,34 @@ The other two cases do not apply: the cutoff catches 4195 errors, and the calibr
 does not include zero. The flagged-word rate is reported because the method asks for it, not
 because it blocks adoption: at this cutoff 24.70% of all OCR words would be flagged for review.
 
+**Decision (2026-12-12): the cutoff is not adopted as a global default.** M2c ships
+low-confidence highlighting **off by default**, **per book**, with a sensitivity control that
+re-renders the stored per-word `conf` values; changing it never re-runs OCR. The measured value
+is the starting point for that control, not a constant the app applies. The four escalation
+cases above were reported to the user, and this is the outcome.
+
+### Second signals
+
+A lexicon (out-of-vocabulary) check was measured on 2026-12-12 over the same 135 pages, using
+the macOS Webster's Second word list with British spellings and regular inflections folded in.
+It does not earn a place:
+
+| Signal | Catch | Flagged | Precision | TP | FP |
+|---|---|---|---|---|---|
+| Confidence < 0.9313 | 69.01% | 24.70% | 44.80% | 4195 | 5169 |
+| Lexicon alone | 27.41% | 6.67% | 65.93% | 1666 | 861 |
+| Confidence OR lexicon | 69.86% | 25.95% | 43.18% | 4247 | 5588 |
+
+The reason is redundancy: 1614 of the 1666 wrong out-of-vocabulary words are already below the
+cutoff, so ORing the two adds 52 true positives and 419 false positives. Alone, the lexicon flags
+2.61% of correct words and catches 33.68% of the catchable errors, but its per-book precision
+ranges from 12.5% (*Marriage as a Trade*) to 100% (*Washington*), and it does not rescue the
+low-catch books: it finds 6.2% of *An Index*'s catchable errors and 13.8% of *The Clipper Ship
+Era*'s. No combination beats the cutoff's F2 of 0.6228; the best OR is 0.6218.
+
+The next candidates are line-level confidence and a second OCR method; both are recorded in
+[`to_do.md`](../to_do.md).
+
 Two earlier runs were recorded here and both were wrong, for different reasons. The first, at
 0.9454, counted printed words the reference normaliser was discarding as OCR errors: it reported
 8157 errors and a 31.21% flagged rate. The second, at 0.9324, fixed that but still aligned with
