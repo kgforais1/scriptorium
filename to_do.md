@@ -7,19 +7,20 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 
 ## Next Up (keep 3–5; pointers only — not full checklists)
 
-- [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual script (macOS exhaustive, A9 Dulac), Windows WebView2 release build, ADR-0001 open platform items, layout default
-- [Drop the openjpeg-sys patch](#unplanned--small) — when an `openjpeg-sys` release bundles OpenJPEG 2.5.4
+- [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks plus the 2026-12-13 page-shading release fix
+- [M2c: highlighting and correction](plans/2026-12-13-m2c-highlighting-and-correction.md) — draft: off-by-default per-book highlighting, curator layer, text panel
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
-- [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 and the 2026-12-13 packaged-app Dulac run passed; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
+- [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 
 ## Active plans
 
 | Plan | Status | Note |
 |---|---|---|
 | [Product roadmap](plans/2026-08-23-product-roadmap.md) | living | M0–M8 horizon; not a task queue |
-| [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual and platform remainder after 0.2.0 |
+| [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 plus the 2026-12-13 page-shading fix |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
+| [M2c: highlighting and correction](plans/2026-12-13-m2c-highlighting-and-correction.md) | draft | off-by-default per-book highlighting, curator layer, text panel |
 
 ## Unplanned / small
 
@@ -36,9 +37,13 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   signed or fractional name as a name. See
   [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py)
   `_template_fields`.
-- **M2c: highlighting controls** — low-confidence highlighting ships off by default, per
-  book, with a user-adjustable threshold that re-renders the stored `conf` values (no re-OCR).
-  The measured cutoff is a starting point, not a default. Decision recorded 2026-12-12.
+- **Reader interaction polish (M7)** — hide the scrubber when idle (spacebar or a faint button
+  reveals it), mouse-wheel paging, clickable page numbers, and a magnifier/pinch zoom. See the
+  [2026-12-13 feedback assessment](assessments/2026-12-13-reader-feedback.md). The page-shading
+  release fix is in [M1 follow-ups](plans/2026-11-02-m1-followups.md).
+- **Library home and public mode (M5)** — open on the bookshelf instead of the last book; a
+  public mode that never remembers the last place; a spine-style bookshelf. Startup scan,
+  inventory, and remove are already in M5. See the assessment.
 - **OCR second-signal evaluation** — the lexicon/OOV check was measured (2026-12-12) and does
   not earn a place: it is redundant with confidence and adds false positives (see
   [docs/ocr.md](docs/ocr.md#second-signals)). Next: line-level confidence and a second method —
