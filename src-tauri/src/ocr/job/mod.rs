@@ -1,7 +1,7 @@
 //! The OCR job: a shared worker pool, one job per book, its cross-instance lock, and events.
 //!
 //! Commands start, stop, and query jobs, and the reader consumes the events. Decisions 4 to 9
-//! and 12 in `plans/2026-11-23-m2a-phase4-ocr-job.md` hold the design this module implements.
+//! and 12 in `plans/archive/completed/2026-11-23-m2a-phase4-ocr-job.md` hold the design this module implements.
 
 #[cfg(test)]
 mod tests;

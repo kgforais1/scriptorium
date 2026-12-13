@@ -130,8 +130,9 @@ survived quit and reopen.
 | Dulac | 6 | 7.92% | 20.63% |
 | Princess | 6 | 0.69% | 2.69% |
 
-The 12-page calibration run measured 5.06% CER / 13.68% WER overall (table above); the
-per-book figures are the manual run's split. The Dulac score uses `--page-offset -1`.
+The manual run's 12 pages combine to 4.99% CER / 13.62% WER. The engine-spike table above
+measured 5.06% CER / 13.68% WER on the same 12 pages; the per-book figures here are the app's
+split. The Dulac score uses `--page-offset -1`.
 
 ## Single-page dev tool
 
