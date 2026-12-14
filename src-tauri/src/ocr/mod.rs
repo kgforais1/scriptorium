@@ -4,6 +4,9 @@
 //! consumers of what is here.
 
 // Phase 3's Tesseract engine and Phase 4's job are the consumers of the engine interface.
+pub(crate) mod curator;
+#[cfg(test)]
+mod curator_tests;
 pub(crate) mod engine;
 #[cfg(test)]
 pub(crate) mod fake;

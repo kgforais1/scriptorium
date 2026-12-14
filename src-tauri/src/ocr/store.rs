@@ -407,7 +407,14 @@ fn rebuild_entry(
     engine: &EngineId,
     forced: Option<&str>,
 ) -> Entry {
-    if matches!(old, Some(Entry::Skipped)) {
+    let marker = match page.read {
+        PageRead::Valid(value) => crate::ocr::curator::skipped_marker(value),
+        _ => None,
+    };
+    if marker == Some(true) {
+        return Entry::Skipped;
+    }
+    if marker != Some(false) && matches!(old, Some(Entry::Skipped)) {
         return Entry::Skipped;
     }
     let layer = match page.read {

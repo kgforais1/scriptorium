@@ -267,11 +267,14 @@ cross-line groups; legacy synthetic lines; and every `sourceBase` combination.
 ## Proposed file changes
 
 ```
-docs/book-format.md              — curator new shape/legacy fallback, word boxes, repair receipt and backups directory
-docs/ocr.v1.schema.json          — strict new curator shape (format marker) plus the open legacy fallback
+docs/book-format.md              — curator new shape/legacy fallback, word boxes, repair receipt and backups directory (done)
+docs/ocr.v1.schema.json          — strict new curator shape (format marker) plus the open legacy fallback (done)
 docs/ocr.md                      — link the M2c decision to the panel and settings behavior
 docs/user/getting-started.md     — view/review/highlight/correct/import/repair/skip a page
-src-tauri/src/ocr/store.rs       — curator read/write; legacy types/upgrade; base tokens; word-box mapping; history; skip; repair
+src-tauri/src/ocr/store.rs       — schema validation hooks and the skip/rebuild rules (done)
+src-tauri/src/ocr/curator.rs     — new-shape types, legacy fallback, legacy tokens, mutations, history, restore (done)
+src-tauri/src/ocr/curator/boxes.rs — deterministic word-box mapping and source-group validation (done)
+src-tauri/src/ocr/curator_tests.rs — legacy, schema, boxes, mutations, history, skip tests (done)
 src-tauri/src/ocr/job/worker.rs  — recheck curator.skipped == true under the write lock; preserve curator; withText
 src-tauri/src/ocr/job/api.rs     — refactor start to .job.lock then the per-book mutex; expose locks for text commands
 src-tauri/src/commands/text.rs   — read; save/import/restore/reviewed/skip/repair; base/changeId; busy/conflict; text-changed
@@ -298,15 +301,15 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
       for the new shape. Objects without the marker take an open legacy fallback that accepts any
       field types. `history[]` snapshots are new-shape only; `legacy` is not part of the cap.
       Document `ocr/repair-backups/`; no `formatVersion` bump.
-- [ ] Read, validate, and write the layer in `ocr/store.rs`: strict new-shape validation; legacy
+- [ ] Read, validate, and write the layer in `ocr/curator.rs` and the `store.rs` hooks: strict new-shape validation; legacy
       objects with any field types (a string `text` becomes text-only with synthesized null-box
       lines; other legacy objects are metadata-only/unknown) and upgrade on first save preserving
       the legacy object in `legacy`; metadata-only layers; published-text precedence; skip
       semantics; history cap; atomic writes; leave `ocr`/`pdf` untouched.
-- [ ] Implement the word-box mapping and save-request validation (`sourceBase`, source groups,
+- [ ] Implement the word-box mapping and save-request validation in `ocr/curator/boxes.rs` (`sourceBase`, source groups,
       tokenization, split/merge/insert/duplicate/reorder, overlapping/rejected groups, cross-line
       groups, line boxes, rounding, nulls, legacy synthetic lines); tests for every case.
-- [ ] Implement all mutations (save, import, restore, reviewed, skip, repair) with revision
+- [ ] Implement all mutations (save, import, restore, reviewed, skip, repair) in `ocr/curator.rs` with revision
       tokens (`updatedAt`, `legacy:<hash>`, `invalid:<hash>`, `""`), `lastChangeId` checked before
       the base, conflict/idempotency, text-clears-reviewed, and metadata-only retention.
 - [ ] Add the text command surface in `commands/text.rs` (read/save/import/restore/reviewed/skip/
