@@ -36,10 +36,10 @@ layout. Annotations stay provisional until M6.
     `bbox` and `words`. Each word has `text`, `bbox`, and `conf` from 0 to 1. A plate with no
     text has an empty `text` and no lines.
   - `pdf` holds `{ "text": … }`, the text the PDF carried. It has no boxes.
-  - `curator` is the M2c layer. New layers carry `format: "curator-v1"` and optional `text`,
-    `lines` (each with `text`, a nullable `bbox`, and `words` with `text` and nullable `bbox`),
-    `updatedAt`, `reviewed`/`reviewedAt`, `skipped`, `lastChangeId`, a bounded `history`, a
-    `repair` receipt, and the original open-shape object in `legacy`. A paragraph break is an
+  - `curator` is the M2c layer. New layers carry `format: "curator-v1"` and the required
+    `updatedAt`, plus optional `text`, `lines` (each with `text`, a nullable `bbox`, and `words`
+    with `text` and nullable `bbox`), `reviewed`/`reviewedAt`, `skipped`, `lastChangeId`, a
+    bounded `history`, a `repair` receipt, and the original open-shape object in `legacy`. A paragraph break is an
     empty line with `bbox: null`. Objects without the marker are the legacy open shape and stay
     valid: a legacy string `text` reads as text-only with synthesized null-box lines and is
     upgraded on the first save. OCR never writes or removes `curator`.

@@ -147,6 +147,11 @@ fn restore_req(
     }
 }
 
+fn page_token(book: &Book) -> String {
+    let page: Value = serde_json::from_str(&std::fs::read_to_string(book.page()).unwrap()).unwrap();
+    curator_revision(&page).unwrap().unwrap_or_default()
+}
+
 fn layer_of(write: &CuratorWrite) -> CuratorLayer {
     write.layer.clone()
 }
@@ -588,4 +593,267 @@ fn source_base_and_group_validation() {
         ),
     );
     assert!(matches!(ocr_after_curator, Err(CuratorError::Invalid(_))));
+}
+
+#[test]
+fn reordered_words_and_line_split_merge() {
+    let book = Book::new("reorder");
+    book.write_ocr(vec![
+        line(
+            [0.1, 0.1, 0.6, 0.1],
+            vec![
+                word("one", [0.1, 0.1, 0.2, 0.1]),
+                word("two", [0.5, 0.1, 0.2, 0.1]),
+            ],
+        ),
+        line(
+            [0.1, 0.3, 0.3, 0.1],
+            vec![word("three", [0.1, 0.3, 0.3, 0.1])],
+        ),
+    ]);
+    let first = save_curator_text(
+        &book.page(),
+        &save_req(
+            CuratorSourceBase::Ocr,
+            "",
+            "c1",
+            vec![
+                vec![("two", Some(vec![[0, 1]])), ("one", Some(vec![[0, 0]]))],
+                vec![("three", Some(vec![[1, 0]]))],
+            ],
+        ),
+    )
+    .unwrap();
+    let lines = first.layer.lines.as_ref().unwrap();
+    assert_eq!(lines[0].words[0].text, "two");
+    assert_eq!(lines[0].words[0].bbox, Some([0.5, 0.1, 0.2, 0.1]));
+    assert_eq!(lines[0].words[1].bbox, Some([0.1, 0.1, 0.2, 0.1]));
+
+    let split = save_curator_text(
+        &book.page(),
+        &save_req(
+            CuratorSourceBase::Curator,
+            &first.revision,
+            "c2",
+            vec![
+                vec![("two", Some(vec![[0, 0]]))],
+                vec![("one", Some(vec![[0, 1]]))],
+                vec![("three", Some(vec![[1, 0]]))],
+            ],
+        ),
+    )
+    .unwrap();
+    let lines = split.layer.lines.as_ref().unwrap();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0].bbox, Some([0.5, 0.1, 0.2, 0.1]));
+    assert_eq!(lines[1].bbox, Some([0.1, 0.1, 0.2, 0.1]));
+    assert_eq!(split.layer.text.as_deref(), Some("two\none\nthree"));
+
+    let merged = save_curator_text(
+        &book.page(),
+        &save_req(
+            CuratorSourceBase::Curator,
+            &split.revision,
+            "c3",
+            vec![vec![
+                ("two", Some(vec![[0, 0]])),
+                ("one", Some(vec![[1, 0]])),
+                ("three", Some(vec![[2, 0]])),
+            ]],
+        ),
+    )
+    .unwrap();
+    let lines = merged.layer.lines.as_ref().unwrap();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].text, "two one three");
+    assert_eq!(lines[0].bbox, Some([0.1, 0.1, 0.6, 0.3]));
+}
+
+#[test]
+fn rounding_none_ignores_sources_and_legacy_base() {
+    let book = Book::new("rounding");
+    book.write_ocr(vec![line(
+        [0.12345, 0.23456, 0.33333, 0.1],
+        vec![word("abcdef", [0.12345, 0.23456, 0.33333, 0.1])],
+    )]);
+    let write = save_curator_text(
+        &book.page(),
+        &save_req(
+            CuratorSourceBase::Ocr,
+            "",
+            "c1",
+            vec![vec![
+                ("ab", Some(vec![[0, 0]])),
+                ("cd", Some(vec![[0, 0]])),
+                ("ef", Some(vec![[0, 0]])),
+            ]],
+        ),
+    )
+    .unwrap();
+    let words = &write.layer.lines.as_ref().unwrap()[0].words;
+    assert_eq!(words[0].bbox, Some([0.12345, 0.23456, 0.11111, 0.1]));
+    assert_eq!(words[1].bbox, Some([0.23456, 0.23456, 0.11111, 0.1]));
+    assert_eq!(words[2].bbox, Some([0.34567, 0.23456, 0.11111, 0.1]));
+    let right = words[2].bbox.unwrap()[0] + words[2].bbox.unwrap()[2];
+    assert!((right - 0.45678).abs() < 1e-9, "{right}");
+
+    let none = save_curator_text(
+        &book.page(),
+        &save_req(
+            CuratorSourceBase::None,
+            &write.revision,
+            "c2",
+            vec![vec![("x", Some(vec![[0, 0]]))]],
+        ),
+    )
+    .unwrap();
+    assert_eq!(none.layer.lines.as_ref().unwrap()[0].words[0].bbox, None);
+    assert_eq!(none.layer.text.as_deref(), Some("x"));
+
+    let legacy_book = Book::new("legacy-base");
+    legacy_book.write_page(&json!({
+        "schema": 1,
+        "layers": { "curator": { "text": "Old text", "extra": true } }
+    }));
+    let token = page_token(&legacy_book);
+    let legacy = save_curator_text(
+        &legacy_book.page(),
+        &save_req(
+            CuratorSourceBase::Curator,
+            &token,
+            "c3",
+            vec![vec![
+                ("Old", Some(vec![[0, 0]])),
+                ("text", Some(vec![[0, 1]])),
+            ]],
+        ),
+    )
+    .unwrap();
+    assert_eq!(legacy.layer.text.as_deref(), Some("Old text"));
+    assert_eq!(legacy.layer.lines.as_ref().unwrap()[0].words[0].bbox, None);
+    assert_eq!(
+        legacy.layer.legacy,
+        Some(json!({ "text": "Old text", "extra": true }))
+    );
+}
+
+#[test]
+fn history_bytes_cap_and_legacy_survives_pruning() {
+    let book = Book::new("history-bytes");
+    let big = "x".repeat(300_000);
+    let first = save_curator_text(
+        &book.page(),
+        &save_req(
+            CuratorSourceBase::None,
+            "",
+            "c1",
+            vec![vec![(big.as_str(), None)]],
+        ),
+    )
+    .unwrap();
+    let second = save_curator_text(
+        &book.page(),
+        &save_req(
+            CuratorSourceBase::None,
+            &first.revision,
+            "c2",
+            vec![vec![("b", None)]],
+        ),
+    )
+    .unwrap();
+    assert!(
+        second.layer.history.is_none(),
+        "the 300 KB snapshot is pruned"
+    );
+
+    let legacy_book = Book::new("legacy-history");
+    let original = json!({ "text": "Old", "extra": "keep" });
+    legacy_book.write_page(&json!({
+        "schema": 1,
+        "layers": { "curator": original.clone() }
+    }));
+    let first = save_curator_text(
+        &legacy_book.page(),
+        &save_req(
+            CuratorSourceBase::None,
+            &page_token(&legacy_book),
+            "c1",
+            vec![vec![("v0", None)]],
+        ),
+    )
+    .unwrap();
+    let mut base = first.revision.clone();
+    let mut last = first;
+    for i in 1..24 {
+        let write = save_curator_text(
+            &legacy_book.page(),
+            &save_req(
+                CuratorSourceBase::None,
+                &base,
+                &format!("c{i}"),
+                vec![vec![(&format!("v{i}"), None)]],
+            ),
+        )
+        .unwrap();
+        base = write.revision.clone();
+        last = write;
+    }
+    assert_eq!(last.layer.legacy, Some(original), "legacy survives pruning");
+    assert!(last.layer.history.as_ref().map_or(0, Vec::len) <= 20);
+}
+
+#[test]
+fn empty_text_falls_back_and_retry_is_idempotent() {
+    let book = Book::new("empty");
+    book.write_ocr(vec![line(
+        [0.1, 0.1, 0.4, 0.1],
+        vec![word("ocr", [0.1, 0.1, 0.4, 0.1])],
+    )]);
+    let first = save_curator_text(
+        &book.page(),
+        &save_req(CuratorSourceBase::Ocr, "", "c1", vec![vec![("a", None)]]),
+    )
+    .unwrap();
+    assert_eq!(published_text(&first.page), Some("a"));
+    let empty_req = save_req(CuratorSourceBase::None, &first.revision, "c2", vec![]);
+    let empty = save_curator_text(&book.page(), &empty_req).unwrap();
+    assert_eq!(empty.layer.text, None);
+    assert_eq!(empty.layer.lines, None);
+    assert_eq!(published_text(&empty.page), Some("ocr"));
+    assert_eq!(empty.layer.last_change_id.as_deref(), Some("c2"));
+    let retry = save_curator_text(&book.page(), &empty_req).unwrap();
+    assert_eq!(retry.revision, empty.revision);
+    assert_eq!(empty.layer.history.as_ref().unwrap().len(), 1);
+}
+
+#[test]
+fn metadata_mutations_conflict_and_are_idempotent() {
+    let meta_book = Book::new("meta-conflict");
+    let first = save_curator_text(
+        &meta_book.page(),
+        &save_req(CuratorSourceBase::None, "", "c1", vec![vec![("a", None)]]),
+    )
+    .unwrap();
+    assert!(matches!(
+        set_curator_reviewed(&meta_book.page(), true, &mutation("", "c2")),
+        Err(CuratorError::Conflict { .. })
+    ));
+    let reviewed =
+        set_curator_reviewed(&meta_book.page(), true, &mutation(&first.revision, "c3")).unwrap();
+    let retry_review =
+        set_curator_reviewed(&meta_book.page(), true, &mutation(&first.revision, "c3")).unwrap();
+    assert_eq!(retry_review.revision, reviewed.revision);
+    assert!(matches!(
+        set_curator_skipped(&meta_book.page(), true, &mutation(&first.revision, "c4")),
+        Err(CuratorError::Conflict { .. })
+    ));
+    let skipped =
+        set_curator_skipped(&meta_book.page(), true, &mutation(&reviewed.revision, "c5")).unwrap();
+    let retry_skip =
+        set_curator_skipped(&meta_book.page(), true, &mutation(&reviewed.revision, "c5")).unwrap();
+    assert_eq!(retry_skip.revision, skipped.revision);
+    let unskipped =
+        set_curator_skipped(&meta_book.page(), false, &mutation(&skipped.revision, "c6")).unwrap();
+    assert_eq!(unskipped.layer.skipped, Some(false));
+    assert_eq!(unskipped.layer.text.as_deref(), Some("a"));
 }

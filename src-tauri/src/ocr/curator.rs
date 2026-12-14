@@ -549,7 +549,11 @@ pub(crate) fn save_curator_text(
         return Ok(done);
     }
     let base = boxes::base_lines(&state, request.source_base, page.as_ref())?;
-    let lines = boxes::map_lines(&request.lines, &base)?;
+    let lines = boxes::map_lines(
+        &request.lines,
+        &base,
+        request.source_base == CuratorSourceBase::None,
+    )?;
     let has_words = lines.iter().any(|line| !line.words.is_empty());
     let (text, lines_opt) = if has_words {
         let text = lines

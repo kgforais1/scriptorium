@@ -154,6 +154,7 @@ struct Collected<'a> {
 fn collect_words<'a>(
     lines: &'a [CuratorSaveLine],
     base: &[Vec<Option<[f64; 4]>>],
+    ignore_sources: bool,
 ) -> Result<Collected<'a>, CuratorError> {
     let mut flat = Vec::new();
     let mut line_flat = vec![Vec::new(); lines.len()];
@@ -162,11 +163,14 @@ fn collect_words<'a>(
     for (line_i, line) in lines.iter().enumerate() {
         for word in &line.words {
             validate_word_text(&word.text)?;
-            let group = word
-                .source
-                .as_deref()
-                .map(|list| validate_source(list, base, &mut key_group))
-                .transpose()?;
+            let group = if ignore_sources {
+                None
+            } else {
+                word.source
+                    .as_deref()
+                    .map(|list| validate_source(list, base, &mut key_group))
+                    .transpose()?
+            };
             let flat_i = flat.len();
             flat.push(FlatWord {
                 text: word.text.as_str(),
@@ -284,8 +288,9 @@ fn build_lines(
 pub(super) fn map_lines(
     lines: &[CuratorSaveLine],
     base: &[Vec<Option<[f64; 4]>>],
+    ignore_sources: bool,
 ) -> Result<Vec<CuratorLine>, CuratorError> {
-    let collected = collect_words(lines, base)?;
+    let collected = collect_words(lines, base, ignore_sources)?;
     let mut boxes = assign_group_boxes(&collected, base);
     for indices in &collected.line_flat {
         assign_line_new_words(&collected.flat, indices, &mut boxes);
