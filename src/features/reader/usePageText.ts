@@ -38,7 +38,15 @@ export function usePageText(
     error: CommandError | null;
     loading: boolean;
   };
-  const key = `${root}\u0000${page ?? "none"}\u0000${active ? "1" : "0"}`;
+  // A generation that increments on every (root, page, active) visit makes the session key
+  // unique, so `A -> B -> A` cannot reuse A's first key and let a late result from that visit
+  // overwrite the newer read. This is React's documented render-phase state adjustment, so the
+  // key changes in the same render that shows the new page.
+  const [session, setSession] = useState({ page, root, active, gen: 0 });
+  if (session.page !== page || session.root !== root || session.active !== active) {
+    setSession({ page, root, active, gen: session.gen + 1 });
+  }
+  const key = `${root}\u0000${page ?? "none"}\u0000${active ? "1" : "0"}\u0000${session.gen}`;
   const [state, setState] = useState<LoadState>({
     key: "",
     view: null,

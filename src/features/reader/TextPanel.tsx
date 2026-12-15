@@ -452,7 +452,10 @@ function EditingPane({
   }
   const locked = busy || actions.pending;
   const blocked = locked || actions.dirty;
-  const stale = view !== null && draft.baseRevision !== view.baseRevision;
+  const stale =
+    view !== null &&
+    (draft.baseRevision !== view.baseRevision ||
+      (draft.sourceBase === "ocr" && draft.baseOcrRevision !== view.ocrRevision));
   const history = view?.curator?.history ?? [];
   return (
     <>

@@ -579,6 +579,28 @@ describe("TextPanel editing and mutations", () => {
     expect(container.textContent).toContain("Edit");
   });
 
+  it("warns when the OCR layer changed under an ocr-based draft even with the same base revision", async () => {
+    api.readText.mockResolvedValueOnce(
+      textView({ publishedText: "w0 w1", ocr: ocrLayer([0.9, 0.9]) }),
+    );
+    api.readText.mockResolvedValueOnce(
+      textView({
+        publishedText: "w0 w1",
+        ocr: ocrLayer([0.9, 0.9]),
+        ocrRevision: "ocr:token-2",
+        pageRevision: "page:2",
+      }),
+    );
+    mount();
+    await flush();
+    act(() => buttonByText("Edit").click());
+    expect(container.textContent).not.toContain("This page changed elsewhere.");
+    // A re-OCR replaced the layer while the curator revision stayed at rev-1.
+    act(() => window.dispatchEvent(new Event("focus")));
+    await flush();
+    expect(container.textContent).toContain("This page changed elsewhere.");
+  });
+
   it("splits, merges, adds, validates, and removes words in the editor", async () => {
     api.readText.mockResolvedValueOnce(
       textView({ publishedText: "One two", ocr: ocrLayer([0.9, 0.9]) }),

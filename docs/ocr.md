@@ -146,7 +146,11 @@ precedence, and repair backups are documented in
   `restore_text`, `set_text_reviewed`, `set_text_skipped`, and `repair_text_page`. Every mutation
   sends `baseRevision` and `changeId`; results carry a typed `kind` (`Busy`, `Conflict`,
   `RepairRequired`, `Invalid`, or a `BookError` kind). A stale base returns `Conflict` with the
-  current revision and layer without writing. A busy result includes the current OCR status.
+  current revision and layer without writing. A `sourceBase: "ocr"` save must also send the
+  `ocrRevision` it loaded (from `read_text`): if the OCR layer changed since — for example a re-OCR
+  finished while editing — the save returns `Conflict` instead of remapping keys against new
+  boxes; an omitted `ocrRevision` against an existing OCR layer is also a `Conflict`. A busy
+  result includes the current OCR status.
 - **Locking**: every writer takes `ocr/.job.lock` non-blocking first, then the per-book write
   mutex. `OcrJobs::start` uses the same order. The text command holds the lock only for the
   read-modify-write. While a job runs the panel is read-only, and the OCR worker re-reads

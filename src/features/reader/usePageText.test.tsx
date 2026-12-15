@@ -95,6 +95,36 @@ describe("usePageText replace guard", () => {
     expect(handle.view?.publishedText).toBe("Page B");
   });
 
+  it("ignores a late save result after A -> B -> A once the fresh read of page A applied", async () => {
+    let readsOfPageZero = 0;
+    api.readText.mockImplementation((_root: string, page: number) => {
+      if (page === 0) {
+        readsOfPageZero += 1;
+        return Promise.resolve(
+          textView(0, readsOfPageZero === 1 ? "Page A" : "Page A fresh"),
+        );
+      }
+      return Promise.resolve(textView(page, `Page ${page}`));
+    });
+    mount(0);
+    await flush();
+    expect(handle.view?.publishedText).toBe("Page A");
+    // The save for page A captured this replace during the *first* visit to page A.
+    const lateReplace = handle.replace;
+
+    rerender(1);
+    await flush();
+    expect(handle.view?.publishedText).toBe("Page 1");
+
+    rerender(0);
+    await flush();
+    expect(handle.view?.publishedText).toBe("Page A fresh");
+
+    act(() => lateReplace(textView(0, "Saved during the first visit")));
+    await flush();
+    expect(handle.view?.publishedText).toBe("Page A fresh");
+  });
+
   it("ignores a mutation result for another page even through the current replace", async () => {
     api.readText.mockImplementation((_root: string, page: number) =>
       Promise.resolve(textView(page, `Page ${page}`)),

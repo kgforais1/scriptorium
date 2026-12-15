@@ -1,5 +1,5 @@
-//! Regression tests from the PR #122 review: lightweight reads, OCR-layer revision
-//! conflicts, and invalid UTF-8 repair, all end to end through the text commands.
+//! Page-state regression tests: lightweight reads, OCR-layer revision conflicts, and
+//! invalid UTF-8 repair, all end to end through the text commands.
 
 use super::*;
 use serde_json::json;
