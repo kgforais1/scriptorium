@@ -214,6 +214,23 @@ function validateSourceList(
   return null;
 }
 
+function validateWord(
+  word: EditorWord,
+  baseCounts: number[],
+  groups: Map<string, string>,
+): string | null {
+  if (word.text.length === 0) {
+    return "A word cannot be empty.";
+  }
+  if (/\s/.test(word.text)) {
+    return "A word cannot contain spaces.";
+  }
+  if (word.source === null) {
+    return null;
+  }
+  return validateSourceList(word.source, baseCounts, groups);
+}
+
 /**
  * Validates word text and source groups before calling the store.
  *
@@ -225,17 +242,9 @@ export function validateEditor(lines: EditorLine[], baseCounts: number[]): strin
   const groups = new Map<string, string>();
   for (const line of lines) {
     for (const word of line.words) {
-      if (word.text.length === 0) {
-        return "A word cannot be empty.";
-      }
-      if (/\s/.test(word.text)) {
-        return "A word cannot contain spaces.";
-      }
-      if (word.source !== null) {
-        const problem = validateSourceList(word.source, baseCounts, groups);
-        if (problem !== null) {
-          return problem;
-        }
+      const problem = validateWord(word, baseCounts, groups);
+      if (problem !== null) {
+        return problem;
       }
     }
   }

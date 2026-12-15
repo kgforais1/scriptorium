@@ -194,6 +194,16 @@ function LineItem({
   );
 }
 
+function baseDescription(sourceBase: EditorDraft["sourceBase"]): string {
+  if (sourceBase === "curator") {
+    return "the corrected text";
+  }
+  if (sourceBase === "ocr") {
+    return "the original OCR";
+  }
+  return "a new transcription";
+}
+
 /**
  * The word/line editor for curator text. Every operation keeps source keys on the words
  * so the store can compute boxes deterministically on save.
@@ -202,12 +212,7 @@ export function TextEditor({ draft, locked, validationError, onChange }: Readonl
   return (
     <div className="reader__editor">
       <p className="reader__text-muted">
-        Editing from {draft.sourceBase === "curator"
-          ? "the corrected text"
-          : draft.sourceBase === "ocr"
-            ? "the original OCR"
-            : "a new transcription"}
-        . Word boxes are computed on save.
+        Editing from {baseDescription(draft.sourceBase)}. Word boxes are computed on save.
       </p>
       {validationError !== null && (
         <p className="reader__text-error" role="alert">

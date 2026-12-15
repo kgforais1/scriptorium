@@ -45,7 +45,10 @@ function clampThreshold(value: unknown): number {
 }
 
 function keyFor(root: string, bookId: string): string {
-  const canonical = root.replace(/\\/g, "/").replace(/\/+$/, "");
+  let canonical = root.split("\\").join("/");
+  while (canonical.endsWith("/")) {
+    canonical = canonical.slice(0, -1);
+  }
   return `scriptorium.text:${encodeURIComponent(canonical)}:${encodeURIComponent(bookId)}`;
 }
 

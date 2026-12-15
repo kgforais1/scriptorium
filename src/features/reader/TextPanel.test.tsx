@@ -138,7 +138,7 @@ type HarnessProps = {
   onClose?: () => void;
 };
 
-function Harness(props: HarnessProps) {
+function Harness(props: Readonly<HarnessProps>) {
   const [settings, setSettings] = useState<TextSettings>({
     ...DEFAULT_TEXT_SETTINGS,
     ...props.initial,
@@ -190,7 +190,10 @@ beforeEach(() => {
   api.onOcrState.mockResolvedValue(vi.fn());
   api.onTextChanged.mockResolvedValue(vi.fn());
   let change = 0;
-  api.newTextChangeId.mockImplementation(() => `change-${(change += 1)}`);
+  api.newTextChangeId.mockImplementation(() => {
+    change += 1;
+    return `change-${change}`;
+  });
 });
 
 afterEach(() => {

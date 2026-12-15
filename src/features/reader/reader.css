@@ -396,6 +396,10 @@
 .reader__text-switch {
   display: flex;
   gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .reader__text-switch-button {
@@ -501,6 +505,7 @@
 .reader__text-count,
 .reader__text-legend,
 .reader__text-muted {
+  display: block;
   margin: 0;
   color: var(--sk-color-ink-muted);
   font: 400 11.5px/1.4 var(--sk-font-sans);
@@ -538,6 +543,7 @@
 }
 
 .reader__text-busy {
+  display: block;
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--sk-radius-control);
@@ -589,6 +595,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--sk-color-hairline);
   border-radius: var(--sk-radius-control);

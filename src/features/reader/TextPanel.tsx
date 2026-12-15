@@ -115,7 +115,8 @@ function RepairPrompt({
   onCancel,
 }: Readonly<{ disabled: boolean; onConfirm: () => void; onCancel: () => void }>) {
   return (
-    <div className="reader__repair" role="group" aria-label="Confirm repair">
+    <fieldset className="reader__repair">
+      <legend className="reader__kicker">Confirm repair</legend>
       <p className="reader__text-muted">
         Repair this page file? The raw file is copied to ocr/repair-backups/ first. This does not
         run OCR.
@@ -133,7 +134,7 @@ function RepairPrompt({
           Cancel
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -326,9 +327,7 @@ function EditToolbar({
         Cancel
       </button>
       {actions.pending && (
-        <span className="reader__text-muted" role="status">
-          Working…
-        </span>
+        <output className="reader__text-muted">Working…</output>
       )}
     </div>
   );
@@ -403,9 +402,9 @@ function EditingPane({
     <>
       <EditToolbar actions={actions} locked={locked} validationError={validationError} />
       {stale && (
-        <p className="reader__text-busy" role="status">
+        <output className="reader__text-busy">
           This page changed elsewhere. Saving will ask you to reload.
-        </p>
+        </output>
       )}
       <ReviewControls
         view={view}
@@ -485,9 +484,7 @@ function PanelContent({
   return (
     <>
       {busyText !== null && (
-        <p className="reader__text-busy" role="status">
-          {busyText}
-        </p>
+        <output className="reader__text-busy">{busyText}</output>
       )}
       <PageTabs pages={pages} active={activePage} onSelect={onSelectPage} />
       {!editing && <ViewSwitch view={viewMode} onChange={onViewMode} />}

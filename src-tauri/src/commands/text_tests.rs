@@ -7,13 +7,16 @@ use crate::library::sha256_file;
 use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::BookError;
 use crate::ocr::curator::CuratorSourceBase;
-use crate::ocr::engine::{StoredLine, StoredWord};
+use crate::ocr::engine::{Line, OcrEngine, PageOcr, PixelBox, StoredLine, StoredWord, Word};
+use crate::ocr::fake::FakeEngine;
 use crate::ocr::job::{EngineFactory, EventSink, JobState, OcrJobs};
 use crate::ocr::store::{page_path, read_index, write_index, Entry, OcrIndex, OcrLayer, PageRead};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const ENGINE: &str = "fake 1";
 
@@ -786,4 +789,80 @@ fn import_trailing_newline_does_not_add_a_paragraph_and_bom_is_stripped() {
     let imported = import_text_core(&jobs, &book.0, 0, &file, "", "c1", None).unwrap();
     assert_eq!(imported.view.published_text.as_deref(), Some("one\ntwo"));
     assert_eq!(imported.view.curator.as_ref().unwrap().lines.len(), 2);
+}
+
+#[test]
+fn save_is_busy_while_a_real_job_runs() {
+    let book = TextBook::new("live-job-busy", 2);
+    let gate = Arc::new(AtomicBool::new(false));
+    let bbox = PixelBox {
+        x: 10,
+        y: 20,
+        w: 50,
+        h: 10,
+    };
+    let page = PageOcr {
+        width: 900,
+        height: 160,
+        lines: vec![Line {
+            bbox,
+            paragraph: 1,
+            words: vec![Word {
+                text: "live".into(),
+                bbox,
+                conf: 0.95,
+            }],
+        }],
+    };
+    let mut fake = FakeEngine::new(ENGINE, Ok(page));
+    fake.hold = Some(Arc::clone(&gate));
+    fake.hold_page = Some(0);
+    let fake = Arc::new(fake);
+    let factory_fake = Arc::clone(&fake);
+    let factory: EngineFactory =
+        Box::new(move || Ok(Arc::clone(&factory_fake) as Arc<dyn OcrEngine>));
+    let sink: EventSink = Arc::new(|_| {});
+    let jobs = OcrJobs::with_workers(factory, sink, 1);
+    jobs.start(&book.0, false).unwrap();
+    let start = Instant::now();
+    while fake.calls().is_empty() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "job did not reach page 0"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let err = save_text_core(
+        &jobs,
+        &book.0,
+        0,
+        &save_req(
+            CuratorSourceBase::None,
+            "",
+            "c1",
+            vec![vec![("hello", None)]],
+        ),
+    )
+    .unwrap_err();
+    assert_eq!(err.kind, "Busy");
+    assert_eq!(
+        err.status.as_ref().map(|status| status.state),
+        Some(JobState::Running)
+    );
+    gate.store(true, Ordering::SeqCst);
+    let key = canonical_key(&book.0).unwrap();
+    let start = Instant::now();
+    loop {
+        if jobs
+            .snapshot(&key)
+            .is_some_and(|status| status.state == JobState::Finished)
+        {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(15),
+            "job did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

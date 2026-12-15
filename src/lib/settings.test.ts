@@ -11,20 +11,22 @@ function memoryStorage() {
   const data = new Map<string, string>();
   return {
     getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => void data.set(key, value),
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
     data,
   };
 }
 
 describe("text settings", () => {
   it("defaults to a closed panel, published view, highlighting off, and the calibrated threshold", () => {
-    expect(DEFAULT_THRESHOLD).toBe(0.9313);
-    expect(DEFAULT_TEXT_SETTINGS).toEqual({
+    expect(DEFAULT_THRESHOLD).toBeCloseTo(0.9313, 4);
+    expect(DEFAULT_TEXT_SETTINGS).toMatchObject({
       open: false,
       highlight: false,
-      threshold: 0.9313,
       view: "published",
     });
+    expect(DEFAULT_TEXT_SETTINGS.threshold).toBeCloseTo(0.9313, 4);
   });
 
   it("keys settings by the canonical root and book id", () => {

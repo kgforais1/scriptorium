@@ -71,7 +71,7 @@ export function ViewSwitch({
   onChange,
 }: Readonly<{ view: TextViewMode; onChange: (view: TextViewMode) => void }>) {
   return (
-    <div className="reader__text-switch" role="group" aria-label="Text view">
+    <fieldset className="reader__text-switch" aria-label="Text view">
       <button
         type="button"
         className="reader__text-switch-button"
@@ -88,7 +88,7 @@ export function ViewSwitch({
       >
         Original OCR
       </button>
-    </div>
+    </fieldset>
   );
 }
 
@@ -110,7 +110,7 @@ function HighlightControls({
           checked={settings.highlight}
           onChange={(event) => onChange({ highlight: event.target.checked })}
         />
-        Highlight uncertain words
+        <span>Highlight uncertain words</span>
       </label>
       {settings.highlight && (
         <>
@@ -127,11 +127,11 @@ function HighlightControls({
             />
             <output>{formatThreshold(settings.threshold)}</output>
           </label>
-          <p className="reader__text-count" role="status">
+          <output className="reader__text-count">
             {summary.total === 0
               ? "No OCR words to flag."
               : `${summary.flagged} of ${summary.total} words flagged (${summary.percentage.toFixed(1)}%)`}
-          </p>
+          </output>
           <p className="reader__text-legend">
             <span className="reader__text-swatch" aria-hidden="true" />
             Tinted and underlined words have confidence below {formatThreshold(settings.threshold)}.
@@ -173,19 +173,27 @@ function OcrBody({
   }
   return (
     <div className="reader__text-body reader__text-body--ocr" data-source="ocr">
-      {layer.lines.map((line, lineIndex) => (
-        <div className="reader__text-line" key={lineIndex}>
-          {line.words.map((word, wordIndex) => (
-            <Fragment key={wordIndex}>
-              {wordIndex > 0 ? " " : null}
-              <OcrWord
-                word={word}
-                flagged={highlight && isWordFlagged(word.conf, threshold)}
-              />
-            </Fragment>
-          ))}
-        </div>
-      ))}
+      {layer.lines.map((line) => {
+        const lineKey = `${line.bbox.join("-")}:${line.words
+          .map((word) => `${word.text}@${word.bbox.join("-")}:${word.conf}`)
+          .join("|")}`;
+        return (
+          <div className="reader__text-line" key={lineKey}>
+            {line.words.map((word, wordIndex) => {
+              const wordKey = `${word.text}@${word.bbox.join("-")}:${word.conf}`;
+              return (
+                <Fragment key={wordKey}>
+                  {wordIndex > 0 ? " " : null}
+                  <OcrWord
+                    word={word}
+                    flagged={highlight && isWordFlagged(word.conf, threshold)}
+                  />
+                </Fragment>
+              );
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -265,6 +273,20 @@ function PublishedBody({
   );
 }
 
+function missingOcrMessage(
+  view: TextView,
+  pageStatus: OcrPageStatus | undefined,
+  busy: boolean,
+): string {
+  if (view.pdfText !== null && view.pdfText !== "") {
+    return "This page has PDF text only; there is no OCR layer.";
+  }
+  if (view.curator?.legacy) {
+    return "This page has legacy curator text and no OCR layer.";
+  }
+  return emptyMessage(view, pageStatus, busy);
+}
+
 function OcrViewBody({
   view,
   pageStatus,
@@ -280,13 +302,11 @@ function OcrViewBody({
 }>) {
   const layer = view.ocr;
   if (layer === null) {
-    const message =
-      view.pdfText !== null && view.pdfText !== ""
-        ? "This page has PDF text only; there is no OCR layer."
-        : view.curator?.legacy
-          ? "This page has legacy curator text and no OCR layer."
-          : emptyMessage(view, pageStatus, busy);
-    return <p className="reader__panel-empty">{message}</p>;
+    return (
+      <p className="reader__panel-empty">
+        {missingOcrMessage(view, pageStatus, busy)}
+      </p>
+    );
   }
   return (
     <>

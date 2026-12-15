@@ -89,10 +89,11 @@ export function useTextActions(params: {
   }, []);
 
   const startEdit = useCallback(() => {
-    if (guard || view === null || view.invalidReason !== null) return;
+    if (guard || view === null || page === null) return;
+    if (view.invalidReason !== null) return;
     clearError();
     forget();
-    updateDraft({ page: page as number, draft: editorFromView(view) });
+    updateDraft({ page, draft: editorFromView(view) });
   }, [clearError, forget, guard, page, updateDraft, view]);
 
   const cancelEdit = useCallback(() => {
@@ -103,7 +104,8 @@ export function useTextActions(params: {
 
   const changeLines = useCallback(
     (lines: EditorLine[]) => {
-      if (session === null || session.page !== page) return;
+      if (session === null) return;
+      if (session.page !== page) return;
       forget("save");
       clearError();
       updateDraft({ page: session.page, draft: { ...session.draft, lines } });
@@ -193,7 +195,8 @@ export function useTextActions(params: {
   );
 
   const repair = useCallback(async () => {
-    if (guard || view === null || view.invalidReason === null || page === null) return;
+    if (guard || view === null || page === null) return;
+    if (view.invalidReason === null) return;
     const next = await run("repair", (changeId) =>
       repairTextPage(root, page, view.baseRevision, changeId),
     );
