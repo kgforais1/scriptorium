@@ -197,6 +197,42 @@ describe("usePageText replace guard", () => {
     expect(handle.view?.publishedText).toBe("R1");
   });
 
+  it("drops a failing poll that started before a mutation replacement", async () => {
+    vi.useFakeTimers();
+    let releasePoll: (error: unknown) => void = () => undefined;
+    api.readText
+      .mockResolvedValueOnce(textView(0, "R0", "page:1"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<TextView>((_resolve, reject) => {
+            releasePoll = reject;
+          }),
+      )
+      .mockResolvedValue(textView(0, "R1", "page:2"));
+    mount(0);
+    await flush();
+    expect(handle.view?.publishedText).toBe("R0");
+
+    // The 2-second poll issues its read before the save returns.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    // The save lands and displays R1 while the poll is still in flight.
+    act(() => handle.replace(textView(0, "R1", "page:2")));
+    await flush();
+    expect(handle.view?.publishedText).toBe("R1");
+
+    // The pre-save poll rejects after the replacement: it must neither overwrite
+    // the view nor surface a stale error banner.
+    await act(async () => {
+      releasePoll(new Error("poll failed"));
+    });
+    await flush();
+    expect(handle.view?.publishedText).toBe("R1");
+    expect(handle.error).toBeNull();
+  });
+
   it("shows a restored earlier revision after replace moved the displayed one", async () => {
     vi.useFakeTimers();
     // The text-event subscription fails, so only the poll can notice external changes.

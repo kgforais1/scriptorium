@@ -121,7 +121,9 @@ export function usePageText(
         shownRevision.current = { key, revision: next.pageRevision };
         setState({ key, view: next, error: null, loading: false });
       } catch (error_) {
-        if (!cancelled) {
+        // A read that started before a mutation replacement must not surface its failure
+        // either: the panel already shows the newer saved text.
+        if (!cancelled && epochFor(key) === startedEpoch) {
           const error = toCommandError(error_);
           setState((previous) =>
             previous.key === key
