@@ -1,4 +1,5 @@
 //! Text-panel commands: read and mutate the curator layer under the shared book/job lock.
+// policy:file-size allow=950 reason=view DTOs, lock authority, and every text command share one wire contract
 
 use super::ocr::OcrStatusView;
 use super::session::canonical_key;
@@ -16,7 +17,7 @@ use crate::ocr::curator::{
     CuratorSourceBase, CuratorState, CuratorWrite,
 };
 use crate::ocr::engine::EngineId;
-use crate::ocr::job::OcrJobs;
+use crate::ocr::job::{JobState, OcrJobs};
 use crate::ocr::store::{
     ocr_layer, page_path, published_text, read_index, read_page, write_index, Entry, OcrIndex,
     PageRead, Summary,
@@ -61,9 +62,15 @@ impl TextCommandError {
             .ok()
             .and_then(|status| OcrStatusView::try_from(status).ok())
             .map(Box::new);
+        let message = match status.as_deref().map(|view| &view.state) {
+            Some(JobState::Running | JobState::Cancelling) => {
+                "Text recognition is running; editing resumes when it finishes."
+            }
+            _ => "Another window is updating this book's text; try again when it finishes.",
+        };
         Self {
             kind: "Busy".into(),
-            message: "Text recognition is running; editing resumes when it finishes.".into(),
+            message: message.into(),
             revision: None,
             curator: None,
             status,
@@ -135,6 +142,39 @@ pub struct TextLineView {
     pub words: Vec<TextWordView>,
 }
 
+/// The receipt for an explicit repair in the panel view.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextRepairView {
+    /// The backup path relative to the package.
+    pub backup: String,
+    /// When the repair ran, RFC 3339.
+    pub at: String,
+    /// Layers or text fields salvaged from the invalid file.
+    pub salvaged: Vec<String>,
+}
+
+/// One previous curator revision in the panel view.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextHistoryView {
+    /// The previous text.
+    pub text: String,
+    /// The previous lines with boxes.
+    pub lines: Vec<TextLineView>,
+    /// When the previous layer was written, RFC 3339.
+    pub updated_at: String,
+    /// Optional note for the revision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Whether the previous text was reviewed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewed: Option<bool>,
+    /// When the previous text was reviewed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewed_at: Option<String>,
+}
+
 /// The curator layer as the panel sees it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,6 +193,10 @@ pub struct TextLayerView {
     pub legacy: bool,
     /// The last mutation's idempotency id.
     pub last_change_id: Option<String>,
+    /// The repair receipt, when the page was repaired.
+    pub repair: Option<TextRepairView>,
+    /// Previous new-shape revisions, oldest first.
+    pub history: Vec<TextHistoryView>,
 }
 
 /// A page's text state for the panel.
@@ -272,6 +316,8 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
                         skipped: None,
                         legacy: true,
                         last_change_id: None,
+                        repair: None,
+                        history: Vec::new(),
                     })
                 }
                 CuratorState::New(layer) => Some(TextLayerView {
@@ -282,6 +328,25 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
                     skipped: layer.skipped,
                     legacy: false,
                     last_change_id: layer.last_change_id.clone(),
+                    repair: layer.repair.as_ref().map(|repair| TextRepairView {
+                        backup: repair.backup.clone(),
+                        at: repair.at.clone(),
+                        salvaged: repair.salvaged.clone(),
+                    }),
+                    history: layer
+                        .history
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .iter()
+                        .map(|entry| TextHistoryView {
+                            text: entry.text.clone(),
+                            lines: lines_view(&entry.lines),
+                            updated_at: entry.updated_at.clone(),
+                            note: entry.note.clone(),
+                            reviewed: entry.reviewed,
+                            reviewed_at: entry.reviewed_at.clone(),
+                        })
+                        .collect(),
                 }),
             };
             let layers = value.get("layers");
@@ -338,10 +403,8 @@ fn update_index_after_text(
         with_text += 1;
     }
     let marker = skipped_marker(&write.page);
-    if reset_status
-        || marker == Some(true)
-        || matches!(index.pages.get(&page), Some(Entry::Skipped))
-    {
+    let old_skipped = matches!(index.pages.get(&page), Some(Entry::Skipped));
+    if reset_status || marker == Some(true) || (marker == Some(false) && old_skipped) {
         let entry = if marker == Some(true) {
             Entry::Skipped
         } else if let Some(layer) = ocr_layer(&write.page) {
@@ -529,13 +592,29 @@ fn import_text_core(
     let bytes = std::fs::read(source).map_err(|error| {
         TextCommandError::invalid(format!("cannot read {}: {error}", source.display()))
     })?;
+    if bytes.len() > 1_048_576 {
+        return Err(TextCommandError::invalid(
+            "the text file is larger than 1 MiB",
+        ));
+    }
+    if bytes.contains(&0)
+        || bytes
+            .iter()
+            .any(|byte| *byte < 0x20 && !matches!(*byte, b'\n' | b'\r' | b'\t'))
+    {
+        return Err(TextCommandError::invalid(
+            "the text file looks binary; choose a UTF-8 text file",
+        ));
+    }
     let text = String::from_utf8(bytes)
         .map_err(|_| TextCommandError::invalid("the text file is not UTF-8"))?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    if normalized.trim().is_empty() {
+    let body = normalized.strip_suffix('\n').unwrap_or(&normalized);
+    if body.trim().is_empty() {
         return Err(TextCommandError::invalid("the text file is empty"));
     }
-    let lines = normalized
+    let lines = body
         .split('\n')
         .map(|line| CuratorSaveLine {
             words: line
@@ -552,12 +631,18 @@ fn import_text_core(
         .and_then(|name| name.to_str())
         .unwrap_or("text")
         .to_string();
+    let import_note = match note {
+        Some(extra) if !extra.trim().is_empty() => {
+            format!("Imported from {file_name}: {}", extra.trim())
+        }
+        _ => format!("Imported from {file_name}"),
+    };
     let request = CuratorSaveRequest {
         source_base: CuratorSourceBase::None,
         base_revision: base_revision.to_string(),
         change_id: change_id.to_string(),
         lines,
-        note: note.or_else(|| Some(format!("Imported from {file_name}"))),
+        note: Some(import_note),
     };
     save_text_core(jobs, root, page, &request)
 }

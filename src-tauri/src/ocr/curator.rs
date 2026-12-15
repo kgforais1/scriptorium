@@ -4,6 +4,7 @@
 //! "curator-v1"`; an object without the marker is the open legacy shape M2a allowed. This module
 //! computes word boxes from source references in the request, never from a text diff, and keeps
 //! the lock and command layers outside so the pure mutations can be tested directly.
+// policy:file-size allow=800 reason=curator wire types, revision rules, and mutations share one contract
 
 use super::store::{read_page, write_json, PageRead};
 use crate::library::{now_rfc3339, BookError};
@@ -585,13 +586,24 @@ pub(crate) fn save_curator_text_inheriting(
     let fields = base_fields(&state);
     let skipped = fields.skipped.or(inherited_skip);
     let mut history = fields.history.unwrap_or_default();
+    let now = now_rfc3339();
     if let CuratorState::New(layer) = &state {
         history.push(snapshot_of(layer, request.note.clone()));
+        prune_history(&mut history);
+    } else if request.note.is_some() {
+        history.push(CuratorSnapshot {
+            text: fields.text.clone().unwrap_or_default(),
+            lines: fields.lines.clone().unwrap_or_default(),
+            updated_at: now.clone(),
+            note: request.note.clone(),
+            reviewed: None,
+            reviewed_at: None,
+        });
         prune_history(&mut history);
     }
     let layer = CuratorLayer {
         format: CURATOR_FORMAT.into(),
-        updated_at: now_rfc3339(),
+        updated_at: now,
         text,
         lines: lines_opt,
         reviewed: None,

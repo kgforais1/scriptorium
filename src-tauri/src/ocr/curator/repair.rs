@@ -1,5 +1,5 @@
-//! Repair an invalid page file: back up the raw file, salvage valid layers and legacy
-//! curator text, and write a valid page with a durable receipt.
+//! Repair an invalid page file: back up the raw file, salvage valid layers and curator data,
+//! and write a valid page with a durable receipt.
 
 use super::{
     conflict, curator_state, idempotent_write, legacy_text, synthesised_lines, valid_change_id,
@@ -11,6 +11,7 @@ use crate::ocr::store::{
     ocr_layer, page_path, read_index, read_page, validate_v1, Entry, PageRead,
 };
 use serde_json::{json, Map, Value};
+use std::io::Write;
 use std::path::Path;
 
 fn storage(path: &Path, error: &std::io::Error) -> CuratorError {
@@ -18,6 +19,190 @@ fn storage(path: &Path, error: &std::io::Error) -> CuratorError {
         path: path.to_path_buf(),
         error: error.to_string(),
     }))
+}
+
+struct Salvage {
+    layers: Map<String, Value>,
+    salvaged: Vec<String>,
+    new_layer: Option<CuratorLayer>,
+    legacy: Option<Value>,
+    legacy_text: Option<String>,
+    legacy_skip: bool,
+}
+
+fn salvage_ocr(layers: Option<&Map<String, Value>>) -> Option<Value> {
+    let value = layers?.get("ocr")?;
+    let layer = ocr_layer(&json!({ "layers": { "ocr": value } }))?;
+    let layer_value = serde_json::to_value(&layer).ok()?;
+    let candidate = json!({ "schema": 1, "layers": { "ocr": layer_value } });
+    validate_v1(&candidate)
+        .is_ok()
+        .then(|| candidate["layers"]["ocr"].clone())
+}
+
+fn salvage_pdf(layers: Option<&Map<String, Value>>) -> Option<Value> {
+    let value = layers?.get("pdf")?;
+    let candidate = json!({ "schema": 1, "layers": { "pdf": value } });
+    validate_v1(&candidate).is_ok().then(|| value.clone())
+}
+
+fn salvage_curator(value: &Value) -> (Option<CuratorLayer>, Option<Value>, Option<String>, bool) {
+    let parsed = serde_json::from_value::<CuratorLayer>(value.clone())
+        .ok()
+        .filter(|_| {
+            value.get("format").and_then(Value::as_str) == Some(CURATOR_FORMAT)
+                && validate_v1(&json!({ "schema": 1, "layers": { "curator": value } })).is_ok()
+        });
+    if let Some(layer) = parsed {
+        return (Some(layer), None, None, false);
+    }
+    let legacy = value
+        .as_object()
+        .map(|object| Value::Object(object.clone()));
+    let legacy_text = legacy.as_ref().and_then(legacy_text);
+    let legacy_skip = legacy
+        .as_ref()
+        .and_then(|object| object.get("skipped"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    (None, legacy, legacy_text, legacy_skip)
+}
+
+fn salvage(raw: &[u8]) -> Salvage {
+    let parsed = serde_json::from_slice::<Value>(raw).ok();
+    let layers = parsed
+        .as_ref()
+        .and_then(|value| value.get("layers"))
+        .and_then(Value::as_object);
+    let mut out = Salvage {
+        layers: Map::new(),
+        salvaged: Vec::new(),
+        new_layer: None,
+        legacy: None,
+        legacy_text: None,
+        legacy_skip: false,
+    };
+    if let Some(ocr) = salvage_ocr(layers) {
+        out.layers.insert("ocr".into(), ocr);
+        out.salvaged.push("ocr".into());
+    }
+    if let Some(pdf) = salvage_pdf(layers) {
+        out.layers.insert("pdf".into(), pdf);
+        out.salvaged.push("pdf".into());
+    }
+    if let Some(value) = layers.and_then(|layers| layers.get("curator")) {
+        let (new_layer, legacy, legacy_text, legacy_skip) = salvage_curator(value);
+        if new_layer.is_some() || legacy.is_some() {
+            out.salvaged.push("curator".into());
+        }
+        out.new_layer = new_layer;
+        out.legacy = legacy;
+        out.legacy_text = legacy_text;
+        out.legacy_skip = legacy_skip;
+    }
+    out
+}
+
+fn backup_raw(
+    root: &Path,
+    page: usize,
+    page_count: usize,
+    stamp: &str,
+    raw: &[u8],
+) -> Result<String, CuratorError> {
+    let backup_base = format!("{}-{stamp}", numbered(page, page_count));
+    let backup_dir = root.join("ocr/repair-backups");
+    std::fs::create_dir_all(&backup_dir).map_err(|error| storage(&backup_dir, &error))?;
+    let mut attempt = 0u32;
+    loop {
+        let name = if attempt == 0 {
+            format!("{backup_base}.json")
+        } else {
+            format!("{backup_base}-{attempt}.json")
+        };
+        let relative = format!("ocr/repair-backups/{name}");
+        let path = root.join(&relative);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                if let Err(error) = file.write_all(raw) {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(storage(&path, &error));
+                }
+                return Ok(relative);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                attempt += 1;
+            }
+            Err(error) => return Err(storage(&path, &error)),
+        }
+    }
+}
+
+fn repaired_page(
+    salvage: Salvage,
+    old_index_skip: bool,
+    change_id: &str,
+    backup: String,
+    now: String,
+) -> (Value, CuratorLayer) {
+    let Salvage {
+        layers,
+        salvaged,
+        new_layer,
+        legacy,
+        legacy_text,
+        legacy_skip,
+    } = salvage;
+    let (text, lines, reviewed, reviewed_at, skipped, history, legacy) =
+        if let Some(layer) = new_layer {
+            let skipped = layer
+                .skipped
+                .or(if old_index_skip { Some(true) } else { None });
+            (
+                layer.text,
+                layer.lines,
+                layer.reviewed,
+                layer.reviewed_at,
+                skipped,
+                layer.history,
+                layer.legacy,
+            )
+        } else {
+            let lines = legacy_text.as_deref().map(synthesised_lines);
+            let skip = old_index_skip || legacy_skip;
+            (
+                legacy_text,
+                lines,
+                None,
+                None,
+                skip.then_some(true),
+                None,
+                legacy,
+            )
+        };
+    let layer = CuratorLayer {
+        format: CURATOR_FORMAT.into(),
+        updated_at: now.clone(),
+        text,
+        lines,
+        reviewed,
+        reviewed_at,
+        skipped,
+        last_change_id: Some(change_id.to_string()),
+        history,
+        repair: Some(CuratorRepair {
+            backup,
+            at: now,
+            salvaged,
+        }),
+        legacy,
+    };
+    let page = json!({ "schema": 1, "layers": Value::Object(layers) });
+    (page, layer)
 }
 
 /// Repair an invalid page file under the caller's locks.
@@ -58,79 +243,10 @@ pub(crate) fn repair_page_file(
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    let backup_name = format!("{}-{stamp}.json", numbered(page, page_count));
-    let backup_rel = format!("ocr/repair-backups/{backup_name}");
-    let backup_path = root.join(&backup_rel);
-    if let Some(parent) = backup_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| storage(parent, &error))?;
-    }
-    std::fs::write(&backup_path, &raw).map_err(|error| storage(&backup_path, &error))?;
-
+    let backup = backup_raw(root, page, page_count, &stamp, &raw)?;
     let old_index_skip = read_index(root)
         .and_then(|index| index.pages.get(&page).cloned())
         .is_some_and(|entry| matches!(entry, Entry::Skipped));
-    let parsed = serde_json::from_slice::<Value>(&raw).ok();
-    let layers = parsed
-        .as_ref()
-        .and_then(|value| value.get("layers"))
-        .and_then(Value::as_object);
-    let mut out_layers = Map::new();
-    let mut salvaged = Vec::new();
-
-    if let Some(value) = layers.and_then(|layers| layers.get("ocr")) {
-        if let Some(layer) = ocr_layer(&json!({ "layers": { "ocr": value } })) {
-            if let Ok(layer_value) = serde_json::to_value(&layer) {
-                let candidate = json!({ "schema": 1, "layers": { "ocr": layer_value } });
-                if validate_v1(&candidate).is_ok() {
-                    out_layers.insert("ocr".into(), candidate["layers"]["ocr"].clone());
-                    salvaged.push("ocr".into());
-                }
-            }
-        }
-    }
-    if let Some(value) = layers.and_then(|layers| layers.get("pdf")) {
-        let candidate = json!({ "schema": 1, "layers": { "pdf": value } });
-        if validate_v1(&candidate).is_ok() {
-            out_layers.insert("pdf".into(), value.clone());
-            salvaged.push("pdf".into());
-        }
-    }
-    let mut legacy = None;
-    let mut legacy_text_value = None;
-    let mut legacy_skip = false;
-    if let Some(value) = layers
-        .and_then(|layers| layers.get("curator"))
-        .and_then(Value::as_object)
-    {
-        let object = Value::Object(value.clone());
-        legacy = Some(object.clone());
-        legacy_text_value = legacy_text(&object);
-        legacy_skip = value.get("skipped").and_then(Value::as_bool) == Some(true);
-        salvaged.push("curator".into());
-    }
-
-    let lines = legacy_text_value.as_deref().map(synthesised_lines);
-    let skip = old_index_skip || legacy_skip;
-    let layer = CuratorLayer {
-        format: CURATOR_FORMAT.into(),
-        updated_at: now.clone(),
-        text: legacy_text_value,
-        lines,
-        reviewed: None,
-        reviewed_at: None,
-        skipped: skip.then_some(true),
-        last_change_id: Some(change_id.to_string()),
-        history: None,
-        repair: Some(CuratorRepair {
-            backup: backup_rel,
-            at: now,
-            salvaged,
-        }),
-        legacy,
-    };
-    let page_value = json!({
-        "schema": 1,
-        "layers": Value::Object(out_layers)
-    });
+    let (page_value, layer) = repaired_page(salvage(&raw), old_index_skip, change_id, backup, now);
     write_layer(&path, Some(&page_value), layer)
 }
