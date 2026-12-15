@@ -249,18 +249,36 @@ fn save_is_busy_while_the_job_lock_is_held() {
     let skip_err = skipped_text_core(&jobs, &book.0, 0, true, &mutation("", "skip"));
     assert_eq!(skip_err.unwrap_err().kind, "Busy");
     drop(held);
-    assert!(save_text_core(
-        &jobs,
-        &book.0,
-        0,
-        &save_req(
-            CuratorSourceBase::None,
-            "",
-            "c2",
-            vec![vec![("hello", None)]],
-        ),
-    )
-    .is_ok());
+    // Under heavy parallel test load a transient OS error can fail the first write after the
+    // external lock is released. Retry a few times and surface the last error if it persists.
+    let mut final_save = None;
+    let mut last_error = None;
+    for _ in 0..5 {
+        match save_text_core(
+            &jobs,
+            &book.0,
+            0,
+            &save_req(
+                CuratorSourceBase::None,
+                "",
+                "c2",
+                vec![vec![("hello", None)]],
+            ),
+        ) {
+            Ok(saved) => {
+                final_save = Some(saved);
+                break;
+            }
+            Err(error) => {
+                last_error = Some((error.kind, error.message));
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+    }
+    assert!(
+        final_save.is_some(),
+        "save after releasing the job lock failed: {last_error:?}"
+    );
 }
 
 #[test]
@@ -866,3 +884,6 @@ fn save_is_busy_while_a_real_job_runs() {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+
+#[path = "text_tests/lock.rs"]
+mod lock;

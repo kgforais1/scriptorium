@@ -710,10 +710,10 @@ describe("TextPanel editing and mutations", () => {
     );
     mount();
     await flush();
-    act(() => buttonByText("Edit").click());
     expect(container.textContent).toContain("Revision 1");
     expect(container.textContent).toContain("Imported from scan.txt");
     expect(container.textContent).toContain("Old text");
+    expect(container.textContent).not.toContain("Import text…");
     act(() =>
       container
         .querySelector<HTMLButtonElement>('[aria-label="Restore revision 1"]')

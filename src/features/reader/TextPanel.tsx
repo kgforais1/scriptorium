@@ -138,6 +138,76 @@ function RepairPrompt({
   );
 }
 
+function ReadingActions({
+  view,
+  locked,
+  actions,
+  repairConfirm,
+  onRepair,
+  onCancelRepair,
+  onConfirmRepair,
+}: Readonly<{
+  view: TextView;
+  locked: boolean;
+  actions: TextActionsHandle;
+  repairConfirm: boolean;
+  onRepair: () => void;
+  onCancelRepair: () => void;
+  onConfirmRepair: () => void;
+}>) {
+  const invalid = view.invalidReason !== null;
+  return (
+    <>
+      <div className="reader__actions">
+        <button
+          type="button"
+          className="reader__text-action"
+          disabled={locked || invalid}
+          onClick={actions.startEdit}
+        >
+          Edit
+        </button>
+        {invalid && (
+          <button
+            type="button"
+            className="reader__text-action"
+            disabled={locked}
+            onClick={onRepair}
+          >
+            Repair page file
+          </button>
+        )}
+      </div>
+      {repairConfirm && invalid && (
+        <RepairPrompt
+          disabled={locked}
+          onConfirm={onConfirmRepair}
+          onCancel={onCancelRepair}
+        />
+      )}
+    </>
+  );
+}
+
+function ReadingHistory({
+  view,
+  disabled,
+  actions,
+}: Readonly<{
+  view: TextView;
+  disabled: boolean;
+  actions: TextActionsHandle;
+}>) {
+  const history = view.curator?.history ?? [];
+  return (
+    <HistoryList
+      history={history}
+      disabled={disabled}
+      onRestore={(index) => void actions.restore(index)}
+    />
+  );
+}
+
 function ReadingPane({
   active,
   error,
@@ -170,7 +240,6 @@ function ReadingPane({
   onConfirmRepair: () => void;
 }>) {
   const locked = busy || actions.pending;
-  const invalid = view?.invalidReason !== null && view?.invalidReason !== undefined;
   return (
     <>
       {error !== null && (
@@ -186,33 +255,15 @@ function ReadingPane({
       )}
       {view !== null && (
         <>
-          <div className="reader__actions">
-            <button
-              type="button"
-              className="reader__text-action"
-              disabled={locked || invalid}
-              onClick={actions.startEdit}
-            >
-              Edit
-            </button>
-            {invalid && (
-              <button
-                type="button"
-                className="reader__text-action"
-                disabled={locked}
-                onClick={onRepair}
-              >
-                Repair page file
-              </button>
-            )}
-          </div>
-          {repairConfirm && invalid && (
-            <RepairPrompt
-              disabled={locked}
-              onConfirm={onConfirmRepair}
-              onCancel={onCancelRepair}
-            />
-          )}
+          <ReadingActions
+            view={view}
+            locked={locked}
+            actions={actions}
+            repairConfirm={repairConfirm}
+            onRepair={onRepair}
+            onCancelRepair={onCancelRepair}
+            onConfirmRepair={onConfirmRepair}
+          />
           <TextReadingBody
             view={view}
             pageStatus={pageStatus}
@@ -221,6 +272,7 @@ function ReadingPane({
             onSettingsChange={onSettingsChange}
           />
           <ComputedBoxes view={view} />
+          <ReadingHistory view={view} disabled={locked} actions={actions} />
         </>
       )}
     </>
