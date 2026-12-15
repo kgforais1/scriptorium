@@ -3,8 +3,8 @@
 use super::curator::*;
 use super::engine::{EngineId, StoredLine, StoredWord};
 use super::store::{
-    page_path, published_text, rebuild_index, validate_v1, write_index, write_json, Entry,
-    OcrIndex, OcrLayer,
+    page_path, published_text, read_page, rebuild_index, validate_v1, write_index, write_json,
+    Entry, OcrIndex, OcrLayer, PageRead,
 };
 use crate::book_format::BookMeta;
 use serde_json::{json, Value};
@@ -477,10 +477,13 @@ fn invalid_page_requires_repair_and_revision_tracks_bytes() {
     .unwrap_err();
     assert!(matches!(err, CuratorError::RepairRequired));
     assert_eq!(std::fs::read_to_string(book.page()).unwrap(), before);
-    let token = page_revision(&book.page()).unwrap();
-    assert!(token.starts_with("invalid:"));
+    let page_rev = page_revision(&book.page()).unwrap();
+    let invalid = invalid_revision(&book.page()).unwrap();
+    assert!(page_rev.starts_with("page:"));
+    assert!(invalid.starts_with("invalid:"));
     std::fs::write(book.page(), "still not json").unwrap();
-    assert_ne!(token, page_revision(&book.page()).unwrap());
+    assert_ne!(page_rev, page_revision(&book.page()).unwrap());
+    assert_ne!(invalid, invalid_revision(&book.page()).unwrap());
 }
 
 #[test]
@@ -856,4 +859,112 @@ fn metadata_mutations_conflict_and_are_idempotent() {
         set_curator_skipped(&meta_book.page(), false, &mutation(&skipped.revision, "c6")).unwrap();
     assert_eq!(unskipped.layer.skipped, Some(false));
     assert_eq!(unskipped.layer.text.as_deref(), Some("a"));
+}
+
+#[test]
+fn repair_backs_up_salvages_legacy_text_and_is_idempotent() {
+    let book = Book::new("repair-salvage");
+    book.write_ocr(vec![line(
+        [0.1, 0.1, 0.4, 0.1],
+        vec![word("a", [0.1, 0.1, 0.4, 0.1])],
+    )]);
+    let mut page: Value =
+        serde_json::from_str(&std::fs::read_to_string(book.page()).unwrap()).unwrap();
+    let legacy = json!({ "text": "Old text", "extra": true });
+    page["layers"]["curator"] = legacy.clone();
+    page["layers"]["pdf"] = json!({ "text": "" });
+    let raw = serde_json::to_string(&page).unwrap();
+    std::fs::write(book.page(), &raw).unwrap();
+    write_index(
+        &book.0,
+        &OcrIndex::new(ENGINE, BTreeMap::from([(0, Entry::Skipped)]), 0),
+    )
+    .unwrap();
+    let token = invalid_revision(&book.page()).unwrap();
+    let repaired = repair_page_file(&book.0, 0, 4, &token, "r1").unwrap();
+    let layer = &repaired.layer;
+    assert_eq!(layer.text.as_deref(), Some("Old text"));
+    assert_eq!(layer.legacy, Some(legacy));
+    assert_eq!(layer.skipped, Some(true), "legacy skip survives repair");
+    let repair = layer.repair.as_ref().unwrap();
+    assert!(repair.salvaged.contains(&"ocr".into()));
+    assert!(repair.salvaged.contains(&"curator".into()));
+    assert!(!repair.salvaged.contains(&"pdf".into()));
+    let backup = book.0.join(&repair.backup);
+    assert_eq!(std::fs::read_to_string(backup).unwrap(), raw);
+    let PageRead::Valid(repaired_page) = read_page(&book.page()).unwrap() else {
+        panic!("the repaired page is valid");
+    };
+    assert_eq!(published_text(&repaired_page), Some("Old text"));
+    assert!(repaired_page["layers"].get("ocr").is_some());
+    assert!(repaired_page["layers"].get("pdf").is_none());
+
+    let retry = repair_page_file(&book.0, 0, 4, &token, "r1").unwrap();
+    assert_eq!(retry.revision, repaired.revision);
+    let backups = std::fs::read_dir(book.0.join("ocr/repair-backups"))
+        .unwrap()
+        .count();
+    assert_eq!(backups, 1);
+    assert!(matches!(
+        repair_page_file(&book.0, 0, 4, &token, "r2"),
+        Err(CuratorError::Conflict { .. })
+    ));
+}
+
+#[test]
+fn repair_without_salvage_writes_a_receipt_layer() {
+    let book = Book::new("repair-none");
+    std::fs::write(book.page(), "not json").unwrap();
+    write_index(
+        &book.0,
+        &OcrIndex::new(
+            ENGINE,
+            BTreeMap::from([(
+                0,
+                Entry::Failed {
+                    error: "invalid page file".into(),
+                    failed_at: "2026-12-14T00:00:00Z".into(),
+                    after_run_id: None,
+                },
+            )]),
+            0,
+        ),
+    )
+    .unwrap();
+    let token = invalid_revision(&book.page()).unwrap();
+    let repaired = repair_page_file(&book.0, 0, 4, &token, "r1").unwrap();
+    assert_eq!(repaired.layer.text, None);
+    assert_eq!(repaired.layer.lines, None);
+    assert_eq!(repaired.layer.legacy, None);
+    assert_eq!(repaired.layer.skipped, None);
+    let repair = repaired.layer.repair.as_ref().unwrap();
+    assert!(repair.salvaged.is_empty());
+    assert!(book.0.join(&repair.backup).is_file());
+    let PageRead::Valid(page) = read_page(&book.page()).unwrap() else {
+        panic!("the repaired page is valid");
+    };
+    assert!(page["layers"].get("ocr").is_none());
+    assert_eq!(repaired.layer.last_change_id.as_deref(), Some("r1"));
+}
+
+#[test]
+fn legacy_skip_is_migrated_on_save() {
+    let book = Book::new("legacy-skip-save");
+    let legacy = json!({ "text": "Old" });
+    book.write_page(&json!({ "schema": 1, "layers": { "curator": legacy.clone() } }));
+    let token = page_token(&book);
+    let saved = save_curator_text_inheriting(
+        &book.page(),
+        &save_req(
+            CuratorSourceBase::Curator,
+            &token,
+            "c1",
+            vec![vec![("Old", Some(vec![[0, 0]]))]],
+        ),
+        Some(true),
+    )
+    .unwrap();
+    assert_eq!(saved.layer.skipped, Some(true));
+    assert_eq!(saved.layer.text.as_deref(), Some("Old"));
+    assert_eq!(saved.layer.legacy, Some(legacy));
 }

@@ -5,10 +5,6 @@
 //! computes word boxes from source references in the request, never from a text diff, and keeps
 //! the lock and command layers outside so the pure mutations can be tested directly.
 
-// The text command layer lands in the next chunk and calls these store functions. Remove this
-// allow once that chunk is in so the final branch runs clippy with no dead-code allowance.
-#![allow(dead_code)]
-
 use super::store::{read_page, write_json, PageRead};
 use crate::library::{now_rfc3339, BookError};
 use serde::{Deserialize, Serialize};
@@ -17,6 +13,8 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 
 mod boxes;
+mod repair;
+pub(crate) use repair::repair_page_file;
 
 const CURATOR_FORMAT: &str = "curator-v1";
 const HISTORY_MAX: usize = 20;
@@ -316,17 +314,27 @@ pub(crate) fn curator_revision(page: &Value) -> Result<Option<String>, String> {
     })
 }
 
-/// The current revision token of a page file, including an invalid-file token.
+/// The full page revision (all layers) used by panels to notice any external change.
 pub(crate) fn page_revision(path: &Path) -> Result<String, CuratorError> {
-    match read_page(path)? {
-        PageRead::Missing => Ok(String::new()),
-        PageRead::Invalid(_) => {
-            let bytes = std::fs::read(path).unwrap_or_default();
-            Ok(format!("invalid:{}", sha256_hex(&bytes)))
-        }
-        PageRead::Valid(page) => curator_revision(&page)
-            .map_err(CuratorError::Invalid)
-            .map(|r| r.unwrap_or_default()),
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(format!("page:{}", sha256_hex(&bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(CuratorError::Invalid(format!(
+            "cannot read {}: {error}",
+            path.display()
+        ))),
+    }
+}
+
+/// The base revision token for repairing an invalid page file.
+pub(crate) fn invalid_revision(path: &Path) -> Result<String, CuratorError> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(format!("invalid:{}", sha256_hex(&bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(CuratorError::Invalid(format!(
+            "cannot read {}: {error}",
+            path.display()
+        ))),
     }
 }
 
@@ -544,6 +552,15 @@ pub(crate) fn save_curator_text(
     path: &Path,
     request: &CuratorSaveRequest,
 ) -> Result<CuratorWrite, CuratorError> {
+    save_curator_text_inheriting(path, request, None)
+}
+
+/// Save text while migrating a legacy index skip into the new page marker.
+pub(crate) fn save_curator_text_inheriting(
+    path: &Path,
+    request: &CuratorSaveRequest,
+    inherited_skip: Option<bool>,
+) -> Result<CuratorWrite, CuratorError> {
     let (page, state, done) = begin_mutation(path, &request.base_revision, &request.change_id)?;
     if let Some(done) = done {
         return Ok(done);
@@ -566,6 +583,7 @@ pub(crate) fn save_curator_text(
         (None, None)
     };
     let fields = base_fields(&state);
+    let skipped = fields.skipped.or(inherited_skip);
     let mut history = fields.history.unwrap_or_default();
     if let CuratorState::New(layer) = &state {
         history.push(snapshot_of(layer, request.note.clone()));
@@ -578,7 +596,7 @@ pub(crate) fn save_curator_text(
         lines: lines_opt,
         reviewed: None,
         reviewed_at: None,
-        skipped: fields.skipped,
+        skipped,
         last_change_id: Some(request.change_id.clone()),
         history: if history.is_empty() {
             None
@@ -597,6 +615,16 @@ pub(crate) fn set_curator_reviewed(
     reviewed: bool,
     request: &CuratorMutation,
 ) -> Result<CuratorWrite, CuratorError> {
+    set_curator_reviewed_inheriting(path, reviewed, request, None)
+}
+
+/// Set reviewed while migrating a legacy index skip into the new page marker.
+pub(crate) fn set_curator_reviewed_inheriting(
+    path: &Path,
+    reviewed: bool,
+    request: &CuratorMutation,
+    inherited_skip: Option<bool>,
+) -> Result<CuratorWrite, CuratorError> {
     let (page, state, done) = begin_mutation(path, &request.base_revision, &request.change_id)?;
     if let Some(done) = done {
         return Ok(done);
@@ -609,7 +637,7 @@ pub(crate) fn set_curator_reviewed(
         lines: fields.lines,
         reviewed: reviewed.then_some(true),
         reviewed_at: reviewed.then(now_rfc3339),
-        skipped: fields.skipped,
+        skipped: fields.skipped.or(inherited_skip),
         last_change_id: Some(request.change_id.clone()),
         history: fields.history,
         repair: fields.repair,
@@ -649,6 +677,15 @@ pub(crate) fn set_curator_skipped(
 pub(crate) fn restore_curator(
     path: &Path,
     request: &CuratorRestoreRequest,
+) -> Result<CuratorWrite, CuratorError> {
+    restore_curator_inheriting(path, request, None)
+}
+
+/// Restore history while migrating a legacy index skip into the new page marker.
+pub(crate) fn restore_curator_inheriting(
+    path: &Path,
+    request: &CuratorRestoreRequest,
+    inherited_skip: Option<bool>,
 ) -> Result<CuratorWrite, CuratorError> {
     let (page, state, done) = begin_mutation(path, &request.base_revision, &request.change_id)?;
     if let Some(done) = done {
@@ -690,7 +727,7 @@ pub(crate) fn restore_curator(
         lines,
         reviewed: None,
         reviewed_at: None,
-        skipped: layer.skipped,
+        skipped: layer.skipped.or(inherited_skip),
         last_change_id: Some(request.change_id.clone()),
         history: if new_history.is_empty() {
             None

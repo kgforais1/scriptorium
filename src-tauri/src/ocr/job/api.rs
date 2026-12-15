@@ -61,7 +61,19 @@ impl OcrJobs {
             return result;
         }
         let loaded = load_book(&key)?;
+        ensure_ocr_dir(&key)?;
         let mut job = ActiveJob::new(&loaded);
+        // All writers take ocr/.job.lock before the per-book mutex, so the text command layer
+        // and the job cannot deadlock with each other.
+        let file = match self.take_lock(&key)? {
+            Locked::Busy(status) => {
+                if let Some(result) = self.join_or_upgrade(&key, force) {
+                    return result;
+                }
+                return Ok(status);
+            }
+            Locked::File(file) => file,
+        };
         let per_book = self.shared.write_lock(&key);
         let guard = per_book.lock().unwrap_or_else(|poison| poison.into_inner());
         // Another start may have registered while this one loaded the book.
@@ -74,15 +86,12 @@ impl OcrJobs {
                     }
                     drop(reg);
                     drop(guard);
+                    drop(file);
                     return self.upgrade(&key);
                 }
             }
         }
-        ensure_ocr_dir(&key)?;
-        job.lock = Some(match self.take_lock(&key)? {
-            Locked::Busy(status) => return Ok(status),
-            Locked::File(file) => file,
-        });
+        job.lock = Some(file);
         self.prepare_marker(&key, force, &mut job)?;
         let (pages, with_text) = self.initial_counts(&key, &job, force);
         let status = self.register_job(&key, job, pages, with_text);
