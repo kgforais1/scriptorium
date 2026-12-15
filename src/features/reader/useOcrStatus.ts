@@ -6,6 +6,7 @@ import {
   ocrStatus,
   onOcrProgress,
   onOcrState,
+  onTextChanged,
   runOcr,
 } from "../../lib/api";
 import type { CommandError, OcrProgress, OcrStateEvent, OcrStatus } from "../../lib/bookTypes";
@@ -125,7 +126,14 @@ export function useOcrStatus(root: string): OcrStatusHandle {
     const state = onOcrState((event) => push({ kind: "state", event }))
       .then(keep)
       .catch(fail);
-    Promise.allSettled([progress, state])
+    const text = onTextChanged((event) => {
+      if (event.root === root) {
+        void refresh();
+      }
+    })
+      .then(keep)
+      .catch(fail);
+    Promise.allSettled([progress, state, text])
       .then(async (results) => {
         if (
           cancelled ||
@@ -152,7 +160,7 @@ export function useOcrStatus(root: string): OcrStatusHandle {
       unlisten.forEach((stop) => stop());
       unlisten = [];
     };
-  }, [commit, publish, root]);
+  }, [commit, publish, refresh, root]);
 
   // Poll only after the first result (view or error); before that the subscribe/query
   // sequence is still in flight. Without listeners, poll in every state, or an update to

@@ -144,7 +144,8 @@ text is view-only; you can still type a new transcription or import one.
 
 **Original OCR** shows the words the engine wrote, with their stored confidence. Highlighting is
 off by default and is set per book (per package folder). Turn on **Highlight uncertain words** to
-show a slider starting at 0.9313 and a count and percentage of flagged words. Words with
+show a slider (starting at 0.9313 for a package that has no saved setting) and a count and
+percentage of flagged words. Words with
 confidence below the slider value are tinted and underlined, and each flagged word says so in its
 label as well as its colour. Moving the slider re-renders the stored confidence; it never runs
 recognition again. The panel is read-only while recognition is running and updates when a page
@@ -166,8 +167,8 @@ Each text change adds the previous version to **History**, keeping the 20 most r
 (up to 256 KB). **Restore** brings a revision back and clears its reviewed mark. **Mark reviewed**
 records that you checked the page; any later text change clears it. **Do not OCR this page**
 keeps recognition from touching the page on future runs and never hides existing text;
-**Allow OCR** clears the skip and makes the page pending for the next run. **Recognise text
-again** still skips pages marked Do not OCR.
+**Allow OCR** clears the skip: the page is done again if its OCR layer is current, otherwise it
+is pending for the next run. **Recognise text again** still skips pages marked Do not OCR.
 
 ### Repair an invalid page file
 

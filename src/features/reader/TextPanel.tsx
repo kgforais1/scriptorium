@@ -288,7 +288,11 @@ function isPageSkipped(
   view: TextView | null,
   pageStatus: OcrPageStatus | undefined,
 ): boolean {
-  return view?.curator?.skipped === true || pageStatus?.status === "skipped";
+  const marker = view?.curator?.skipped;
+  if (marker !== null && marker !== undefined) {
+    return marker;
+  }
+  return pageStatus?.status === "skipped";
 }
 
 function EditToolbar({

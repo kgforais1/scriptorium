@@ -600,7 +600,7 @@ fn import_text_core(
     if bytes.contains(&0)
         || bytes
             .iter()
-            .any(|byte| *byte < 0x20 && !matches!(*byte, b'\n' | b'\r' | b'\t'))
+            .any(|byte| *byte < 0x20 && !matches!(*byte, b'\n' | b'\r' | b'\t' | 0x0b | 0x0c))
     {
         return Err(TextCommandError::invalid(
             "the text file looks binary; choose a UTF-8 text file",

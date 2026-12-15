@@ -140,7 +140,7 @@ M2c adds a text panel beside the reader; the design and decisions are in
 [M2c highlighting controls and curator correction](../plans/2026-12-13-m2c-highlighting-and-correction.md).
 The page file structure, strict curator shape, legacy fallback, word-box mapping, published-text
 precedence, and repair backups are documented in
-[`docs/book-format.md`](book-format.md#ocr-page-files).
+[`docs/book-format.md`](book-format.md#page-text-ocr-schema-v1-and-reserved-annotations).
 
 - **Commands** (`src-tauri/src/commands/text.rs`): `read_text`, `save_text`, `import_text`,
   `restore_text`, `set_text_reviewed`, `set_text_skipped`, and `repair_text_page`. Every mutation
