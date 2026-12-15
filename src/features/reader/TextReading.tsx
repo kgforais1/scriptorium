@@ -205,6 +205,17 @@ function publishedSource(view: TextView): "curator" | "ocr" | "pdf" | "none" {
   return "none";
 }
 
+function skippedOnPage(
+  view: TextView,
+  pageStatus: OcrPageStatus | undefined,
+): boolean {
+  const marker = view.curator?.skipped;
+  if (marker !== null && marker !== undefined) {
+    return marker;
+  }
+  return pageStatus?.status === "skipped";
+}
+
 function emptyMessage(
   view: TextView,
   pageStatus: OcrPageStatus | undefined,
@@ -213,7 +224,7 @@ function emptyMessage(
   if (pageStatus?.status === "failed") {
     return `Text recognition failed: ${pageStatus.error}`;
   }
-  if (pageStatus?.status === "skipped" || view.curator?.skipped === true) {
+  if (skippedOnPage(view, pageStatus)) {
     return "Text recognition is skipped for this page.";
   }
   if (busy) {
@@ -233,7 +244,7 @@ function SourceNote({
   pageStatus,
 }: Readonly<{ view: TextView; pageStatus: OcrPageStatus | undefined }>) {
   const source = publishedSource(view);
-  const skipped = view.curator?.skipped === true || pageStatus?.status === "skipped";
+  const skipped = skippedOnPage(view, pageStatus);
   return (
     <div className="reader__text-notes">
       {source === "curator" && <span className="reader__text-chip">Corrected text</span>}
