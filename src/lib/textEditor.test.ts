@@ -213,6 +213,39 @@ describe("validation and signatures", () => {
     expect(validateEditor(out, draft.baseCounts)).toContain("outside");
   });
 
+  it("splits and validates on the backend's Unicode whitespace set", () => {
+    // U+FEFF is whitespace to JavaScript's \s but not to the backend's char::is_whitespace;
+    // U+0085 is the other way round. Synthesized lines must match the store's words.
+    const draft = editorFromView(
+      view({
+        curator: {
+          text: "One\uFEFFtwo\nNext\u0085line",
+          lines: [],
+          reviewed: false,
+          reviewedAt: null,
+          skipped: null,
+          legacy: true,
+          lastChangeId: null,
+          repair: null,
+          history: [],
+        },
+      }),
+    );
+    expect(draft.lines.map((line) => line.words.map((word) => word.text))).toEqual([
+      ["One\uFEFFtwo"],
+      ["Next", "line"],
+    ]);
+    expect(draft.baseCounts).toEqual([1, 2]);
+
+    const base = editorFromView(view({ ocr: ocrLayer([0.5, 0.9]) }));
+    expect(
+      validateEditor(setWordText(base.lines, 0, 0, "One\uFEFFtwo"), base.baseCounts),
+    ).toBeNull();
+    expect(
+      validateEditor(setWordText(base.lines, 0, 0, "One\u0085two"), base.baseCounts),
+    ).toContain("spaces");
+  });
+
   it("converts save lines with sorted source keys and changes signatures", () => {
     const draft = editorFromView(view({ ocr: ocrLayer([0.5, 0.9]) }));
     const lines = mergeWordWithNext(draft.lines, 0, 0);

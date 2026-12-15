@@ -3,11 +3,19 @@ import { newTextChangeId } from "../../lib/api";
 import type { CommandError, TextView } from "../../lib/bookTypes";
 import { toCommandError } from "../../lib/errors";
 
+/** A mutation failure tagged with the page session that raised it. */
+interface Failure {
+  /** The normalized error. */
+  error: CommandError;
+  /** The page the failing mutation ran on, or null when it ran with no page. */
+  page: number | null;
+}
+
 /** Shared mutation state for the text panel. */
 export interface TextMutationRunner {
   /** Whether a mutation is in flight. */
   pending: boolean;
-  /** The last mutation error, or null. */
+  /** The last mutation error for the active page session, or null. */
   error: CommandError | null;
   /** Whether the last error was a stale-revision conflict. */
   conflict: boolean;
@@ -30,13 +38,20 @@ export interface TextMutationRunner {
 /**
  * Tracks pending/error/conflict state and idempotency ids for text mutations.
  *
+ * Errors are tagged with the page session that raised them and only surface while that session
+ * is active: a mutation that rejects after the panel moved to another page must not show its
+ * error or conflict controls on the new page.
+ *
  * @param baseRevision - The active base revision; changing it clears remembered change ids.
+ * @param page - The active page, or null when no page applies.
  * @returns The mutation runner.
  */
-export function useTextMutations(baseRevision: string | null): TextMutationRunner {
+export function useTextMutations(
+  baseRevision: string | null,
+  page: number | null,
+): TextMutationRunner {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<CommandError | null>(null);
-  const [conflict, setConflict] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
   const ids = useRef(new Map<string, string>());
   const base = useRef(baseRevision);
@@ -57,15 +72,13 @@ export function useTextMutations(baseRevision: string | null): TextMutationRunne
   }, []);
 
   const clearError = useCallback(() => {
-    setError(null);
-    setConflict(false);
+    setFailure(null);
   }, []);
 
   const fail = useCallback((error_: unknown) => {
     const normalized = toCommandError(error_);
-    setError(normalized);
-    setConflict(normalized.kind === "Conflict");
-  }, []);
+    setFailure({ error: normalized, page });
+  }, [page]);
 
   const run = useCallback(
     async (
@@ -76,6 +89,8 @@ export function useTextMutations(baseRevision: string | null): TextMutationRunne
         return null;
       }
       inFlight.current = true;
+      // The page this mutation belongs to, even if the panel navigates while it runs.
+      const origin = page;
       setPending(true);
       let changeId = ids.current.get(key);
       if (changeId === undefined) {
@@ -85,21 +100,28 @@ export function useTextMutations(baseRevision: string | null): TextMutationRunne
       try {
         const next = await work(changeId);
         ids.current.delete(key);
-        setError(null);
-        setConflict(false);
+        setFailure(null);
         return next;
       } catch (error_) {
         const normalized = toCommandError(error_);
-        setError(normalized);
-        setConflict(normalized.kind === "Conflict");
+        setFailure({ error: normalized, page: origin });
         return null;
       } finally {
         inFlight.current = false;
         setPending(false);
       }
     },
-    [],
+    [page],
   );
 
-  return { pending, error, conflict, run, forget, fail, clearError };
+  const error = failure !== null && failure.page === page ? failure.error : null;
+  return {
+    pending,
+    error,
+    conflict: error !== null && error.kind === "Conflict",
+    run,
+    forget,
+    fail,
+    clearError,
+  };
 }

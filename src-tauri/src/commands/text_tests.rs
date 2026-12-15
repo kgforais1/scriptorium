@@ -886,7 +886,13 @@ fn save_is_busy_while_a_real_job_runs() {
     }
 }
 
+#[path = "text_tests/import.rs"]
+mod import;
 #[path = "text_tests/lock.rs"]
 mod lock;
 #[path = "text_tests/page_state.rs"]
 mod page_state;
+#[path = "text_tests/reviewed.rs"]
+mod reviewed;
+#[path = "text_tests/with_text.rs"]
+mod with_text;

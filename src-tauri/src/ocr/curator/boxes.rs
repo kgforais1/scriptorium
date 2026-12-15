@@ -78,7 +78,45 @@ fn curator_line_boxes(lines: &[CuratorLine]) -> Vec<Vec<Option<[f64; 4]>>> {
 
 struct FlatWord<'a> {
     text: &'a str,
-    group: Option<Vec<SourceKey>>,
+    /// The interned group id this word's source keys refer to, or null for a new word.
+    group: Option<usize>,
+}
+
+/// The source groups of one save request, each interned once.
+///
+/// A merged word can reference every key in the base layer, so cloning a group per key it holds
+/// is quadratic in the key count. Keys point at a group id and each distinct group is stored
+/// once: an identical group reuses its id (so an identical-group split still divides one box),
+/// and a key already bound to another group is an overlapping-group rejection.
+#[derive(Default)]
+struct SourceGroups {
+    keys: HashMap<SourceKey, usize>,
+    groups: Vec<Vec<SourceKey>>,
+    by_group: BTreeMap<Vec<SourceKey>, usize>,
+}
+
+impl SourceGroups {
+    /// Intern `group` and return its id, rejecting a key already bound to another group.
+    fn intern(&mut self, group: &[SourceKey]) -> Result<usize, CuratorError> {
+        if let Some(id) = self.by_group.get(group) {
+            return Ok(*id);
+        }
+        let id = self.groups.len();
+        for key in group {
+            if let Some(existing) = self.keys.get(key) {
+                if *existing != id {
+                    return Err(CuratorError::Invalid(
+                        "overlapping source-key groups".into(),
+                    ));
+                }
+            } else {
+                self.keys.insert(*key, id);
+            }
+        }
+        self.groups.push(group.to_vec());
+        self.by_group.insert(group.to_vec(), id);
+        Ok(id)
+    }
 }
 
 fn validate_word_text(text: &str) -> Result<(), CuratorError> {
@@ -90,11 +128,12 @@ fn validate_word_text(text: &str) -> Result<(), CuratorError> {
     Ok(())
 }
 
+/// Validate and intern one word's source keys, returning the id of its group.
 fn validate_source(
     list: &[SourceKey],
     base: &[Vec<Option<[f64; 4]>>],
-    key_group: &mut HashMap<SourceKey, Vec<SourceKey>>,
-) -> Result<Vec<SourceKey>, CuratorError> {
+    groups: &mut SourceGroups,
+) -> Result<usize, CuratorError> {
     if list.is_empty() {
         return Err(CuratorError::Invalid("an empty source list".into()));
     }
@@ -108,28 +147,14 @@ fn validate_source(
         }
     }
     for key in &group {
-        let box_opt = base
-            .get(key[0])
-            .and_then(|line| line.get(key[1]))
-            .copied()
-            .ok_or_else(|| {
-                CuratorError::Invalid(format!(
-                    "source key [{}, {}] is outside the base layer",
-                    key[0], key[1]
-                ))
-            })?;
-        let _ = box_opt;
-        if let Some(existing) = key_group.get(key) {
-            if existing != &group {
-                return Err(CuratorError::Invalid(
-                    "overlapping source-key groups".into(),
-                ));
-            }
-        } else {
-            key_group.insert(*key, group.clone());
+        if base.get(key[0]).and_then(|line| line.get(key[1])).is_none() {
+            return Err(CuratorError::Invalid(format!(
+                "source key [{}, {}] is outside the base layer",
+                key[0], key[1]
+            )));
         }
     }
-    Ok(group)
+    groups.intern(&group)
 }
 
 fn group_box(group: &[SourceKey], base: &[Vec<Option<[f64; 4]>>]) -> Option<[f64; 4]> {
@@ -148,7 +173,10 @@ fn group_box(group: &[SourceKey], base: &[Vec<Option<[f64; 4]>>]) -> Option<[f64
 struct Collected<'a> {
     flat: Vec<FlatWord<'a>>,
     line_flat: Vec<Vec<usize>>,
-    groups: BTreeMap<Vec<SourceKey>, Vec<usize>>,
+    /// Each interned group's word indices, by group id.
+    groups: Vec<Vec<usize>>,
+    /// The interned groups, by group id.
+    keys: Vec<Vec<SourceKey>>,
 }
 
 fn collect_words<'a>(
@@ -158,8 +186,8 @@ fn collect_words<'a>(
 ) -> Result<Collected<'a>, CuratorError> {
     let mut flat = Vec::new();
     let mut line_flat = vec![Vec::new(); lines.len()];
-    let mut key_group: HashMap<SourceKey, Vec<SourceKey>> = HashMap::new();
-    let mut groups: BTreeMap<Vec<SourceKey>, Vec<usize>> = BTreeMap::new();
+    let mut groups = SourceGroups::default();
+    let mut by_id: Vec<Vec<usize>> = Vec::new();
     for (line_i, line) in lines.iter().enumerate() {
         for word in &line.words {
             validate_word_text(&word.text)?;
@@ -168,7 +196,7 @@ fn collect_words<'a>(
             } else {
                 word.source
                     .as_deref()
-                    .map(|list| validate_source(list, base, &mut key_group))
+                    .map(|list| validate_source(list, base, &mut groups))
                     .transpose()?
             };
             let flat_i = flat.len();
@@ -177,15 +205,19 @@ fn collect_words<'a>(
                 group,
             });
             line_flat[line_i].push(flat_i);
-            if let Some(group) = &flat[flat_i].group {
-                groups.entry(group.clone()).or_default().push(flat_i);
+            if let Some(id) = flat[flat_i].group {
+                if by_id.len() <= id {
+                    by_id.resize(id + 1, Vec::new());
+                }
+                by_id[id].push(flat_i);
             }
         }
     }
     Ok(Collected {
         flat,
         line_flat,
-        groups,
+        groups: by_id,
+        keys: groups.groups,
     })
 }
 
@@ -194,7 +226,8 @@ fn assign_group_boxes(
     base: &[Vec<Option<[f64; 4]>>],
 ) -> Vec<Option<[f64; 4]>> {
     let mut boxes = vec![None; collected.flat.len()];
-    for (group, word_indices) in &collected.groups {
+    for (id, word_indices) in collected.groups.iter().enumerate() {
+        let group = &collected.keys[id];
         let Some(union) = group_box(group, base) else {
             continue;
         };

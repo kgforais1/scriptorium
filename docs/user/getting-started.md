@@ -165,7 +165,9 @@ before you can edit or import into it.
 
 Each text change adds the previous version to **History**, keeping the 20 most recent revisions
 (up to 256 KB). **Restore** brings a revision back and clears its reviewed mark. **Mark reviewed**
-records that you checked the page; any later text change clears it. **Do not OCR this page**
+records that you checked the page; any later text change clears it, including a later
+**Recognise text again** run that replaces the OCR text behind a page you have not corrected.
+**Do not OCR this page**
 keeps recognition from touching the page on future runs and never hides existing text;
 **Allow OCR** clears the skip: the page is done again if its OCR layer is current, otherwise it
 is pending for the next run. **Recognise text again** still skips pages marked Do not OCR.

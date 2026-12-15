@@ -9,18 +9,18 @@ use crate::library::load::{load_book, parse_meta, read_meta_text};
 use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::{now_rfc3339, BookError};
 use crate::ocr::curator::{
-    curator_revision, curator_state, invalid_revision, legacy_text, ocr_revision, page_revision,
-    repair_page_file, restore_curator, restore_curator_inheriting, save_curator_text,
-    save_curator_text_inheriting, set_curator_reviewed, set_curator_reviewed_inheriting,
-    set_curator_skipped, skipped_marker, synthesised_lines, CuratorError, CuratorLine,
-    CuratorMutation, CuratorRestoreRequest, CuratorSaveLine, CuratorSaveRequest, CuratorSaveWord,
-    CuratorSourceBase, CuratorState, CuratorWrite,
+    curator_revision, curator_state, effective_reviewed, invalid_revision, legacy_text,
+    ocr_revision, page_revision, repair_page_file, restore_curator, restore_curator_inheriting,
+    save_curator_text, save_curator_text_inheriting, set_curator_reviewed,
+    set_curator_reviewed_inheriting, set_curator_skipped, skipped_marker, synthesised_lines,
+    CuratorError, CuratorLine, CuratorMutation, CuratorRestoreRequest, CuratorSaveLine,
+    CuratorSaveRequest, CuratorSaveWord, CuratorSourceBase, CuratorState, CuratorWrite,
 };
 use crate::ocr::engine::EngineId;
 use crate::ocr::job::{JobState, OcrJobs};
 use crate::ocr::store::{
-    ocr_layer, page_path, published_text, read_index, read_page, write_index, Entry, OcrIndex,
-    PageRead, Summary,
+    count_text_pages, ocr_layer, page_path, published_text, read_index, read_page, write_index,
+    Entry, OcrIndex, PageRead, Summary,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -327,7 +327,7 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
                 CuratorState::New(layer) => Some(TextLayerView {
                     text: layer.text.clone(),
                     lines: lines_view(layer.lines.as_deref().unwrap_or(&[])),
-                    reviewed: layer.reviewed.unwrap_or(false),
+                    reviewed: effective_reviewed(&value, &layer),
                     reviewed_at: layer.reviewed_at.clone(),
                     skipped: layer.skipped,
                     legacy: false,
@@ -396,26 +396,25 @@ fn read_text_core(root: &Path, page: usize) -> Result<TextView, TextCommandError
     view_at(&key, page, &meta)
 }
 
+/// Refresh the page's cached index entry after a mutation.
+///
+/// `withText` is recounted from the page files rather than adjusted by a delta: the cached count
+/// was taken for a page state this mutation may not describe. A repaired page that salvaged OCR
+/// text was invalid when the count was taken, so a delta would add a second contribution for the
+/// one page; a same-`changeId` retry after a page save whose index write failed reads the new page
+/// on both sides, so a delta would omit the change. A recount keeps the cached count exact.
 fn update_index_after_text(
     key: &Path,
     page: usize,
     meta: &BookMeta,
     old_index: Option<OcrIndex>,
-    old_has_text: bool,
     write: &CuratorWrite,
     reset_status: bool,
 ) -> Result<(), TextCommandError> {
     let Some(mut index) = old_index else {
         return Ok(());
     };
-    let new_has_text = published_text(&write.page).is_some_and(|text| !text.trim().is_empty());
-    let mut with_text = index.summary.with_text;
-    if old_has_text && !new_has_text {
-        with_text = with_text.saturating_sub(1);
-    }
-    if !old_has_text && new_has_text {
-        with_text += 1;
-    }
+    let with_text = count_text_pages(key, meta);
     let marker = skipped_marker(&write.page);
     let old_skipped = matches!(index.pages.get(&page), Some(Entry::Skipped));
     if reset_status || marker == Some(true) || (marker == Some(false) && old_skipped) {
@@ -474,13 +473,6 @@ fn with_book_lock(
     let guard = write_lock
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
-    let path = page_path(&key, page, count);
-    let old_has_text = match read_page(&path) {
-        Ok(PageRead::Valid(old)) => {
-            published_text(&old).is_some_and(|text| !text.trim().is_empty())
-        }
-        _ => false,
-    };
     let old_index = read_index(&key);
     let inherited = old_index
         .as_ref()
@@ -488,15 +480,7 @@ fn with_book_lock(
         .is_some_and(|entry| matches!(entry, Entry::Skipped))
         .then_some(true);
     let write = work(&key, &loaded.meta, inherited).map_err(TextCommandError::from_curator)?;
-    update_index_after_text(
-        &key,
-        page,
-        &loaded.meta,
-        old_index,
-        old_has_text,
-        &write,
-        reset_status,
-    )?;
+    update_index_after_text(&key, page, &loaded.meta, old_index, &write, reset_status)?;
     let view = view_at(&key, page, &loaded.meta)?;
     drop(guard);
     drop(file);
@@ -598,6 +582,13 @@ fn import_text_core(
     let metadata = std::fs::metadata(source).map_err(|error| {
         TextCommandError::invalid(format!("cannot read {}: {error}", source.display()))
     })?;
+    // A FIFO or device reports a size of zero and blocks `read` until a writer opens it, so the
+    // source must be a regular file before the size check and the read.
+    if !metadata.is_file() {
+        return Err(TextCommandError::invalid(
+            "the import source must be a regular file",
+        ));
+    }
     if metadata.len() > 1_048_576 {
         return Err(TextCommandError::invalid(
             "the text file is larger than 1 MiB",

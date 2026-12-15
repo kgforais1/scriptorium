@@ -25,6 +25,23 @@ fn repair_backups_never_overwrite_earlier_backups() {
 }
 
 #[test]
+fn repair_leaves_the_invalid_page_untouched_when_the_backup_cannot_be_written() {
+    // The backup (and its durability) is a precondition of replacing the page: a failure
+    // before the page write must leave the only record as it is.
+    let book = Book::new("repair-backup-blocked");
+    std::fs::write(book.page(), "raw invalid page").unwrap();
+    // A file where the backup directory belongs makes the backup impossible.
+    std::fs::write(book.0.join("ocr/repair-backups"), "not a directory").unwrap();
+    let token = invalid_revision(&book.page()).unwrap();
+    let error = repair_page_file(&book.0, 0, 4, &token, "r1").unwrap_err();
+    assert!(matches!(error, CuratorError::Storage(_)));
+    assert_eq!(
+        std::fs::read_to_string(book.page()).unwrap(),
+        "raw invalid page"
+    );
+}
+
+#[test]
 fn repair_salvages_a_valid_new_shape_curator_layer() {
     let book = Book::new("repair-new-shape");
     let page = json!({

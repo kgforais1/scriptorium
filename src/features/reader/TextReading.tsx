@@ -199,9 +199,11 @@ function OcrBody({
 }
 
 function publishedSource(view: TextView): "curator" | "ocr" | "pdf" | "none" {
+  // The backend publishes the first layer present with a `text` string, so an OCR layer with an
+  // empty text still wins over the PDF layer. Presence, not truthiness, identifies the source.
   if (view.curator?.text !== null && view.curator?.text !== undefined) return "curator";
-  if (view.ocr?.text) return "ocr";
-  if (view.pdfText) return "pdf";
+  if (view.ocr !== null) return "ocr";
+  if (view.pdfText !== null) return "pdf";
   return "none";
 }
 

@@ -43,6 +43,17 @@ export interface EditorDraft {
   initial: string;
 }
 
+/**
+ * The Unicode `White_Space` set the backend splits and validates on (`char::is_whitespace`).
+ * It differs from JavaScript's `\s` in both directions: U+FEFF is whitespace to `\s` but not to
+ * the backend, and U+0085 is the other way round. Sharing one class keeps synthesized source
+ * indices and word validation aligned with the store.
+ */
+const WHITESPACE_CLASS =
+  "\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const WHITESPACE = new RegExp(`[${WHITESPACE_CLASS}]`, "u");
+const WHITESPACE_RUN = new RegExp(`[${WHITESPACE_CLASS}]+`, "u");
+
 let nextId = 0;
 
 function makeId(prefix: string): string {
@@ -86,7 +97,7 @@ function synthesisedBase(text: string): TextLineView[] {
   }
   return text.split("\n").map((line) => {
     const words = line
-      .split(/\s+/)
+      .split(WHITESPACE_RUN)
       .filter((word) => word !== "")
       .map((word) => ({
         text: word,
@@ -225,7 +236,7 @@ function validateWord(
   if (word.text.length === 0) {
     return "A word cannot be empty.";
   }
-  if (/\s/.test(word.text)) {
+  if (WHITESPACE.test(word.text)) {
     return "A word cannot contain spaces.";
   }
   if (word.source === null) {

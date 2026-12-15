@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   importText,
   pickTextFile,
@@ -76,15 +76,19 @@ export function useTextActions(params: {
 }): TextActionsHandle {
   const { root, page, view, busy, skipped, refresh, replace } = params;
   const [session, setSession] = useState<Session | null>(null);
+  // The live session, so a flow that awaits (the file picker) sees edits made while it ran
+  // rather than the draft that was current when it started.
+  const sessionRef = useRef<Session | null>(session);
   const draft = session !== null && session.page === page ? session.draft : null;
   const editing = draft !== null;
   const activeBase =
     editing && draft !== null ? draft.baseRevision : view?.baseRevision ?? null;
-  const mutations = useTextMutations(activeBase);
+  const mutations = useTextMutations(activeBase, page);
   const { run, forget, clearError, fail } = mutations;
   const guard = busy || mutations.pending || page === null || view === null;
 
   const updateDraft = useCallback((next: Session | null) => {
+    sessionRef.current = next;
     setSession(next);
   }, []);
 
@@ -141,6 +145,17 @@ export function useTextActions(params: {
       return;
     }
     if (path === null) return;
+    // The native picker is not modal to the reader window on every platform, so the draft can
+    // gain edits while it is open. Recheck the live session: a successful import must not
+    // replace or clear text the curator typed after the first dirty check.
+    const live = sessionRef.current;
+    if (
+      live !== null &&
+      live.page === page &&
+      signatureOf(live.draft.lines) !== live.draft.initial
+    ) {
+      return;
+    }
     const base = draft !== null ? draft.baseRevision : view.baseRevision;
     const next = await run(`import:${path}`, (changeId) =>
       importText(root, page, path, base, changeId),

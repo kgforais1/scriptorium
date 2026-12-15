@@ -63,6 +63,10 @@ export function usePageText(
           loading: active && page !== null,
         };
   const refreshRef = useRef<() => void>(() => undefined);
+  // The revision this session is displaying, shared with `replace` so a poll compares against the
+  // view a mutation applied rather than the one the effect last read. Without it, an external
+  // process restoring a revision the panel already showed would be ignored as unchanged.
+  const shownRevision = useRef<{ key: string; revision: string } | null>(null);
 
   useEffect(() => {
     if (!active || page === null) {
@@ -71,8 +75,12 @@ export function usePageText(
     let cancelled = false;
     let inFlight = false;
     let queued: "force" | "poll" | null = null;
-    let lastRevision: string | null = null;
     let unlisten: Array<() => void> = [];
+
+    const shownForThisSession = () =>
+      shownRevision.current !== null && shownRevision.current.key === key
+        ? shownRevision.current.revision
+        : null;
 
     const request = async (mode: "force" | "poll") => {
       if (inFlight) {
@@ -85,10 +93,17 @@ export function usePageText(
         if (cancelled) {
           return;
         }
-        if (mode === "poll" && lastRevision !== null && next.pageRevision === lastRevision) {
+        if (mode === "poll" && next.pageRevision === shownForThisSession()) {
+          // The poll succeeded against an unchanged page: a read error recorded by an earlier
+          // failed poll has recovered, so clear it while keeping the readable view.
+          setState((previous) =>
+            previous.key === key && (previous.error !== null || previous.loading)
+              ? { ...previous, error: null, loading: false }
+              : previous,
+          );
           return;
         }
-        lastRevision = next.pageRevision;
+        shownRevision.current = { key, revision: next.pageRevision };
         setState({ key, view: next, error: null, loading: false });
       } catch (error_) {
         if (!cancelled) {
@@ -175,9 +190,12 @@ export function usePageText(
       // A mutation started on another page (or before a newer read) must not clobber the
       // state this session is already showing: drop late results outright.
       if (next.page !== page) return;
-      setState((previous) =>
-        previous.key === key ? { key, view: next, error: null, loading: false } : previous,
-      );
+      setState((previous) => {
+        if (previous.key !== key) return previous;
+        // The displayed view now shows `next`, so the poll revision follows it.
+        shownRevision.current = { key, revision: next.pageRevision };
+        return { key, view: next, error: null, loading: false };
+      });
     },
     [key, page],
   );

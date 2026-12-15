@@ -453,6 +453,26 @@ fn rebuild_entry(
     }
 }
 
+/// Count the pages whose published text is not empty, reading every page file.
+///
+/// The index's `withText` is a cache. A text mutation recounts it from the page files so a page
+/// contributes exactly once even when the cached count was written for a state the page has since
+/// left: an invalid page that a repair salvages text into, or a page whose save landed while its
+/// index write failed. An unreadable file (a directory, no permission) counts as no text.
+pub(crate) fn count_text_pages(book: &Path, meta: &BookMeta) -> usize {
+    let count = meta.pages.len();
+    meta.pages
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| {
+            matches!(
+                read_page(&page_path(book, *i, count)),
+                Ok(PageRead::Valid(v)) if published_text(&v).is_some_and(|t| !t.trim().is_empty())
+            )
+        })
+        .count()
+}
+
 /// Rebuild the index for `engine` from the page files, carrying over what only the old index
 /// knows (`skipped`, and failures). Does not write it.
 pub(crate) fn rebuild_index(
@@ -463,17 +483,12 @@ pub(crate) fn rebuild_index(
     let old = read_index(book).map(|i| i.pages).unwrap_or_default();
     let forced = read_forced(book)?;
     let count = meta.pages.len();
+    let with_text = count_text_pages(book, meta);
     let mut pages = BTreeMap::new();
-    let mut with_text = 0;
     for (i, entry) in meta.pages.iter().enumerate() {
         // An unreadable file (a directory, no permission) fails that page, not the job.
         let read = read_page(&page_path(book, i, count))
             .unwrap_or_else(|e| PageRead::Invalid(format!("cannot be read: {e}")));
-        if let PageRead::Valid(v) = &read {
-            if published_text(v).is_some_and(|t| !t.trim().is_empty()) {
-                with_text += 1;
-            }
-        }
         let state = PageState {
             read: &read,
             image_sha256: &entry.sha256,

@@ -304,6 +304,31 @@ describe("TextPanel read-only view", () => {
     expect(api.ocrStatus).not.toHaveBeenCalled();
   });
 
+  it("announces the page loading message in a polite status region", async () => {
+    api.readText.mockReturnValue(new Promise(() => undefined));
+    mount();
+    await flush();
+    const loading = [...container.querySelectorAll("p")].find((paragraph) =>
+      paragraph.textContent?.includes("Reading page text…"),
+    );
+    expect(loading?.getAttribute("role")).toBe("status");
+  });
+
+  it("identifies an empty OCR layer as the published source over PDF text", async () => {
+    api.readText.mockResolvedValueOnce(
+      textView({
+        publishedText: "",
+        ocr: { ...ocrLayer([0.9]), text: "", lines: [] },
+        pdfText: "PDF words",
+      }),
+    );
+    mount();
+    await flush();
+    expect(container.textContent).toContain("From the original OCR");
+    expect(container.textContent).not.toContain("PDF text (view-only)");
+    expect(container.textContent).toContain("No text on this page.");
+  });
+
   it("has explicit invalid, failed, empty, legacy, and PDF-only states", async () => {
     api.readText.mockResolvedValueOnce(
       textView({ invalidReason: "fails the ocr v1 schema", publishedText: null }),

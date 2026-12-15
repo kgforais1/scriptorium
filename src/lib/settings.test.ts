@@ -43,6 +43,23 @@ describe("text settings", () => {
     expect(loadTextSettings("/Books/A", "two", store)).toEqual(second);
   });
 
+  it("keeps distinct POSIX roots distinct and normalizes only Windows roots", () => {
+    expect(textSettingsKey("/tmp/A\\B", "one")).not.toBe(
+      textSettingsKey("/tmp/A/B", "one"),
+    );
+    expect(textSettingsKey("C:\\Books\\A", "one")).toBe(
+      textSettingsKey("C:/Books/A", "one"),
+    );
+    expect(textSettingsKey("C:\\Books\\A\\", "one")).toBe(
+      textSettingsKey("C:/Books/A", "one"),
+    );
+    const store = memoryStorage();
+    const settings = { ...DEFAULT_TEXT_SETTINGS, open: true };
+    saveTextSettings("/tmp/A\\B", "one", settings, store);
+    expect(loadTextSettings("/tmp/A\\B", "one", store)).toEqual(settings);
+    expect(loadTextSettings("/tmp/A/B", "one", store)).toEqual(DEFAULT_TEXT_SETTINGS);
+  });
+
   it("round-trips threshold and view", () => {
     const store = memoryStorage();
     const settings = { open: true, highlight: true, threshold: 0.75, view: "ocr" as const };

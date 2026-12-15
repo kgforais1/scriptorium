@@ -42,7 +42,10 @@ layout. Annotations stay provisional until M6.
     bounded `history`, a `repair` receipt, and the original open-shape object in `legacy`. A paragraph break is an
     empty line with `bbox: null`. Objects without the marker are the legacy open shape and stay
     valid: a legacy string `text` reads as text-only with synthesized null-box lines and is
-    upgraded on the first save. OCR never writes or removes `curator`.
+    upgraded on the first save. OCR never writes or removes `curator`. A `reviewed` mark is
+    read as the effective state of the published transcript: it stands while the layer's `text`
+    is the published text, and on a metadata-only layer until a later OCR run replaces the
+    transcript it was set on.
 - A `bbox` is `[x, y, w, h]` in **normalized page coordinates**, from 0 to 1, origin top-left
   of the display image, rounded to 5 decimal places.
 - **Published text** is the first layer present in the order `curator`, `ocr`, `pdf`. A
@@ -59,7 +62,8 @@ layout. Annotations stay provisional until M6.
   and `runId`), `failed` (with `error`, `failedAt`, and an optional `afterRunId`), or
   `skipped`. `skipped` comes from `curator.skipped: true`, with a legacy index-level skip
   retained until the page marker is migrated; `skipped: false` unskips. `summary` counts
-  `pages`, each status, and `withText`, the pages whose published text is not empty. OCR status
+  `pages`, each status, and `withText`, the pages whose published text is not empty, recounted
+  from the page files after every text mutation. OCR status
   never goes in `meta.json`.
 - `ocr/repair-backups/<NNNN>-<timestamp>.json` holds the raw copy of an invalid page file made
   by an explicit repair. It is not a page or index file, is not validated by the schema, and is

@@ -974,6 +974,8 @@ fn legacy_skip_is_migrated_on_save() {
     assert_eq!(saved.layer.legacy, Some(legacy));
 }
 
+#[path = "curator_tests/boxes.rs"]
+mod boxes;
 #[path = "curator_tests/ocr_revision.rs"]
 mod ocr_revision;
 #[path = "curator_tests/repair.rs"]

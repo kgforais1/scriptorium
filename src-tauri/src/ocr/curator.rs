@@ -15,7 +15,9 @@ use std::path::Path;
 
 mod boxes;
 mod repair;
+mod reviewed;
 pub(crate) use repair::repair_page_file;
+pub(crate) use reviewed::effective_reviewed;
 
 const CURATOR_FORMAT: &str = "curator-v1";
 const HISTORY_MAX: usize = 20;

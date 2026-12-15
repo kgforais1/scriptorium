@@ -161,7 +161,11 @@ precedence, and repair backups are documented in
   also listens to `ocr-progress` and `ocr-state`, refetches on focus/visibility, and polls the
   current page's full page revision hash every 2 seconds while visible for changes made by
   another app process. Tauri events do not cross processes. Text mutations update the OCR index's
-  `withText` and page status under the lock so live status and disk agree.
+  `withText` and page status under the lock so live status and disk agree; `withText` is recounted
+  from the page files, so a repaired page whose text was salvaged, or a retry after a page save
+  whose index write failed, still contributes one text-bearing page. The `reviewed` mark is read
+  as the effective state of the published transcript: a later OCR run that replaces the transcript
+  clears it without rewriting the curator layer.
 - **Settings**: the highlight toggle, threshold (default 0.9313 when enabled), and panel view are
   stored per package in `localStorage`, keyed by canonical package root plus book id
   (`src/lib/settings.ts`). Highlighting is off by default and never calls an OCR command; the

@@ -251,7 +251,9 @@ function ReadingPane({
         </div>
       )}
       {view === null && error === null && loading && active && (
-        <p className="reader__panel-empty">Reading page text…</p>
+        <p className="reader__panel-empty" role="status">
+          Reading page text…
+        </p>
       )}
       {view !== null && (
         <>
@@ -629,6 +631,9 @@ export function TextPanel({
   });
   const validationError = draftValidationError(actions.draft);
   const selectPage = (page: number) => {
+    // Selecting the tab that is already active changes nothing: Home on the first tab or a
+    // second click must not drop an unsaved draft through cancelEdit.
+    if (page === activePage) return;
     if (actions.editing) actions.cancelEdit();
     setConfirmRepairPage(null);
     setSelection({ spread, page });

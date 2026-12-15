@@ -253,6 +253,25 @@ fn dir_sync_unsupported(e: &std::io::Error) -> bool {
         .is_some_and(|code| NOT_SUPPORTED.contains(&code))
 }
 
+/// Sync a directory so the entries created in it survive a crash.
+///
+/// A filesystem that cannot sync or open a directory (network and FUSE mounts, write-only
+/// directories) is not a failed write, so only a real I/O error is reported.
+#[cfg(unix)]
+pub(crate) fn sync_dir(path: &Path) -> Result<(), std::io::Error> {
+    match std::fs::File::open(path).and_then(|dir| dir.sync_all()) {
+        Ok(()) => Ok(()),
+        Err(error) if dir_sync_unsupported(&error) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Sync a directory on platforms that cannot sync one at all.
+#[cfg(not(unix))]
+pub(crate) fn sync_dir(_path: &Path) -> Result<(), std::io::Error> {
+    Ok(())
+}
+
 /// Write `bytes` to `path` atomically: a uniquely named sibling temp file, fsync, rename
 /// over, then fsync the directory.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), BookError> {
@@ -290,13 +309,8 @@ pub(crate) fn write_atomic_io(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf,
     // Sync the directory too, so the rename itself survives a crash.
     #[cfg(unix)]
     if let Some(dir) = path.parent() {
-        if let Err(e) = std::fs::File::open(dir).and_then(|d| d.sync_all()) {
-            // Some filesystems (network and FUSE mounts, write-only directories) cannot sync or
-            // open a directory. The new file is already in place, so that is not a failed save;
-            // only a real I/O error is reported.
-            if !dir_sync_unsupported(&e) {
-                return Err((dir.to_path_buf(), e));
-            }
+        if let Err(e) = sync_dir(dir) {
+            return Err((dir.to_path_buf(), e));
         }
     }
     Ok(())

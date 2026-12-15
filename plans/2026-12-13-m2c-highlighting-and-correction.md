@@ -78,7 +78,7 @@ curator. The scan remains the reading surface; the panel makes the text inspecta
 | History | Each mutation that changes text appends the previous curator layer (text, lines, timestamp, optional note) to `history[]`; keep at most 20 revisions or 256 KB per page, whichever is smaller, pruning oldest first before the write. The original legacy object, if any, lives in a separate non-pruned `legacy` field, not in `history[]`. | The audit trail stays useful while a long session cannot grow the package; the legacy original can never be pruned away. Metadata-only mutations do not append history. |
 | Editing | Read-only until **Edit**; **Save**, **Import text…**, **Cancel**, **Restore** from history, **Mark reviewed**, **Do not OCR this page**, **Repair page file** | Keeps normal reading safe; destructive actions are explicit. |
 | Mutation concurrency | Every mutation (save, import, restore, reviewed, skip, repair) sends `baseRevision` and a `changeId`. A revision token is `updatedAt` for a new-shape layer, `legacy:<sha256 of the canonical legacy object>` for any object without the `format` marker (regardless of its `updatedAt`), `invalid:<sha256>` for an invalid page file, or `""` when no layer exists. The store checks `lastChangeId == changeId` first for idempotency, then the base; a stale base returns `Conflict { current }` without writing. Text save/import/restore clear `reviewed`/`reviewedAt`; metadata mutations do not change text. | Prevents stale text or metadata from overwriting newer edits; legacy/invalid/missing bases and retry idempotency are defined. |
-| Reviewed state | `curator.reviewed` and `reviewedAt`; text changes clear them; the panel shows it per page; a book-level count is derived on demand | No new index field is needed for the first version; no false review survives a text change. |
+| Reviewed state | `curator.reviewed` and `reviewedAt`; text changes clear them; the panel shows it per page; a book-level count is derived on demand. The mark is read as the effective state of the published transcript: it stands while the layer's `text` supplies the published text, and on a metadata-only layer until a later OCR run replaces the transcript it was set on. OCR never rewrites the layer. | No new index field is needed for the first version; no false review survives a text change, including a re-OCR of a page the curator only marked reviewed. |
 | Cross-instance locking | All writers take `ocr/.job.lock` non-blocking first, then the per-book write mutex; `OcrJobs::start` is refactored to this order (today it takes the per-book mutex before the job lock). An active OCR run returns `Busy` and leaves the panel read-only. The job rechecks `curator.skipped == true` under its write lock before recording `Done`. | The process mutex is not cross-process; the existing job lock prevents a second process's OCR read-modify-write from restoring stale curator data, and one lock order avoids deadlocks. |
 | Legacy curator data | New curator layers carry `format: "curator-v1"` and are validated strictly. Objects without that marker are the legacy fallback: any object with any field types is accepted; a string `text` reads as a text-only layer with synthesized null-box lines, and any other object is metadata-only/unknown. The first save writes the new shape and preserves the original legacy object in a non-pruned `legacy` field; `history[]` holds only new-shape snapshots; unknown fields are preserved in `legacy`. | M2a's open `curator` shape allowed arbitrary values for `text`, `lines`, or `updatedAt`; a schema-only `additionalProperties` rule would still reject those types. An explicit fallback keeps every existing page valid. |
 | Invalid page repair | **Repair page file** for a failed invalid page backs up the raw file to `ocr/repair-backups/`, salvages valid layers and legacy curator text, and writes a valid page file: the salvaged layers plus a repair receipt, or a metadata-only curator layer with the receipt and `lastChangeId` when nothing is salvageable. A legacy index skip is carried as `curator.skipped: true` and stays skipped. It never deletes the only record. The repair clears or replaces the page's cached index entry so the old invalid-page `Failed { afterRunId: None }` is not preserved: a salvaged current OCR layer is `Done` (a fresh OCR is the forced Recognise text again run); a missing/stale OCR layer is `Pending`. The backup path is shown. | M2a promises M2c a repair action; refusal alone strands curator text, and deletion would lose the idempotency receipt. |
@@ -441,8 +441,9 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
 - [x] Split/merge/insert/duplicate/reorder edits, overlapping-group rejection, cross-line
       groups, and paragraph breaks produce the specified deterministic boxes; null-box
       transcriptions are page-level in M2b.
-- [x] A forced or ordinary OCR re-run leaves a curator layer identical and does not clear
-      `reviewed`; `withText` and the status agree after text edits.
+- [x] A forced or ordinary OCR re-run leaves a curator layer identical and does not clear the
+      `reviewed` mark on the text it still publishes; `withText` and the status agree after text
+      edits, and `withText` is recounted so a repaired or retried page contributes once.
 - [x] Repair backs up first, salvages what it can, never deletes the only record, writes a
       metadata-only receipt with `lastChangeId` when nothing is salvageable, retries idempotently,
       leaves a salvaged current OCR layer Done, re-OCRs a missing/stale layer (or a forced run),
@@ -455,6 +456,10 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
 
 ## Open questions
 
+- [ ] Import source type: the import refuses a non-regular file before reading it, which closes
+      the blocking read for a FIFO. A path swapped to a FIFO between that check and the read still
+      needs a non-blocking open plus a check on the opened handle. Deferred from the 2026-12-15
+      PR review; add it only if a report shows it matters.
 - [ ] Curator geometry: the source-referenced mapping is v1. Confirm M2b hit-testing on moved,
       split, and merged words and refine only the rendering; a new-curator next edit uses the
       stored boxes as its base.

@@ -44,12 +44,24 @@ function clampThreshold(value: unknown): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function keyFor(root: string, bookId: string): string {
-  let canonical = root.split("\\").join("/");
+/**
+ * The storage-safe form of a canonical package root.
+ *
+ * Only a Windows root (a drive letter, then a separator) has its backslashes read as path
+ * separators. On POSIX a backslash is an ordinary file-name character, so `/tmp/A\B` and
+ * `/tmp/A/B` are different packages and must keep different keys.
+ */
+function canonicalRoot(root: string): string {
+  const isWindows = /^[A-Za-z]:[\\/]/.test(root);
+  let canonical = isWindows ? root.split("\\").join("/") : root;
   while (canonical.endsWith("/")) {
     canonical = canonical.slice(0, -1);
   }
-  return `scriptorium.text:${encodeURIComponent(canonical)}:${encodeURIComponent(bookId)}`;
+  return canonical;
+}
+
+function keyFor(root: string, bookId: string): string {
+  return `scriptorium.text:${encodeURIComponent(canonicalRoot(root))}:${encodeURIComponent(bookId)}`;
 }
 
 function sanitize(value: unknown): TextSettings {

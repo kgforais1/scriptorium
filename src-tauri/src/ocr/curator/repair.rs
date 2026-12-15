@@ -6,7 +6,7 @@ use super::{
     write_layer, CuratorError, CuratorLayer, CuratorRepair, CuratorWrite, CURATOR_FORMAT,
 };
 use crate::library::create::numbered;
-use crate::library::{now_rfc3339, BookError};
+use crate::library::{now_rfc3339, sync_dir, BookError};
 use crate::ocr::store::{
     ocr_layer, page_path, read_index, read_page, validate_v1, Entry, PageRead,
 };
@@ -131,6 +131,16 @@ fn backup_raw(
                 if let Err(error) = file.write_all(raw) {
                     let _ = std::fs::remove_file(&path);
                     return Err(storage(&path, &error));
+                }
+                // The page is only replaced once the raw backup is durable: fsync the backup
+                // contents, then the directory entry that names it.
+                if let Err(error) = file.sync_all() {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(storage(&path, &error));
+                }
+                if let Err(error) = sync_dir(&backup_dir) {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(storage(&backup_dir, &error));
                 }
                 return Ok(relative);
             }

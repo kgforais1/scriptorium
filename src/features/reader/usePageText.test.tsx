@@ -14,11 +14,15 @@ vi.mock("../../lib/api", () => api);
 
 import { usePageText, type PageTextHandle } from "./usePageText";
 
-function textView(page: number, publishedText: string): TextView {
+function textView(
+  page: number,
+  publishedText: string,
+  pageRevision = `page:${page}`,
+): TextView {
   return {
     root: "/r",
     page,
-    pageRevision: `page:${page}`,
+    pageRevision,
     baseRevision: `rev-${page}`,
     ocrRevision: "",
     publishedText,
@@ -70,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 describe("usePageText replace guard", () => {
@@ -135,5 +140,50 @@ describe("usePageText replace guard", () => {
     await flush();
     expect(handle.view?.page).toBe(0);
     expect(handle.view?.publishedText).toBe("Page 0");
+  });
+
+  it("clears a read error when an unchanged poll succeeds", async () => {
+    vi.useFakeTimers();
+    api.readText
+      .mockResolvedValueOnce(textView(0, "A"))
+      .mockRejectedValueOnce(new Error("poll failed"))
+      .mockResolvedValueOnce(textView(0, "STALE"));
+    mount(0);
+    await flush();
+    expect(handle.error).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(handle.error?.message).toContain("poll failed");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    await flush();
+    expect(handle.error).toBeNull();
+    expect(handle.view?.publishedText).toBe("A");
+  });
+
+  it("shows a restored earlier revision after replace moved the displayed one", async () => {
+    vi.useFakeTimers();
+    // The text-event subscription fails, so only the poll can notice external changes.
+    api.onTextChanged.mockRejectedValue(new Error("no events"));
+    api.readText.mockResolvedValueOnce(textView(0, "R0", "page:1"));
+    mount(0);
+    await flush();
+    expect(handle.view?.publishedText).toBe("R0");
+
+    // A save returns R1; replace displays it while the effect's read state is untouched.
+    act(() => handle.replace(textView(0, "R1", "page:2")));
+    await flush();
+    expect(handle.view?.publishedText).toBe("R1");
+
+    // Another process restores the byte-identical R0 file, so the poll sees the earlier
+    // revision again and must display it.
+    api.readText.mockResolvedValue(textView(0, "R0 restored", "page:1"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    await flush();
+    expect(handle.view?.publishedText).toBe("R0 restored");
   });
 });
