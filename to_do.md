@@ -8,7 +8,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 ## Next Up (keep 3–5; pointers only — not full checklists)
 
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks plus the 2026-12-13 page-shading release fix
-- [M2c: highlighting and correction](plans/2026-12-13-m2c-highlighting-and-correction.md) — in progress: schema/store, text panel, curator layer
+- [M2c: highlighting and correction](plans/2026-12-13-m2c-highlighting-and-correction.md) — implementation and tests done; branch reviews and manual UI check close-out pending
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 
@@ -20,7 +20,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 plus the 2026-12-13 page-shading fix |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
-| [M2c: highlighting and correction](plans/2026-12-13-m2c-highlighting-and-correction.md) | in-progress | schema/store, text panel, curator layer |
+| [M2c: highlighting and correction](plans/2026-12-13-m2c-highlighting-and-correction.md) | in-progress | curator schema/boxes, text panel/highlighting, edit/import/history/review/skip/repair; reviews and manual check pending |
 
 ## Unplanned / small
 

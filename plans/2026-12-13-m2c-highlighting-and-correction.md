@@ -416,7 +416,7 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
 
 ## Verification
 
-- [ ] Rust tests cover the curator round-trip, word/line boxes and paragraph breaks,
+- [x] Rust tests cover the curator round-trip, word/line boxes and paragraph breaks,
       published-text precedence, history cap, legacy objects with any field types (a valid legacy
       `updatedAt` still uses `legacy:<hash>`), synthetic legacy lines, the `legacy` object
       surviving history pruning, legacy/new/invalid/missing base tokens, metadata-only layers,
@@ -426,28 +426,28 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
       `withText`/index agreement, invalid page repair (backup, no-delete receipt, clearing a
       cached `Failed { afterRunId: None }` so missing OCR becomes Pending, current OCR Done,
       legacy-skipped stays skipped, forced re-run, retry), and invalid input.
-- [ ] Frontend tests cover the panel, threshold from stored `conf`, no OCR call on slider moves,
+- [x] Frontend tests cover the panel, threshold from stored `conf`, no OCR call on slider moves,
       per-package persistence, same-instance event refresh, focus refresh, the 2-second
       full-page revision poll (including another process's OCR replacement), busy/read-only while
       OCR runs, word/line editing and source-group mapping, legacy lines, import
       (engine-failed/OCR-empty/PDF-only/RepairRequired), history/restore, reviewed/skip, repair,
       conflict/discard, and accessibility.
-- [ ] Changing the slider re-renders the panel but leaves `ocr/` and the engine untouched.
-- [ ] Two mutations from the same base (text or metadata): the second is a conflict, not an
+- [x] Changing the slider re-renders the panel but leaves `ocr/` and the engine untouched.
+- [x] Two mutations from the same base (text or metadata): the second is a conflict, not an
       overwrite; a retry with the same change id appends one revision or no duplicate.
-- [ ] A skipped page with existing text keeps it; active-run skip/unskip returns `Busy`; a
+- [x] A skipped page with existing text keeps it; active-run skip/unskip returns `Busy`; a
       preexisting/external `skipped == true` marker is honored at the job write; `skipped: false`
       means unskip; unskip resumes OCR; a legacy index skip is retained and not silently OCRed.
-- [ ] Split/merge/insert/duplicate/reorder edits, overlapping-group rejection, cross-line
+- [x] Split/merge/insert/duplicate/reorder edits, overlapping-group rejection, cross-line
       groups, and paragraph breaks produce the specified deterministic boxes; null-box
       transcriptions are page-level in M2b.
-- [ ] A forced or ordinary OCR re-run leaves a curator layer identical and does not clear
+- [x] A forced or ordinary OCR re-run leaves a curator layer identical and does not clear
       `reviewed`; `withText` and the status agree after text edits.
-- [ ] Repair backs up first, salvages what it can, never deletes the only record, writes a
+- [x] Repair backs up first, salvages what it can, never deletes the only record, writes a
       metadata-only receipt with `lastChangeId` when nothing is salvageable, retries idempotently,
       leaves a salvaged current OCR layer Done, re-OCRs a missing/stale layer (or a forced run),
       and keeps a legacy-skipped page skipped.
-- [ ] Import works on engine-failed/OCR-empty/PDF-only pages, returns `RepairRequired` for an
+- [x] Import works on engine-failed/OCR-empty/PDF-only pages, returns `RepairRequired` for an
       invalid page file, refuses invalid UTF-8/oversized input, and clears reviewed with a
       history note.
 - [ ] The manual check passes; the updated user guide explains the feature; Sonar has no new
