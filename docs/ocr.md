@@ -164,8 +164,12 @@ precedence, and repair backups are documented in
   `withText` and page status under the lock so live status and disk agree; `withText` is recounted
   from the page files, so a repaired page whose text was salvaged, or a retry after a page save
   whose index write failed, still contributes one text-bearing page. The `reviewed` mark is read
-  as the effective state of the published transcript: a later OCR run that replaces the transcript
-  clears it without rewriting the curator layer.
+  as the effective state of the published transcript: a later OCR run that replaces the
+  transcript clears it without rewriting the curator layer. The mark is bound to the transcript's
+  identity, not wall-clock order — a mark set on an OCR-backed page records that layer's `runId`
+  in `curator.reviewedRunId`, and a replacement run (a new `runId`) clears the mark, so a
+  package whose OCR `generatedAt` is ahead of the local clock still reads as reviewed. Marks
+  written before that field existed keep the stamp-order rule.
 - **Settings**: the highlight toggle, threshold (default 0.9313 when enabled), and panel view are
   stored per package in `localStorage`, keyed by canonical package root plus book id
   (`src/lib/settings.ts`). Highlighting is off by default and never calls an OCR command; the

@@ -6,7 +6,7 @@
 //! the lock and command layers outside so the pure mutations can be tested directly.
 // policy:file-size allow=800 reason=curator wire types, revision rules, and mutations share one contract
 
-use super::store::{read_page, write_json, PageRead};
+use super::store::{ocr_layer, read_page, write_json, PageRead};
 use crate::library::{now_rfc3339, BookError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -100,6 +100,10 @@ pub(crate) struct CuratorLayer {
     /// When it was reviewed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewed_at: Option<String>,
+    /// The `ocr.runId` the mark was set on, when the page had an OCR layer. The mark covers
+    /// that transcript identity, so a replacement run clears it whatever the clocks say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_run_id: Option<String>,
     /// Whether OCR is suppressed; false is an explicit unskip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped: Option<bool>,
@@ -524,6 +528,7 @@ struct BaseFields {
     lines: Option<Vec<CuratorLine>>,
     reviewed: Option<bool>,
     reviewed_at: Option<String>,
+    reviewed_run_id: Option<String>,
     skipped: Option<bool>,
     legacy: Option<Value>,
     repair: Option<CuratorRepair>,
@@ -537,6 +542,7 @@ fn base_fields(state: &CuratorState) -> BaseFields {
             lines: None,
             reviewed: None,
             reviewed_at: None,
+            reviewed_run_id: None,
             skipped: None,
             legacy: None,
             repair: None,
@@ -550,6 +556,7 @@ fn base_fields(state: &CuratorState) -> BaseFields {
                 lines,
                 reviewed: None,
                 reviewed_at: None,
+                reviewed_run_id: None,
                 skipped: None,
                 legacy: Some(value.clone()),
                 repair: None,
@@ -561,6 +568,7 @@ fn base_fields(state: &CuratorState) -> BaseFields {
             lines: layer.lines.clone(),
             reviewed: layer.reviewed,
             reviewed_at: layer.reviewed_at.clone(),
+            reviewed_run_id: layer.reviewed_run_id.clone(),
             skipped: layer.skipped,
             legacy: layer.legacy.clone(),
             repair: layer.repair.clone(),
@@ -635,6 +643,7 @@ pub(crate) fn save_curator_text_inheriting(
         lines: lines_opt,
         reviewed: None,
         reviewed_at: None,
+        reviewed_run_id: None,
         skipped,
         last_change_id: Some(request.change_id.clone()),
         history: if history.is_empty() {
@@ -676,6 +685,12 @@ pub(crate) fn set_curator_reviewed_inheriting(
         lines: fields.lines,
         reviewed: reviewed.then_some(true),
         reviewed_at: reviewed.then(now_rfc3339),
+        // Bind the mark to the transcript it covers: the run that wrote the current OCR layer.
+        // Wall-clock order is not used, so a package whose `generatedAt` is ahead of the local
+        // clock still reads as reviewed.
+        reviewed_run_id: reviewed
+            .then(|| page.as_ref().and_then(ocr_layer).map(|l| l.run_id))
+            .flatten(),
         skipped: fields.skipped.or(inherited_skip),
         last_change_id: Some(request.change_id.clone()),
         history: fields.history,
@@ -703,6 +718,7 @@ pub(crate) fn set_curator_skipped(
         lines: fields.lines,
         reviewed: fields.reviewed,
         reviewed_at: fields.reviewed_at,
+        reviewed_run_id: fields.reviewed_run_id,
         skipped: Some(skipped),
         last_change_id: Some(request.change_id.clone()),
         history: fields.history,
@@ -766,6 +782,7 @@ pub(crate) fn restore_curator_inheriting(
         lines,
         reviewed: None,
         reviewed_at: None,
+        reviewed_run_id: None,
         skipped: layer.skipped.or(inherited_skip),
         last_change_id: Some(request.change_id.clone()),
         history: if new_history.is_empty() {

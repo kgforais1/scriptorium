@@ -142,6 +142,13 @@ fn backup_raw(
                     let _ = std::fs::remove_file(&path);
                     return Err(storage(&backup_dir, &error));
                 }
+                // A newly created `repair-backups` also needs its own entry in `ocr/` durable,
+                // or a crash can lose the directory that names the raw backup. The page is only
+                // replaced once this succeeds, so a failure leaves the invalid file untouched.
+                if let Err(error) = sync_dir(&root.join("ocr")) {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(storage(&root.join("ocr"), &error));
+                }
                 return Ok(relative);
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -167,7 +174,7 @@ fn repaired_page(
         legacy_text,
         legacy_skip,
     } = salvage;
-    let (text, lines, reviewed, reviewed_at, skipped, history, legacy) =
+    let (text, lines, reviewed, reviewed_at, reviewed_run_id, skipped, history, legacy) =
         if let Some(layer) = new_layer {
             let skipped = layer
                 .skipped
@@ -177,6 +184,7 @@ fn repaired_page(
                 layer.lines,
                 layer.reviewed,
                 layer.reviewed_at,
+                layer.reviewed_run_id,
                 skipped,
                 layer.history,
                 layer.legacy,
@@ -187,6 +195,7 @@ fn repaired_page(
             (
                 legacy_text,
                 lines,
+                None,
                 None,
                 None,
                 skip.then_some(true),
@@ -201,6 +210,7 @@ fn repaired_page(
         lines,
         reviewed,
         reviewed_at,
+        reviewed_run_id,
         skipped,
         last_change_id: Some(change_id.to_string()),
         history,

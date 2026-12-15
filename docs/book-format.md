@@ -45,7 +45,11 @@ layout. Annotations stay provisional until M6.
     upgraded on the first save. OCR never writes or removes `curator`. A `reviewed` mark is
     read as the effective state of the published transcript: it stands while the layer's `text`
     is the published text, and on a metadata-only layer until a later OCR run replaces the
-    transcript it was set on.
+    transcript it was set on. A mark set on an OCR-backed page records that transcript's
+    `runId` in `reviewedRunId`, and the recorded run is what the mark is compared against —
+    not wall-clock order — so a package whose OCR `generatedAt` is ahead of the local clock
+    still reads as reviewed. Marks written before `reviewedRunId` existed fall back to the
+    stamp order (`reviewedAt` at or after the OCR layer's `generatedAt`).
 - A `bbox` is `[x, y, w, h]` in **normalized page coordinates**, from 0 to 1, origin top-left
   of the display image, rounded to 5 decimal places.
 - **Published text** is the first layer present in the order `curator`, `ocr`, `pdf`. A

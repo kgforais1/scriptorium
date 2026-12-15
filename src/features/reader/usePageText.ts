@@ -67,6 +67,18 @@ export function usePageText(
   // view a mutation applied rather than the one the effect last read. Without it, an external
   // process restoring a revision the panel already showed would be ignored as unchanged.
   const shownRevision = useRef<{ key: string; revision: string } | null>(null);
+  // The read epoch of this session, shared with `replace`: applying a mutation result bumps it,
+  // so a read that started before the replacement is dropped instead of overwriting it. A fresh
+  // read still compares against the shared `shownRevision` baseline, so it can still notice an
+  // external restoration of a revision the panel already showed.
+  const readEpoch = useRef<{ key: string; epoch: number } | null>(null);
+
+  const epochFor = (sessionKey: string) => {
+    if (readEpoch.current === null || readEpoch.current.key !== sessionKey) {
+      readEpoch.current = { key: sessionKey, epoch: 0 };
+    }
+    return readEpoch.current.epoch;
+  };
 
   useEffect(() => {
     if (!active || page === null) {
@@ -88,9 +100,12 @@ export function usePageText(
         return;
       }
       inFlight = true;
+      // The epoch when this read was issued. A `replace` that applies a mutation result while
+      // the read is in flight bumps it, so this read's answer is stale on arrival and dropped.
+      const startedEpoch = epochFor(key);
       try {
         const next = await readText(root, page);
-        if (cancelled) {
+        if (cancelled || epochFor(key) !== startedEpoch) {
           return;
         }
         if (mode === "poll" && next.pageRevision === shownForThisSession()) {
@@ -192,8 +207,10 @@ export function usePageText(
       if (next.page !== page) return;
       setState((previous) => {
         if (previous.key !== key) return previous;
-        // The displayed view now shows `next`, so the poll revision follows it.
+        // The displayed view now shows `next`, so the poll revision follows it and every
+        // read issued before this replacement is invalidated.
         shownRevision.current = { key, revision: next.pageRevision };
+        readEpoch.current = { key, epoch: epochFor(key) + 1 };
         return { key, view: next, error: null, loading: false };
       });
     },

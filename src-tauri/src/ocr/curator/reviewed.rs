@@ -22,11 +22,17 @@ pub(crate) fn effective_reviewed(page: &Value, layer: &CuratorLayer) -> bool {
     let Some(reviewed_at) = layer.reviewed_at.as_deref() else {
         return false;
     };
-    match ocr_layer(page) {
-        // A transcript written after the review replaced the checked text.
-        Some(ocr) => stamp_at_most(&ocr.generated_at, reviewed_at),
-        // PDF-only or empty pages are never rewritten by OCR.
-        None => true,
+    match layer.reviewed_run_id.as_deref() {
+        // The mark records the OCR run it was set on. A replacement run writes a new `runId`
+        // and clears the mark; the identical transcript keeps it. The two clocks never have to
+        // agree, so a package whose `generatedAt` is ahead of the local clock still reads
+        // reviewed. A page whose OCR layer is gone (PDF-only) is never rewritten by OCR.
+        Some(run_id) => ocr_layer(page).is_none_or(|ocr| ocr.run_id == run_id),
+        // A mark stored before identities were recorded keeps the stamp-order rule.
+        None => match ocr_layer(page) {
+            Some(ocr) => stamp_at_most(&ocr.generated_at, reviewed_at),
+            None => true,
+        },
     }
 }
 

@@ -163,6 +163,40 @@ describe("usePageText replace guard", () => {
     expect(handle.view?.publishedText).toBe("A");
   });
 
+  it("drops a poll that started before a mutation replacement", async () => {
+    vi.useFakeTimers();
+    let releasePoll: (view: TextView) => void = () => undefined;
+    api.readText
+      .mockResolvedValueOnce(textView(0, "R0", "page:1"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<TextView>((resolve) => {
+            releasePoll = resolve;
+          }),
+      )
+      .mockResolvedValue(textView(0, "R1", "page:2"));
+    mount(0);
+    await flush();
+    expect(handle.view?.publishedText).toBe("R0");
+
+    // The 2-second poll issues its read before the save returns.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    // The save lands and displays R1 while the poll is still in flight.
+    act(() => handle.replace(textView(0, "R1", "page:2")));
+    await flush();
+    expect(handle.view?.publishedText).toBe("R1");
+
+    // The pre-save poll resolves with the pre-save page: it must not overwrite R1.
+    await act(async () => {
+      releasePoll(textView(0, "R0", "page:1"));
+    });
+    await flush();
+    expect(handle.view?.publishedText).toBe("R1");
+  });
+
   it("shows a restored earlier revision after replace moved the displayed one", async () => {
     vi.useFakeTimers();
     // The text-event subscription fails, so only the poll can notice external changes.
