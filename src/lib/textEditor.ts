@@ -49,8 +49,7 @@ export interface EditorDraft {
  * the backend, and U+0085 is the other way round. Sharing one class keeps synthesized source
  * indices and word validation aligned with the store.
  */
-const WHITESPACE_CLASS =
-  "\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const WHITESPACE_CLASS = String.raw`\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000`;
 const WHITESPACE = new RegExp(`[${WHITESPACE_CLASS}]`, "u");
 const WHITESPACE_RUN = new RegExp(`[${WHITESPACE_CLASS}]+`, "u");
 

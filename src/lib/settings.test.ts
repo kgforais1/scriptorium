@@ -44,8 +44,8 @@ describe("text settings", () => {
   });
 
   it("keeps distinct POSIX roots distinct and normalizes only Windows roots", () => {
-    expect(textSettingsKey("/tmp/A\\B", "one")).not.toBe(
-      textSettingsKey("/tmp/A/B", "one"),
+    expect(textSettingsKey(String.raw`/srv/A\B`, "one")).not.toBe(
+      textSettingsKey("/srv/A/B", "one"),
     );
     expect(textSettingsKey("C:\\Books\\A", "one")).toBe(
       textSettingsKey("C:/Books/A", "one"),
@@ -58,9 +58,9 @@ describe("text settings", () => {
     );
     const store = memoryStorage();
     const settings = { ...DEFAULT_TEXT_SETTINGS, open: true };
-    saveTextSettings("/tmp/A\\B", "one", settings, store);
-    expect(loadTextSettings("/tmp/A\\B", "one", store)).toEqual(settings);
-    expect(loadTextSettings("/tmp/A/B", "one", store)).toEqual(DEFAULT_TEXT_SETTINGS);
+    saveTextSettings(String.raw`/srv/A\B`, "one", settings, store);
+    expect(loadTextSettings(String.raw`/srv/A\B`, "one", store)).toEqual(settings);
+    expect(loadTextSettings("/srv/A/B", "one", store)).toEqual(DEFAULT_TEXT_SETTINGS);
   });
 
   it("round-trips threshold and view", () => {
