@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// policy:file-size allow=900 reason=panel read-only, refresh, editing, import, history, review, skip, repair, and focus tests share one mock API
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
