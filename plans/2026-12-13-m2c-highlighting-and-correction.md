@@ -408,6 +408,9 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
       slider, confirm no OCR runs, edit/split/merge, import to an engine-failed/empty/PDF-only
       page, re-run OCR and confirm the correction survives, restore, mark reviewed, skip/unskip,
       and repair a copied package with an invalid page (backup, receipt, retry).
+      Partial (2026-12-15): the debug app opened a copied Dulac package and showed the reader,
+      "Text ready", and the **Text** menu; the interactive panel flows were not completed on
+      the desktop session and remain for a manual pass before merge.
 - [ ] Sonar, markdownlint, TODO/file-size/doc-link checks, changelog; SubQ Savant 1.4 Free and
       Step 5 High review each chunk; Kimi reviews the branch before the PR; archive this plan.
 
