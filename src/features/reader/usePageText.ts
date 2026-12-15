@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { onOcrProgress, onOcrState, onTextChanged, readText } from "../../lib/api";
+import type { CommandError, TextView } from "../../lib/bookTypes";
+import { toCommandError } from "../../lib/errors";
+
+/** The text panel's page-loading state. */
+export interface PageTextHandle {
+  /** The latest page text, or null before the first read or after a page change. */
+  view: TextView | null;
+  /** The last read, listener, or poll failure. */
+  error: CommandError | null;
+  /** Whether a page read is in flight. */
+  loading: boolean;
+  /** Re-read the current page now. */
+  refresh: () => void;
+  /** Apply a fresh view returned by a mutation immediately. */
+  replace: (view: TextView) => void;
+}
+
+/**
+ * Loads one page's text and keeps it fresh: same-instance OCR and text events, window focus and
+ * visibility, and a 2-second poll of the full page revision while visible. Reads only; it never
+ * starts OCR.
+ *
+ * @param root - The book's canonical root.
+ * @param page - The zero-based page to read, or null when no page applies.
+ * @param active - Whether the panel is open and should subscribe and poll.
+ * @returns The latest view, error, loading flag, and a refresh action.
+ */
+export function usePageText(
+  root: string,
+  page: number | null,
+  active: boolean,
+): PageTextHandle {
+  type LoadState = {
+    key: string;
+    view: TextView | null;
+    error: CommandError | null;
+    loading: boolean;
+  };
+  const key = `${root}\u0000${page ?? "none"}\u0000${active ? "1" : "0"}`;
+  const [state, setState] = useState<LoadState>({
+    key: "",
+    view: null,
+    error: null,
+    loading: false,
+  });
+  const shown: LoadState =
+    state.key === key
+      ? state
+      : {
+          key,
+          view: null,
+          error: null,
+          loading: active && page !== null,
+        };
+  const refreshRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    if (!active || page === null) {
+      return;
+    }
+    let cancelled = false;
+    let inFlight = false;
+    let queued: "force" | "poll" | null = null;
+    let lastRevision: string | null = null;
+    let unlisten: Array<() => void> = [];
+
+    const request = async (mode: "force" | "poll") => {
+      if (inFlight) {
+        queued = queued === "force" ? "force" : mode;
+        return;
+      }
+      inFlight = true;
+      try {
+        const next = await readText(root, page);
+        if (cancelled) {
+          return;
+        }
+        if (mode === "poll" && lastRevision !== null && next.pageRevision === lastRevision) {
+          return;
+        }
+        lastRevision = next.pageRevision;
+        setState({ key, view: next, error: null, loading: false });
+      } catch (error_) {
+        if (!cancelled) {
+          const error = toCommandError(error_);
+          setState((previous) =>
+            previous.key === key
+              ? { ...previous, error, loading: false }
+              : { key, view: null, error, loading: false },
+          );
+        }
+      } finally {
+        inFlight = false;
+        if (!cancelled && queued !== null) {
+          const nextMode = queued;
+          queued = null;
+          void request(nextMode);
+        }
+      }
+    };
+
+    const force = () => void request("force");
+    refreshRef.current = force;
+    const safeListen = (promise: Promise<() => void>) => {
+      promise
+        .then((stop) => {
+          if (cancelled) {
+            stop();
+          } else {
+            unlisten.push(stop);
+          }
+        })
+        .catch(() => undefined);
+    };
+    safeListen(
+      onTextChanged((event) => {
+        if (event.root === root && event.page === page) {
+          force();
+        }
+      }),
+    );
+    safeListen(
+      onOcrProgress((event) => {
+        if (event.root === root) {
+          force();
+        }
+      }),
+    );
+    safeListen(
+      onOcrState((event) => {
+        if (event.root === root) {
+          force();
+        }
+      }),
+    );
+    force();
+
+    const onFocus = () => force();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        force();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void request("poll");
+      }
+    }, 2000);
+
+    return () => {
+      cancelled = true;
+      unlisten.forEach((stop) => stop());
+      unlisten = [];
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(timer);
+    };
+  }, [active, key, page, root]);
+
+  const refresh = useCallback(() => refreshRef.current(), []);
+  const replace = useCallback(
+    (next: TextView) => {
+      setState({ key, view: next, error: null, loading: false });
+    },
+    [key],
+  );
+  return {
+    view: shown.view,
+    error: shown.error,
+    loading: shown.loading,
+    refresh,
+    replace,
+  };
+}

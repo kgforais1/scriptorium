@@ -26,7 +26,17 @@ import {
   openBook,
   pageUrl,
   pickFolder,
+  readText,
+  onTextChanged,
   saveProgress,
+  saveText,
+  importText,
+  pickTextFile,
+  restoreText,
+  setTextReviewed,
+  setTextSkipped,
+  repairTextPage,
+  newTextChangeId,
 } from "./api";
 
 const BOOK = { id: "b", title: "B", root: "/r", lastReadPage: 0, saveSeq: 0, pages: [] };
@@ -262,5 +272,97 @@ describe("ocr listeners", () => {
     const event = { root: "/r", seq: 3, state: "finished" };
     listen.mock.calls[0][1]({ payload: event });
     expect(cb).toHaveBeenCalledWith(event);
+  });
+});
+
+describe("text commands and events", () => {
+  it("readText sends { root, page }", async () => {
+    const view = { root: "/r", page: 3 };
+    invoke.mockResolvedValue(view);
+    await expect(readText("/r", 3)).resolves.toBe(view);
+    expect(invoke).toHaveBeenCalledWith("read_text", { root: "/r", page: 3 });
+  });
+
+  it("onTextChanged listens on text-changed, unwraps the payload, and returns unlisten", async () => {
+    const unlisten = vi.fn();
+    listen.mockResolvedValue(unlisten);
+    const cb = vi.fn();
+    await expect(onTextChanged(cb)).resolves.toBe(unlisten);
+    expect(listen.mock.calls[0][0]).toBe("text-changed");
+    const event = { root: "/r", page: 1, revision: "rev", pageRevision: "page:1" };
+    listen.mock.calls[0][1]({ payload: event });
+    expect(cb).toHaveBeenCalledWith(event);
+  });
+});
+
+describe("text mutations", () => {
+  const request = {
+    sourceBase: "none" as const,
+    baseRevision: "rev",
+    changeId: "c1",
+    lines: [{ words: [{ text: "hello", source: null }] }],
+  };
+
+  it("saveText sends root, page, and request", async () => {
+    const view = { root: "/r", page: 0 };
+    invoke.mockResolvedValue(view);
+    await expect(saveText("/r", 0, request)).resolves.toBe(view);
+    expect(invoke).toHaveBeenCalledWith("save_text", { root: "/r", page: 0, request });
+  });
+
+  it("pickTextFile opens a single .txt picker and returns the path or null", async () => {
+    open.mockResolvedValueOnce("/books/a.txt").mockResolvedValueOnce(null);
+    await expect(pickTextFile()).resolves.toBe("/books/a.txt");
+    expect(open).toHaveBeenCalledWith({
+      multiple: false,
+      filters: [{ name: "Text files", extensions: ["txt"] }],
+    });
+    await expect(pickTextFile()).resolves.toBeNull();
+  });
+
+  it("importText sends path, base, change, and null note by default", async () => {
+    invoke.mockResolvedValue({});
+    await importText("/r", 2, "/a.txt", "rev", "c1");
+    expect(invoke).toHaveBeenCalledWith("import_text", {
+      root: "/r",
+      page: 2,
+      path: "/a.txt",
+      baseRevision: "rev",
+      changeId: "c1",
+      note: null,
+    });
+  });
+
+  it("restore, reviewed, skipped, and repair send their arguments", async () => {
+    invoke.mockResolvedValue({});
+    const restore = { baseRevision: "rev", changeId: "c1", historyIndex: 1 };
+    await restoreText("/r", 0, restore);
+    expect(invoke).toHaveBeenCalledWith("restore_text", { root: "/r", page: 0, request: restore });
+    const mutation = { baseRevision: "rev", changeId: "c2" };
+    await setTextReviewed("/r", 0, true, mutation);
+    expect(invoke).toHaveBeenCalledWith("set_text_reviewed", {
+      root: "/r",
+      page: 0,
+      reviewed: true,
+      request: mutation,
+    });
+    await setTextSkipped("/r", 0, false, mutation);
+    expect(invoke).toHaveBeenCalledWith("set_text_skipped", {
+      root: "/r",
+      page: 0,
+      skipped: false,
+      request: mutation,
+    });
+    await repairTextPage("/r", 0, "invalid:abc", "r1");
+    expect(invoke).toHaveBeenCalledWith("repair_text_page", {
+      root: "/r",
+      page: 0,
+      baseRevision: "invalid:abc",
+      changeId: "r1",
+    });
+  });
+
+  it("newTextChangeId is unique", () => {
+    expect(new Set([newTextChangeId(), newTextChangeId(), newTextChangeId()]).size).toBe(3);
   });
 });

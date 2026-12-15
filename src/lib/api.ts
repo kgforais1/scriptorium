@@ -11,6 +11,11 @@ import type {
   OcrStatus,
   ProgressSaved,
   SaveOutcome,
+  TextChangedEvent,
+  TextMutationRequest,
+  TextRestoreRequest,
+  TextSaveRequest,
+  TextView,
 } from "./bookTypes";
 import { toCommandError } from "./errors";
 
@@ -253,4 +258,187 @@ export function onOcrState(cb: (state: OcrStateEvent) => void): Promise<() => vo
       cb(event.payload);
     }),
   );
+}
+
+/**
+ * Reads one page's text state for the text panel.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param page - The zero-based page index.
+ * @returns The page's text, layers, and revisions. Rejects with a command error.
+ */
+export function readText(root: string, page: number): Promise<TextView> {
+  return call<TextView>("read_text", { root, page });
+}
+
+/**
+ * Listens for same-instance text changes.
+ *
+ * @param cb - Called with each `text-changed` payload.
+ * @returns A function that stops listening.
+ */
+export function onTextChanged(
+  cb: (event: TextChangedEvent) => void,
+): Promise<() => void> {
+  return guarded(() =>
+    listen<TextChangedEvent>("text-changed", (event) => {
+      cb(event.payload);
+    }),
+  );
+}
+
+let textChangeCount = 0;
+
+/**
+ * Makes a fresh idempotency id for one text mutation.
+ *
+ * @returns A unique change id.
+ */
+export function newTextChangeId(): string {
+  textChangeCount += 1;
+  return `text-${Date.now().toString(36)}-${loadNonce}-${textChangeCount}`;
+}
+
+/**
+ * Saves edited curator text.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param page - The zero-based page index.
+ * @param request - The save request with the base revision, change id, and lines.
+ * @returns The updated page text. Rejects with a text command error.
+ */
+export function saveText(
+  root: string,
+  page: number,
+  request: TextSaveRequest,
+): Promise<TextView> {
+  return call<TextView>("save_text", { root, page, request });
+}
+
+/**
+ * Opens the text-file picker for Import text.
+ *
+ * @returns The chosen path, or null when cancelled.
+ */
+export function pickTextFile(): Promise<string | null> {
+  return guarded(() =>
+    open({
+      multiple: false,
+      filters: [{ name: "Text files", extensions: ["txt"] }],
+    }),
+  );
+}
+
+/**
+ * Imports a UTF-8 text file as a new curator transcription.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param page - The zero-based page index.
+ * @param path - The chosen `.txt` path.
+ * @param baseRevision - The revision the panel loaded.
+ * @param changeId - Idempotency id.
+ * @param note - Optional extra note; the filename is always included.
+ * @returns The updated page text. Rejects with a text command error.
+ */
+export function importText(
+  root: string,
+  page: number,
+  path: string,
+  baseRevision: string,
+  changeId: string,
+  note: string | null = null,
+): Promise<TextView> {
+  return call<TextView>("import_text", {
+    root,
+    page,
+    path,
+    baseRevision,
+    changeId,
+    note,
+  });
+}
+
+/**
+ * Restores a history revision.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param page - The zero-based page index.
+ * @param request - The restore request.
+ * @returns The updated page text. Rejects with a text command error.
+ */
+export function restoreText(
+  root: string,
+  page: number,
+  request: TextRestoreRequest,
+): Promise<TextView> {
+  return call<TextView>("restore_text", { root, page, request });
+}
+
+/**
+ * Sets or clears the reviewed mark.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param page - The zero-based page index.
+ * @param reviewed - The new reviewed state.
+ * @param request - The base revision and change id.
+ * @returns The updated page text. Rejects with a text command error.
+ */
+export function setTextReviewed(
+  root: string,
+  page: number,
+  reviewed: boolean,
+  request: TextMutationRequest,
+): Promise<TextView> {
+  return call<TextView>("set_text_reviewed", {
+    root,
+    page,
+    reviewed,
+    request,
+  });
+}
+
+/**
+ * Sets or clears the do-not-OCR marker.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param page - The zero-based page index.
+ * @param skipped - The new skip state.
+ * @param request - The base revision and change id.
+ * @returns The updated page text. Rejects with a text command error.
+ */
+export function setTextSkipped(
+  root: string,
+  page: number,
+  skipped: boolean,
+  request: TextMutationRequest,
+): Promise<TextView> {
+  return call<TextView>("set_text_skipped", {
+    root,
+    page,
+    skipped,
+    request,
+  });
+}
+
+/**
+ * Repairs an invalid page file.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param page - The zero-based page index.
+ * @param baseRevision - The `invalid:<hash>` token the panel loaded.
+ * @param changeId - Idempotency id.
+ * @returns The repaired page text. Rejects with a text command error.
+ */
+export function repairTextPage(
+  root: string,
+  page: number,
+  baseRevision: string,
+  changeId: string,
+): Promise<TextView> {
+  return call<TextView>("repair_text_page", {
+    root,
+    page,
+    baseRevision,
+    changeId,
+  });
 }
