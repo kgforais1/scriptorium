@@ -509,8 +509,11 @@ fn snapshot_of(
 ) -> CuratorSnapshot {
     // The snapshot records the state the panel showed: the effective review state, because a
     // later OCR run can invalidate the stored mark without rewriting the layer (M2a's rule).
-    let reviewed = (layer.reviewed == Some(true))
-        .then(|| page.is_some_and(|page| effective_reviewed(page, layer)));
+    // An explicit unreviewed flag is preserved as-is.
+    let reviewed = match layer.reviewed {
+        Some(true) => Some(page.is_some_and(|page| effective_reviewed(page, layer))),
+        other => other,
+    };
     CuratorSnapshot {
         text: layer.text.clone().unwrap_or_default(),
         lines: layer.lines.clone().unwrap_or_default(),

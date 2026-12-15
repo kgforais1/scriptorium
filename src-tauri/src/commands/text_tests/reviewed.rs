@@ -269,6 +269,50 @@ fn a_history_snapshot_records_the_effective_reviewed_state() {
 }
 
 #[test]
+fn a_history_snapshot_preserves_an_explicit_unreviewed_flag() {
+    let book = TextBook::new("reviewed-history-explicit-false", 2);
+    write_status(&book, 0, Entry::Pending);
+    // A layer that was explicitly stored as unreviewed snapshots as Some(false), not None.
+    write_reviewed_page(
+        &book,
+        "2026-12-14T02:00:00Z",
+        "run-2",
+        "old text",
+        json!({
+            "format": "curator-v1",
+            "updatedAt": "2026-12-14T01:00:00Z",
+            "reviewed": false,
+            "lastChangeId": "c-review",
+        }),
+    );
+    let read = read_text_core(&book.0, 0).unwrap();
+    assert!(
+        !read.curator.as_ref().is_some_and(|layer| layer.reviewed),
+        "the stored flag already reads as unreviewed"
+    );
+    let jobs = test_jobs();
+    let saved = save_text_core(
+        &jobs,
+        &book.0,
+        0,
+        &save_req(
+            CuratorSourceBase::None,
+            &read.base_revision,
+            "c-edit",
+            vec![vec![("edited", None)]],
+        ),
+    )
+    .unwrap();
+    let history = &saved.view.curator.as_ref().unwrap().history;
+    assert_eq!(history.len(), 1);
+    assert_eq!(
+        history[0].reviewed,
+        Some(false),
+        "an explicit unreviewed flag snapshots as Some(false), not None"
+    );
+}
+
+#[test]
 fn a_history_snapshot_keeps_a_reviewed_state_the_mark_still_covers() {
     let book = TextBook::new("reviewed-history-effective-kept", 2);
     write_status(&book, 0, Entry::Pending);
