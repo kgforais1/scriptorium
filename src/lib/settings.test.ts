@@ -53,6 +53,9 @@ describe("text settings", () => {
     expect(textSettingsKey("C:\\Books\\A\\", "one")).toBe(
       textSettingsKey("C:/Books/A", "one"),
     );
+    expect(textSettingsKey("\\\\server\\share\\book", "one")).toBe(
+      textSettingsKey("//server/share/book", "one"),
+    );
     const store = memoryStorage();
     const settings = { ...DEFAULT_TEXT_SETTINGS, open: true };
     saveTextSettings("/tmp/A\\B", "one", settings, store);

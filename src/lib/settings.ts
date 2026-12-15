@@ -47,12 +47,12 @@ function clampThreshold(value: unknown): number {
 /**
  * The storage-safe form of a canonical package root.
  *
- * Only a Windows root (a drive letter, then a separator) has its backslashes read as path
- * separators. On POSIX a backslash is an ordinary file-name character, so `/tmp/A\B` and
- * `/tmp/A/B` are different packages and must keep different keys.
+ * Only a Windows root (a drive letter, then a separator, or a UNC `\\server\share` prefix)
+ * has its backslashes read as path separators. On POSIX a backslash is an ordinary file-name
+ * character, so `/tmp/A\B` and `/tmp/A/B` are different packages and must keep different keys.
  */
 function canonicalRoot(root: string): string {
-  const isWindows = /^[A-Za-z]:[\\/]/.test(root);
+  const isWindows = /^[A-Za-z]:[\\/]/.test(root) || root.startsWith("\\\\");
   let canonical = isWindows ? root.split("\\").join("/") : root;
   while (canonical.endsWith("/")) {
     canonical = canonical.slice(0, -1);
