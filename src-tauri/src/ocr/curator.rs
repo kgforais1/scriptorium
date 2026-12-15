@@ -290,6 +290,10 @@ pub(crate) fn curator_state(page: &Value) -> Result<CuratorState, String> {
 }
 
 /// The curator skip marker, if a new-shape layer exists.
+///
+/// Legacy open objects have no skip semantics; a legacy index skip lives in `index.json` and
+/// is retained by rebuild and migrated on save/repair (repair also carries a legacy
+/// `skipped: true` into the new marker).
 pub(crate) fn skipped_marker(page: &Value) -> Option<bool> {
     match curator_state(page).ok()? {
         CuratorState::New(layer) => layer.skipped,

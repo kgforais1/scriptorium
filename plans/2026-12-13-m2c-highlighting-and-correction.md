@@ -293,7 +293,7 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
 
 ### Phase 1: schema, store, legacy data, locks, and repair
 
-- [ ] Define the `curator` layer in `docs/book-format.md` and the v1 schema: the new shape carries
+- [x] Define the `curator` layer in `docs/book-format.md` and the v1 schema: the new shape carries
       `format: "curator-v1"` and strictly validates `text`, `lines[]` with
       `text`/`bbox`/`words[]` (`text`/`bbox`), `updatedAt`, `reviewed`, `reviewedAt`, `skipped`,
       `lastChangeId`, bounded `history[]`, the `repair` receipt, and the optional open `legacy`
@@ -301,37 +301,37 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
       for the new shape. Objects without the marker take an open legacy fallback that accepts any
       field types. `history[]` snapshots are new-shape only; `legacy` is not part of the cap.
       Document `ocr/repair-backups/`; no `formatVersion` bump.
-- [ ] Read, validate, and write the layer in `ocr/curator.rs` and the `store.rs` hooks: strict new-shape validation; legacy
+- [x] Read, validate, and write the layer in `ocr/curator.rs` and the `store.rs` hooks: strict new-shape validation; legacy
       objects with any field types (a string `text` becomes text-only with synthesized null-box
       lines; other legacy objects are metadata-only/unknown) and upgrade on first save preserving
       the legacy object in `legacy`; metadata-only layers; published-text precedence; skip
       semantics; history cap; atomic writes; leave `ocr`/`pdf` untouched.
-- [ ] Implement the word-box mapping and save-request validation in `ocr/curator/boxes.rs` (`sourceBase`, source groups,
+- [x] Implement the word-box mapping and save-request validation in `ocr/curator/boxes.rs` (`sourceBase`, source groups,
       tokenization, split/merge/insert/duplicate/reorder, overlapping/rejected groups, cross-line
       groups, line boxes, rounding, nulls, legacy synthetic lines); tests for every case.
-- [ ] Implement all mutations (save, import, restore, reviewed, skip, repair) in `ocr/curator.rs` with revision
+- [x] Implement all mutations (save, import, restore, reviewed, skip, repair) in `ocr/curator.rs` with revision
       tokens (`updatedAt`, `legacy:<hash>`, `invalid:<hash>`, `""`), `lastChangeId` checked before
       the base, conflict/idempotency, text-clears-reviewed, and metadata-only retention.
-- [ ] Add the text command surface in `commands/text.rs` (read/save/import/restore/reviewed/skip/
+- [x] Add the text command surface in `commands/text.rs` (read/save/import/restore/reviewed/skip/
       repair), typed `Busy`/`Conflict`/`RepairRequired` results, registration, and tests.
-- [ ] Refactor `OcrJobs::start` to take `ocr/.job.lock` non-blocking before the per-book mutex,
+- [x] Refactor `OcrJobs::start` to take `ocr/.job.lock` non-blocking before the per-book mutex,
       matching all curator mutations; preserve same-process join/recheck; tests for a fresh start
       versus a mutation and a second-process race.
-- [ ] Job integration: `write_page` rechecks `curator.skipped == true` under its write lock before
+- [x] Job integration: `write_page` rechecks `curator.skipped == true` under its write lock before
       writing/recording Done; active-run skip/unskip returns `Busy`; ordinary and forced runs skip
       skipped pages; `skipped: false` means unskip; text mutations update/invalidate `withText`
       and the index summary under the lock.
-- [ ] Legacy skip: retain an `ocr/index.json` skipped entry when the page has no marker; migrate
+- [x] Legacy skip: retain an `ocr/index.json` skipped entry when the page has no marker; migrate
       it on the next curator save/repair; clearing a skip invalidates the cache and makes the page
       pending.
-- [ ] Invalid page repair: back up the raw file; salvage valid layers, legacy curator text, and
+- [x] Invalid page repair: back up the raw file; salvage valid layers, legacy curator text, and
       legacy-skip state; when nothing is salvageable, write a valid metadata-only curator layer
       with `repair` receipt and `lastChangeId` instead of deleting; clear/replace the cached
       invalid-page failure so a missing/stale OCR layer rebuilds as Pending (not the preserved
       `Failed { afterRunId: None }`); malformed base `invalid:<hash>`; repeated `changeId`
       idempotent; a salvaged current OCR layer is Done, a legacy-skipped page stays skipped, and
       Recognise text again forces a fresh OCR; tests including the exact cached-failure state.
-- [ ] Tests: round-trip, legacy type variants (including a valid legacy `updatedAt` token),
+- [x] Tests: round-trip, legacy type variants (including a valid legacy `updatedAt` token),
       synthetic legacy lines, `legacy` preserved after history pruning, base tokens, paragraph
       break, metadata-only, skip/unskip with existing text, `skipped: false`, legacy skip, stale
       conflict, idempotent retry, history cap, repair with/without salvage, current vs stale OCR,
@@ -339,58 +339,58 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
 
 ### Phase 2: read-only text panel, confidence highlighting, and refresh
 
-- [ ] Add **Show text** to the existing Text menu; open a side panel beside the book with the
+- [x] Add **Show text** to the existing Text menu; open a side panel beside the book with the
       current spread's two pages as tabs; read-only/busy while OCR runs.
-- [ ] Show the published text, with an **Original OCR** view that exposes stored words and `conf`;
+- [x] Show the published text, with an **Original OCR** view that exposes stored words and `conf`;
       empty plates, failed pages, invalid page files, and legacy text have explicit states.
-- [ ] Add the per-package **Highlight uncertain words** control, off by default. When enabled, the
+- [x] Add the per-package **Highlight uncertain words** control, off by default. When enabled, the
       slider starts at 0.9313 and highlights words with `conf < threshold` in the Original OCR
       view; show the flagged count and percentage.
-- [ ] Re-render the panel when the slider moves; never call an OCR command. Persist the setting
+- [x] Re-render the panel when the slider moves; never call an OCR command. Persist the setting
       per package in `localStorage`, keyed by the canonical package root plus the book id.
-- [ ] Subscribe to the same-instance `ocr-progress`, `ocr-state`, and `text-changed` events;
+- [x] Subscribe to the same-instance `ocr-progress`, `ocr-state`, and `text-changed` events;
       refetch on progress/completion, same-instance saves, and window focus/visibility; poll the
       current page's full page revision (all layers) every 2 seconds while visible for another app
       instance. A panel opened during OCR updates when the page finishes, and another instance's
       OCR replacement changes the OCR part of the page revision and triggers a refetch. Tests
       cover event, focus, poll (including OCR replacement), and completion paths; Tauri events are
       not claimed to cross processes.
-- [ ] Accessibility: highlight with a colour plus underline, a legend, keyboard reachability, and
+- [x] Accessibility: highlight with a colour plus underline, a legend, keyboard reachability, and
       labels that do not rely on colour alone.
-- [ ] Frontend tests for threshold filtering, the no-OCR guarantee, per-package persistence,
+- [x] Frontend tests for threshold filtering, the no-OCR guarantee, per-package persistence,
       empty/invalid states, same-instance events, focus refresh, the 2-second full-page revision
       poll (including another process's OCR replacement), busy, and keyboard/focus behavior.
 
 ### Phase 3: editing, import, history, reviewed, skip, and repair UI
 
-- [ ] Add **Edit** mode for the curator text with a word/line editor that tracks source groups
+- [x] Add **Edit** mode for the curator text with a word/line editor that tracks source groups
       and references: edit words and line breaks (split, merge, add, remove, duplicate, reorder),
       reject overlapping non-identical groups, allow cross-line groups via the union, send
       `sourceBase`/`source`/`baseRevision`/`changeId`, and show the computed boxes; paragraph
       breaks are explicit empty lines. Legacy text loads as synthesized null-box lines. PDF text
       stays view-only; a new transcription/import is allowed with null boxes.
-- [ ] Add **Import text…** (UTF-8 `.txt` up to 1 MiB, CRLF/CR normalized, blank lines as
+- [x] Add **Import text…** (UTF-8 `.txt` up to 1 MiB, CRLF/CR normalized, blank lines as
       paragraph breaks) with `sourceBase: "none"` and null boxes; allowed on engine-failed,
       OCR-empty, and PDF-only pages with a valid or missing file; an invalid page file returns
       `RepairRequired` until repaired; history note with the filename; reviewed cleared;
       conflict/idempotent/lock rules.
-- [ ] Add **History**: list the bounded revisions (20 revisions or 256 KB, pruning oldest first)
+- [x] Add **History**: list the bounded revisions (20 revisions or 256 KB, pruning oldest first)
       with timestamps and optional notes; **Restore** a revision; restore is a text mutation and
       clears reviewed; keep the OCR original visible and never overwrite it.
-- [ ] Add optimistic mutations for save/import/restore/reviewed/skip: stale `baseRevision` is a
+- [x] Add optimistic mutations for save/import/restore/reviewed/skip: stale `baseRevision` is a
       `Conflict { current }` with reload/discard; duplicate `changeId` is idempotent; text clears
       reviewed; metadata ops do not change text.
-- [ ] Add **Mark reviewed** / clear, with `reviewedAt`, and **Do not OCR this page** / clear, with
+- [x] Add **Mark reviewed** / clear, with `reviewedAt`, and **Do not OCR this page** / clear, with
       `curator.skipped`; skipping never clears existing text. Clearing invalidates the cached
       skip and makes the page pending so OCR can resume; the job honors both.
-- [ ] Add **Repair page file** for a failed invalid page: confirmation, backup path, salvage or
+- [x] Add **Repair page file** for a failed invalid page: confirmation, backup path, salvage or
       a metadata-only repair receipt with `lastChangeId` (never delete the only record), a
       salvaged current OCR layer Done, missing/stale OCR Pending, legacy-skipped stays skipped,
       Recognise text again for a forced fresh OCR, retry idempotency, and refresh. Tests cover the
       UI and command.
-- [ ] Ensure an OCR re-run never touches the curator layer, and a page marked skipped is not
+- [x] Ensure an OCR re-run never touches the curator layer, and a page marked skipped is not
       OCRed even with a forced run; `withText`/status refresh after edits.
-- [ ] Rust and frontend tests for edit/save, word-box mapping (unchanged, corrected, duplicate,
+- [x] Rust and frontend tests for edit/save, word-box mapping (unchanged, corrected, duplicate,
       reordered, inserted, split, merged, overlapping rejection, cross-line, line split/merge,
       paragraph break, rounding), legacy synthetic lines, import (engine-failed, OCR-empty,
       PDF-only, invalid-failed RepairRequired), history/restore, reviewed, skip/unskip,
@@ -399,10 +399,10 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
 
 ### Phase 4: integration, docs, and close-out
 
-- [ ] Add user docs: view/review, enable highlighting, adjust sensitivity, edit/import, restore,
+- [x] Add user docs: view/review, enable highlighting, adjust sensitivity, edit/import, restore,
       mark reviewed, skip/unskip, repair a page, PDF text is view-only and a new transcription is
       allowed; explain that highlighting only marks words the engine wrote.
-- [ ] Add developer docs for the curator schema/legacy compatibility, word-box mapping, lock
+- [x] Add developer docs for the curator schema/legacy compatibility, word-box mapping, lock
       order, repair backups, commands/events, and M2b integration.
 - [ ] Run the manual check on a few preserved Dulac pages (and a PDF fixture): view, change the
       slider, confirm no OCR runs, edit/split/merge, import to an engine-failed/empty/PDF-only
