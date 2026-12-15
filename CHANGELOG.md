@@ -10,6 +10,8 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- A text panel beside the book (**Text → Show text**) shows published text and an **Original OCR** view with per-word confidence. Optional, per-book **Highlight uncertain words** starts at confidence 0.9313, shows flagged counts and percentages, marks words with colour and underline, and re-renders stored confidence without running OCR.
+- You can correct text in the panel (edit, split, merge, add, remove, duplicate, reorder words and line breaks), import a UTF-8 `.txt` up to 1 MiB, restore from bounded history, mark pages reviewed, skip or allow OCR, and repair malformed page files with a backup and receipt. Corrections never overwrite the OCR layer.
 - The app bundle now includes the Tesseract OCR sidecar and its English language data.
 - Books are recognised automatically after import. The reader header shows progress, "Stopping…", "Text ready" (with a failed-page count), "Text incomplete, N pages left", "Reading text in another window", or why recognition is unavailable, and a **Text** menu offers **Recognise text again**, **Stop**, and **Resume**. Opening an existing book does not start OCR; **Resume** runs its unfinished pages.
 - You can now make a book from a PDF. Choose a folder that holds the PDF, alone or with images. Each page of the PDF becomes one page of the book, drawn at up to 300 DPI, and the PDF itself is kept with the book. Any text in the PDF is saved for search later. Password-protected PDFs are refused with a clear message, and a book may have at most 100000 pages.

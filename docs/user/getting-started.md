@@ -1,6 +1,6 @@
 # Getting started with Scriptorium
 
-Last reviewed: 2026-11-01
+Last reviewed: 2026-12-14
 
 Scriptorium turns a folder of scanned pages into a virtual book. You open the book on a
 wooden desk and turn its pages like a real one. This guide is for curators who make books and
@@ -122,8 +122,9 @@ copying. Recognition runs in the background. The header can say:
 - "Text recognition unavailable" — the engine could not start or a page could not be
   written; the message gives the reason.
 
-The **Text** menu offers **Stop**, **Resume**, and **Recognise text again**. Opening an existing
-book does not start recognition; use **Resume** for pages that have not been read.
+The **Text** menu offers **Show text**, **Stop**, **Resume**, and **Recognise text again**.
+Opening an existing book does not start recognition; use **Resume** for pages that have not been
+read.
 
 Recognised text is good on ordinary printed prose and weaker on:
 
@@ -131,11 +132,51 @@ Recognised text is good on ordinary printed prose and weaker on:
 - faint captions under plates;
 - languages other than English.
 
-Recognition can also leave a word out entirely, and a later highlighting feature can only mark
-words the engine wrote, so it cannot show a missing one. This release stores the text but does
-not display it; search and a text view arrive in a later release. When that view arrives, compare
-the page with its scan when the text matters. Corrections are planned for a later release; for
-now you can recognise the text again.
+Recognition can also leave a word out entirely. Highlighting can only mark words the engine
+wrote, so it cannot show a missing one. Compare the page with its scan when the text matters.
+
+## View and review the text
+
+Choose **Show text** from the **Text** menu to open a panel beside the book. The panel shows the
+pages of the current spread as tabs. **Published** shows the text a reader would see: your
+corrected text when one exists, otherwise the original OCR text, otherwise text from a PDF. PDF
+text is view-only; you can still type a new transcription or import one.
+
+**Original OCR** shows the words the engine wrote, with their stored confidence. Highlighting is
+off by default and is set per book (per package folder). Turn on **Highlight uncertain words** to
+show a slider starting at 0.9313 and a count and percentage of flagged words. Words with
+confidence below the slider value are tinted and underlined, and each flagged word says so in its
+label as well as its colour. Moving the slider re-renders the stored confidence; it never runs
+recognition again. The panel is read-only while recognition is running and updates when a page
+finishes, when you change text in this window, or when another window changes the book.
+
+### Edit or import text
+
+Choose **Edit** to work on the page's words and lines. **Split** divides a word in two and
+divides its source box; **Merge** joins a word with the next one. You can also duplicate a word
+(a duplicate starts with no source box), remove it, move it left or right, add words, and add or
+remove line breaks and paragraph breaks. **Save** computes word boxes from the words' source
+positions; imported or brand-new words have no box. **Cancel** leaves the original text alone.
+
+**Import text…** reads a UTF-8 `.txt` file up to 1 MiB and saves it as a new transcription with
+no word boxes. Blank lines become paragraph breaks. A page whose file is damaged must be repaired
+before you can edit or import into it.
+
+Each text change adds the previous version to **History**, keeping the 20 most recent revisions
+(up to 256 KB). **Restore** brings a revision back and clears its reviewed mark. **Mark reviewed**
+records that you checked the page; any later text change clears it. **Do not OCR this page**
+keeps recognition from touching the page on future runs and never hides existing text;
+**Allow OCR** clears the skip and makes the page pending for the next run. **Recognise text
+again** still skips pages marked Do not OCR.
+
+### Repair an invalid page file
+
+If a page file is malformed, the panel says so and offers **Repair page file**. Confirm to copy
+the raw file to the book's `ocr/repair-backups/` folder first. Repair keeps any valid OCR, PDF,
+and curator layers; if nothing can be kept it writes a valid metadata-only page with a repair
+receipt and last change id instead of deleting the record. The backup path is shown after
+repair. Repair does not run OCR: a current OCR layer stays done, and a missing or stale one
+becomes pending for the next run.
 
 ## Where your books live
 
