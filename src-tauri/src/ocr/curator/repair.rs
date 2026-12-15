@@ -103,6 +103,44 @@ fn salvage(raw: &[u8]) -> Salvage {
     out
 }
 
+fn backup_file_name(backup_base: &str, attempt: u32) -> String {
+    if attempt == 0 {
+        format!("{backup_base}.json")
+    } else {
+        format!("{backup_base}-{attempt}.json")
+    }
+}
+
+/// Write the raw bytes to one backup path and make them durable: fsync the file, then the
+/// backup directory entry that names it, then the `ocr/` entry that names a new backup
+/// directory. A failure removes the partial file and leaves the invalid page untouched.
+fn finish_backup(
+    path: &Path,
+    relative: String,
+    backup_dir: &Path,
+    ocr_dir: &Path,
+    mut file: std::fs::File,
+    raw: &[u8],
+) -> Result<String, CuratorError> {
+    if let Err(error) = file.write_all(raw) {
+        let _ = std::fs::remove_file(path);
+        return Err(storage(path, &error));
+    }
+    if let Err(error) = file.sync_all() {
+        let _ = std::fs::remove_file(path);
+        return Err(storage(path, &error));
+    }
+    if let Err(error) = sync_dir(backup_dir) {
+        let _ = std::fs::remove_file(path);
+        return Err(storage(backup_dir, &error));
+    }
+    if let Err(error) = sync_dir(ocr_dir) {
+        let _ = std::fs::remove_file(path);
+        return Err(storage(ocr_dir, &error));
+    }
+    Ok(relative)
+}
+
 fn backup_raw(
     root: &Path,
     page: usize,
@@ -112,44 +150,22 @@ fn backup_raw(
 ) -> Result<String, CuratorError> {
     let backup_base = format!("{}-{stamp}", numbered(page, page_count));
     let backup_dir = root.join("ocr/repair-backups");
+    let ocr_dir = root.join("ocr");
     std::fs::create_dir_all(&backup_dir).map_err(|error| storage(&backup_dir, &error))?;
     let mut attempt = 0u32;
     loop {
-        let name = if attempt == 0 {
-            format!("{backup_base}.json")
-        } else {
-            format!("{backup_base}-{attempt}.json")
-        };
-        let relative = format!("ocr/repair-backups/{name}");
+        let relative = format!(
+            "ocr/repair-backups/{}",
+            backup_file_name(&backup_base, attempt)
+        );
         let path = root.join(&relative);
         match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&path)
         {
-            Ok(mut file) => {
-                if let Err(error) = file.write_all(raw) {
-                    let _ = std::fs::remove_file(&path);
-                    return Err(storage(&path, &error));
-                }
-                // The page is only replaced once the raw backup is durable: fsync the backup
-                // contents, then the directory entry that names it.
-                if let Err(error) = file.sync_all() {
-                    let _ = std::fs::remove_file(&path);
-                    return Err(storage(&path, &error));
-                }
-                if let Err(error) = sync_dir(&backup_dir) {
-                    let _ = std::fs::remove_file(&path);
-                    return Err(storage(&backup_dir, &error));
-                }
-                // A newly created `repair-backups` also needs its own entry in `ocr/` durable,
-                // or a crash can lose the directory that names the raw backup. The page is only
-                // replaced once this succeeds, so a failure leaves the invalid file untouched.
-                if let Err(error) = sync_dir(&root.join("ocr")) {
-                    let _ = std::fs::remove_file(&path);
-                    return Err(storage(&root.join("ocr"), &error));
-                }
-                return Ok(relative);
+            Ok(file) => {
+                return finish_backup(&path, relative, &backup_dir, &ocr_dir, file, raw);
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 attempt += 1;

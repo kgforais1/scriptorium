@@ -74,7 +74,7 @@ export function usePageText(
   const readEpoch = useRef<{ key: string; epoch: number } | null>(null);
 
   const epochFor = (sessionKey: string) => {
-    if (readEpoch.current === null || readEpoch.current.key !== sessionKey) {
+    if (readEpoch.current?.key !== sessionKey) {
       readEpoch.current = { key: sessionKey, epoch: 0 };
     }
     return readEpoch.current.epoch;
