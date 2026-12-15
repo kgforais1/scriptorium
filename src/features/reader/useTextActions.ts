@@ -119,6 +119,7 @@ export function useTextActions(params: {
       saveText(root, page, {
         sourceBase: draft.sourceBase,
         baseRevision: draft.baseRevision,
+        ocrRevision: draft.baseOcrRevision,
         changeId,
         lines: toSaveLines(draft.lines),
       }),

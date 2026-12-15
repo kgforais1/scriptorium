@@ -85,12 +85,18 @@ pub(crate) enum PageRead {
     Invalid(String),
 }
 
-/// Read one page file. Only an I/O error other than "not found" is an error.
+/// Read one page file. Only an I/O error other than "not found" is an error. Bytes that are
+/// not UTF-8 are an invalid page, not an error, so the panel shows `invalidReason` and the
+/// repair path can back up and replace the raw file.
 pub(crate) fn read_page(path: &Path) -> Result<PageRead, BookError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(PageRead::Missing),
         Err(e) => return Err(io_error(path, &e)),
+    };
+    let text = match String::from_utf8(bytes) {
+        Ok(t) => t,
+        Err(e) => return Ok(PageRead::Invalid(format!("not UTF-8 text ({e})"))),
     };
     let value: Value = match serde_json::from_str(&text) {
         Ok(v) => v,

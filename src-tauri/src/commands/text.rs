@@ -5,11 +5,11 @@ use super::ocr::OcrStatusView;
 use super::session::canonical_key;
 use crate::book_format::BookMeta;
 use crate::library::command_error::CommandError;
-use crate::library::load::load_book;
+use crate::library::load::{load_book, parse_meta, read_meta_text};
 use crate::library::sweep::{try_lock_dir, TryLock, JOB_LOCK};
 use crate::library::{now_rfc3339, BookError};
 use crate::ocr::curator::{
-    curator_revision, curator_state, invalid_revision, legacy_text, page_revision,
+    curator_revision, curator_state, invalid_revision, legacy_text, ocr_revision, page_revision,
     repair_page_file, restore_curator, restore_curator_inheriting, save_curator_text,
     save_curator_text_inheriting, set_curator_reviewed, set_curator_reviewed_inheriting,
     set_curator_skipped, skipped_marker, synthesised_lines, CuratorError, CuratorLine,
@@ -217,6 +217,8 @@ pub struct TextView {
     pub curator: Option<TextLayerView>,
     /// The raw OCR layer with words and confidence, when present.
     pub ocr: Option<Value>,
+    /// The OCR layer revision the draft's `sourceBase: "ocr"` keys were drafted against.
+    pub ocr_revision: String,
     /// The PDF text layer, when present.
     pub pdf_text: Option<String>,
     /// Why the page file is invalid, when it is.
@@ -282,6 +284,7 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
             published_text: None,
             curator: None,
             ocr: None,
+            ocr_revision: String::new(),
             pdf_text: None,
             invalid_reason: None,
         }),
@@ -295,6 +298,7 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
                 published_text: None,
                 curator: None,
                 ocr: None,
+                ocr_revision: String::new(),
                 pdf_text: None,
                 invalid_reason: Some(reason),
             })
@@ -351,6 +355,7 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
             };
             let layers = value.get("layers");
             let ocr = layers.and_then(|layers| layers.get("ocr")).cloned();
+            let ocr_revision = ocr_revision(&value);
             let pdf_text = layers
                 .and_then(|layers| layers.get("pdf"))
                 .and_then(|pdf| pdf.get("text"))
@@ -365,6 +370,7 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
                 published_text: published,
                 curator,
                 ocr,
+                ocr_revision,
                 pdf_text,
                 invalid_reason: None,
             })
@@ -372,14 +378,22 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
     }
 }
 
+/// Read a page's `meta.json` without re-checking every page image and original file. The
+/// schema and `BookMeta::validate` still run, so the page count stays safe for locating the
+/// page file; the read-only panel polls this every 2 seconds and must not hash whole books.
+fn light_meta(key: &Path) -> Result<BookMeta, TextCommandError> {
+    let text = read_meta_text(&key.join("meta.json")).map_err(TextCommandError::from_book)?;
+    parse_meta(&text).map_err(TextCommandError::from_book)
+}
+
 /// Read a page's text state.
 fn read_text_core(root: &Path, page: usize) -> Result<TextView, TextCommandError> {
     let key = canonical_key(root).map_err(TextCommandError::from_book)?;
-    let loaded = load_book(&key).map_err(TextCommandError::from_book)?;
-    if page >= loaded.meta.pages.len() {
+    let meta = light_meta(&key)?;
+    if page >= meta.pages.len() {
         return Err(TextCommandError::invalid("page out of range"));
     }
-    view_at(&key, page, &loaded.meta)
+    view_at(&key, page, &meta)
 }
 
 fn update_index_after_text(
@@ -640,6 +654,7 @@ fn import_text_core(
     let request = CuratorSaveRequest {
         source_base: CuratorSourceBase::None,
         base_revision: base_revision.to_string(),
+        ocr_revision: None,
         change_id: change_id.to_string(),
         lines,
         note: Some(import_note),

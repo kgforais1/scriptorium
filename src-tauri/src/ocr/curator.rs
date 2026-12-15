@@ -235,6 +235,11 @@ pub(crate) struct CuratorSaveRequest {
     pub source_base: CuratorSourceBase,
     /// The curator revision the editor loaded, or `""` when none.
     pub base_revision: String,
+    /// The OCR layer revision ([`ocr_revision`]) the editor loaded, for `sourceBase: "ocr"`.
+    /// Omitted is read as `""`, so a save against an existing OCR layer it did not name is a
+    /// conflict rather than a silent remapping.
+    #[serde(default)]
+    pub ocr_revision: Option<String>,
     /// Idempotency id for this save.
     pub change_id: String,
     /// The edited lines.
@@ -317,6 +322,16 @@ pub(crate) fn curator_revision(page: &Value) -> Result<Option<String>, String> {
         CuratorState::Missing => None,
         other => Some(state_revision(&other)),
     })
+}
+
+/// The OCR layer identity a draft's source keys were drafted against: `ocr:<sha256>` of the
+/// layer's canonical JSON, or `""` when the page has no OCR layer. A re-OCR changes it, so a
+/// save with `sourceBase: "ocr"` conflicts instead of resolving keys against new boxes.
+pub(crate) fn ocr_revision(page: &Value) -> String {
+    match page.get("layers").and_then(|layers| layers.get("ocr")) {
+        Some(layer) => format!("ocr:{}", sha256_hex(&canonical(layer))),
+        None => String::new(),
+    }
 }
 
 /// The full page revision (all layers) used by panels to notice any external change.
@@ -569,6 +584,12 @@ pub(crate) fn save_curator_text_inheriting(
     let (page, state, done) = begin_mutation(path, &request.base_revision, &request.change_id)?;
     if let Some(done) = done {
         return Ok(done);
+    }
+    if request.source_base == CuratorSourceBase::Ocr {
+        let current = page.as_ref().map(ocr_revision).unwrap_or_default();
+        if request.ocr_revision.as_deref().unwrap_or_default() != current {
+            return Err(conflict(&state));
+        }
     }
     let base = boxes::base_lines(&state, request.source_base, page.as_ref())?;
     let lines = boxes::map_lines(

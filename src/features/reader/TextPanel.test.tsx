@@ -92,6 +92,7 @@ function textView(overrides: Partial<TextView> = {}): TextView {
     page: 0,
     pageRevision: "page:1",
     baseRevision: "rev-1",
+    ocrRevision: "ocr:token-1",
     publishedText: "Hello world",
     curator: null,
     ocr: null,
@@ -562,6 +563,7 @@ describe("TextPanel editing and mutations", () => {
     expect(api.saveText).toHaveBeenCalledWith("/r", 0, {
       sourceBase: "ocr",
       baseRevision: "rev-1",
+      ocrRevision: "ocr:token-1",
       changeId: "change-1",
       lines: [
         {

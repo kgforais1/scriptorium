@@ -299,6 +299,7 @@ describe("text mutations", () => {
   const request = {
     sourceBase: "none" as const,
     baseRevision: "rev",
+    ocrRevision: "",
     changeId: "c1",
     lines: [{ words: [{ text: "hello", source: null }] }],
   };

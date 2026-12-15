@@ -1,5 +1,5 @@
 //! Curator layer tests: legacy fallback, word boxes, mutations, history, and skip rebuilds.
-// policy:file-size allow=1000 reason=curator schema, boxes, history, and skip tests share one fixture
+// policy:file-size allow=990 reason=curator schema, boxes, history, and skip tests share one fixture
 
 use super::curator::*;
 use super::engine::{EngineId, StoredLine, StoredWord};
@@ -111,6 +111,7 @@ fn save_req(
     CuratorSaveRequest {
         source_base,
         base_revision: base_revision.into(),
+        ocr_revision: None,
         change_id: change_id.into(),
         lines: lines
             .into_iter()
@@ -126,6 +127,24 @@ fn save_req(
             .collect(),
         note: None,
     }
+}
+
+/// The page's current OCR layer revision, as a save with `sourceBase: "ocr"` must declare it.
+fn ocr_token(book: &Book) -> String {
+    let page: Value = serde_json::from_str(&std::fs::read_to_string(book.page()).unwrap()).unwrap();
+    ocr_revision(&page)
+}
+
+/// A `sourceBase: "ocr"` save drafted against the page's current OCR layer.
+fn save_req_ocr(
+    book: &Book,
+    base_revision: &str,
+    change_id: &str,
+    lines: SaveLines<'_>,
+) -> CuratorSaveRequest {
+    let mut req = save_req(CuratorSourceBase::Ocr, base_revision, change_id, lines);
+    req.ocr_revision = Some(ocr_token(book));
+    req
 }
 
 fn mutation(base_revision: &str, change_id: &str) -> CuratorMutation {
@@ -223,8 +242,8 @@ fn saved_book(name: &str) -> (Book, CuratorWrite) {
             vec![word("three", [0.1, 0.4, 0.3, 0.1])],
         ),
     ]);
-    let req = save_req(
-        CuratorSourceBase::Ocr,
+    let req = save_req_ocr(
+        &book,
         "",
         "c1",
         vec![
@@ -260,8 +279,8 @@ fn save_from_ocr_computes_boxes() {
 #[test]
 fn save_retry_is_idempotent_and_edit_keeps_history() {
     let (book, first) = saved_book("save-retry");
-    let req = save_req(
-        CuratorSourceBase::Ocr,
+    let req = save_req_ocr(
+        &book,
         "",
         "c1",
         vec![
@@ -328,8 +347,8 @@ fn word_boxes_split_merge_groups_and_cross_line() {
             vec![word("gamma", [0.1, 0.3, 0.3, 0.1])],
         ),
     ]);
-    let req = save_req(
-        CuratorSourceBase::Ocr,
+    let req = save_req_ocr(
+        &book,
         "",
         "c1",
         vec![
@@ -564,37 +583,22 @@ fn source_base_and_group_validation() {
     )]);
     let bad_key = save_curator_text(
         &book.page(),
-        &save_req(
-            CuratorSourceBase::Ocr,
-            "",
-            "c2",
-            vec![vec![("b", Some(vec![[9, 9]]))]],
-        ),
+        &save_req_ocr(&book, "", "c2", vec![vec![("b", Some(vec![[9, 9]]))]]),
     );
     assert!(matches!(bad_key, Err(CuratorError::Invalid(_))));
     let whitespace = save_curator_text(
         &book.page(),
-        &save_req(CuratorSourceBase::Ocr, "", "c3", vec![vec![("a b", None)]]),
+        &save_req_ocr(&book, "", "c3", vec![vec![("a b", None)]]),
     );
     assert!(matches!(whitespace, Err(CuratorError::Invalid(_))));
     let saved = save_curator_text(
         &book.page(),
-        &save_req(
-            CuratorSourceBase::Ocr,
-            "",
-            "c4",
-            vec![vec![("a", Some(vec![[0, 0]]))]],
-        ),
+        &save_req_ocr(&book, "", "c4", vec![vec![("a", Some(vec![[0, 0]]))]]),
     )
     .unwrap();
     let ocr_after_curator = save_curator_text(
         &book.page(),
-        &save_req(
-            CuratorSourceBase::Ocr,
-            &saved.revision,
-            "c5",
-            vec![vec![("b", None)]],
-        ),
+        &save_req_ocr(&book, &saved.revision, "c5", vec![vec![("b", None)]]),
     );
     assert!(matches!(ocr_after_curator, Err(CuratorError::Invalid(_))));
 }
@@ -617,8 +621,8 @@ fn reordered_words_and_line_split_merge() {
     ]);
     let first = save_curator_text(
         &book.page(),
-        &save_req(
-            CuratorSourceBase::Ocr,
+        &save_req_ocr(
+            &book,
             "",
             "c1",
             vec![
@@ -682,8 +686,8 @@ fn rounding_none_ignores_sources_and_legacy_base() {
     )]);
     let write = save_curator_text(
         &book.page(),
-        &save_req(
-            CuratorSourceBase::Ocr,
+        &save_req_ocr(
+            &book,
             "",
             "c1",
             vec![vec![
@@ -815,7 +819,7 @@ fn empty_text_falls_back_and_retry_is_idempotent() {
     )]);
     let first = save_curator_text(
         &book.page(),
-        &save_req(CuratorSourceBase::Ocr, "", "c1", vec![vec![("a", None)]]),
+        &save_req_ocr(&book, "", "c1", vec![vec![("a", None)]]),
     )
     .unwrap();
     assert_eq!(published_text(&first.page), Some("a"));
@@ -970,5 +974,7 @@ fn legacy_skip_is_migrated_on_save() {
     assert_eq!(saved.layer.legacy, Some(legacy));
 }
 
+#[path = "curator_tests/ocr_revision.rs"]
+mod ocr_revision;
 #[path = "curator_tests/repair.rs"]
 mod repair;

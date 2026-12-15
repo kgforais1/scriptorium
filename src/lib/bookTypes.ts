@@ -314,6 +314,8 @@ export interface TextView {
   curator: TextLayerView | null;
   /** The raw OCR layer with words and confidence, when present. */
   ocr: OcrLayerView | null;
+  /** The OCR layer revision a `sourceBase: "ocr"` draft was loaded against. */
+  ocrRevision: string;
   /** The PDF text layer, when present. */
   pdfText: string | null;
   /** Why the page file is invalid, when it is. */
@@ -358,6 +360,8 @@ export interface TextSaveRequest {
   sourceBase: TextSourceBase;
   /** The revision the editor loaded. */
   baseRevision: string;
+  /** The OCR layer revision the editor loaded, for `sourceBase: "ocr"`. */
+  ocrRevision: string;
   /** Idempotency id for this save. */
   changeId: string;
   /** The edited lines. */

@@ -37,6 +37,8 @@ export interface EditorDraft {
   baseCounts: number[];
   /** The curator revision the editor loaded. */
   baseRevision: string;
+  /** The OCR layer revision the editor loaded, for `sourceBase: "ocr"`. */
+  baseOcrRevision: string;
   /** The pristine save-line signature, to detect changes. */
   initial: string;
 }
@@ -154,6 +156,7 @@ export function editorFromView(view: TextView): EditorDraft {
     lines: editable,
     baseCounts,
     baseRevision: view.baseRevision,
+    baseOcrRevision: view.ocrRevision,
     initial: signatureOf(editable),
   };
 }

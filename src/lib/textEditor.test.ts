@@ -24,6 +24,7 @@ function view(overrides: Partial<TextView> = {}): TextView {
     page: 0,
     pageRevision: "page:1",
     baseRevision: "rev-1",
+    ocrRevision: "ocr:token-1",
     publishedText: "One two",
     curator: null,
     ocr: null,

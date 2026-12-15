@@ -164,9 +164,14 @@ export function usePageText(
   const refresh = useCallback(() => refreshRef.current(), []);
   const replace = useCallback(
     (next: TextView) => {
-      setState({ key, view: next, error: null, loading: false });
+      // A mutation started on another page (or before a newer read) must not clobber the
+      // state this session is already showing: drop late results outright.
+      if (next.page !== page) return;
+      setState((previous) =>
+        previous.key === key ? { key, view: next, error: null, loading: false } : previous,
+      );
     },
-    [key],
+    [key, page],
   );
   return {
     view: shown.view,
