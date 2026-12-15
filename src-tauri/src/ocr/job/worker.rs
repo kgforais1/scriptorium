@@ -1,5 +1,6 @@
 //! The worker loop: claim one unit of work, run it, and tell the registry.
 
+// policy:file-size allow=850 reason=OCR worker, page write, skip recheck, retry, and index logic share one job state machine
 use super::*;
 use crate::library::now_rfc3339;
 use crate::ocr::engine::OcrError;

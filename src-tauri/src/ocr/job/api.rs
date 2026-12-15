@@ -1,5 +1,6 @@
 //! The `OcrJobs` API: construction, start, cancel, and the helpers a status query uses.
 
+// policy:file-size allow=650 reason=OCR job API and registry helpers share one lock/status contract
 use super::*;
 use crate::commands::session::canonical_key;
 use crate::library::load::load_book;
