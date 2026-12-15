@@ -207,14 +207,17 @@ export function usePageText(
       // A mutation started on another page (or before a newer read) must not clobber the
       // state this session is already showing: drop late results outright.
       if (next.page !== page) return;
-      setState((previous) => {
-        if (previous.key !== key) return previous;
-        // The displayed view now shows `next`, so the poll revision follows it and every
-        // read issued before this replacement is invalidated.
-        shownRevision.current = { key, revision: next.pageRevision };
-        readEpoch.current = { key, epoch: epochFor(key) + 1 };
-        return { key, view: next, error: null, loading: false };
-      });
+      // The displayed view now shows `next`, so the poll revision follows it and every read
+      // issued before this replacement is invalidated. Both refs are updated here, before the
+      // state update is queued: a read that resolves after `replace` returns but before React
+      // runs the updater must still see the bumped epoch, or it would overwrite the
+      // replacement with its pre-save answer. The updater itself stays pure and keeps the
+      // session-key guard, so a late mutation from an earlier visit writes nothing.
+      shownRevision.current = { key, revision: next.pageRevision };
+      readEpoch.current = { key, epoch: epochFor(key) + 1 };
+      setState((previous) =>
+        previous.key === key ? { key, view: next, error: null, loading: false } : previous,
+      );
     },
     [key, page],
   );

@@ -168,8 +168,10 @@ precedence, and repair backups are documented in
   transcript clears it without rewriting the curator layer. The mark is bound to the transcript's
   identity, not wall-clock order — a mark set on an OCR-backed page records that layer's `runId`
   in `curator.reviewedRunId`, and a replacement run (a new `runId`) clears the mark, so a
-  package whose OCR `generatedAt` is ahead of the local clock still reads as reviewed. Marks
-  written before that field existed keep the stamp-order rule.
+  package whose OCR `generatedAt` is ahead of the local clock still reads as reviewed. A mark set
+  on a page with no OCR layer records the `pdf` text's sha256 in `curator.reviewedPdfSha256`, so a
+  first OCR run or replaced PDF text clears the mark regardless of stamp order. Marks written
+  before those fields existed keep the stamp-order rule.
 - **Settings**: the highlight toggle, threshold (default 0.9313 when enabled), and panel view are
   stored per package in `localStorage`, keyed by canonical package root plus book id
   (`src/lib/settings.ts`). Highlighting is off by default and never calls an OCR command; the

@@ -48,7 +48,9 @@ layout. Annotations stay provisional until M6.
     transcript it was set on. A mark set on an OCR-backed page records that transcript's
     `runId` in `reviewedRunId`, and the recorded run is what the mark is compared against —
     not wall-clock order — so a package whose OCR `generatedAt` is ahead of the local clock
-    still reads as reviewed. Marks written before `reviewedRunId` existed fall back to the
+    still reads as reviewed. A mark set on a page with no OCR layer records the `pdf` text's
+    sha256 in `reviewedPdfSha256`, and a first OCR run — or replaced PDF text — clears the
+    mark whatever the clocks say. Marks written before these fields existed fall back to the
     stamp order (`reviewedAt` at or after the OCR layer's `generatedAt`).
 - A `bbox` is `[x, y, w, h]` in **normalized page coordinates**, from 0 to 1, origin top-left
   of the display image, rounded to 5 decimal places.

@@ -4,7 +4,7 @@
 //! "curator-v1"`; an object without the marker is the open legacy shape M2a allowed. This module
 //! computes word boxes from source references in the request, never from a text diff, and keeps
 //! the lock and command layers outside so the pure mutations can be tested directly.
-// policy:file-size allow=800 reason=curator wire types, revision rules, and mutations share one contract
+// policy:file-size allow=840 reason=curator wire types, revision rules, and mutations share one contract; the two reviewed-transcript identity fields and the effective-state snapshot share it too
 
 use super::store::{ocr_layer, read_page, write_json, PageRead};
 use crate::library::{now_rfc3339, BookError};
@@ -18,6 +18,7 @@ mod repair;
 mod reviewed;
 pub(crate) use repair::repair_page_file;
 pub(crate) use reviewed::effective_reviewed;
+use reviewed::pdf_text_sha256;
 
 const CURATOR_FORMAT: &str = "curator-v1";
 const HISTORY_MAX: usize = 20;
@@ -104,6 +105,11 @@ pub(crate) struct CuratorLayer {
     /// that transcript identity, so a replacement run clears it whatever the clocks say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewed_run_id: Option<String>,
+    /// The sha256 of the `pdf` text the mark was set on, when the page had no OCR layer. The
+    /// mark covers that transcript identity, so a first OCR run clears it whatever the clocks
+    /// say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_pdf_sha256: Option<String>,
     /// Whether OCR is suppressed; false is an explicit unskip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped: Option<bool>,
@@ -496,13 +502,21 @@ fn write_layer(
     })
 }
 
-fn snapshot_of(layer: &CuratorLayer, note: Option<String>) -> CuratorSnapshot {
+fn snapshot_of(
+    page: Option<&Value>,
+    layer: &CuratorLayer,
+    note: Option<String>,
+) -> CuratorSnapshot {
+    // The snapshot records the state the panel showed: the effective review state, because a
+    // later OCR run can invalidate the stored mark without rewriting the layer (M2a's rule).
+    let reviewed = (layer.reviewed == Some(true))
+        .then(|| page.is_some_and(|page| effective_reviewed(page, layer)));
     CuratorSnapshot {
         text: layer.text.clone().unwrap_or_default(),
         lines: layer.lines.clone().unwrap_or_default(),
         updated_at: layer.updated_at.clone(),
         note,
-        reviewed: layer.reviewed,
+        reviewed,
         reviewed_at: layer.reviewed_at.clone(),
     }
 }
@@ -529,6 +543,7 @@ struct BaseFields {
     reviewed: Option<bool>,
     reviewed_at: Option<String>,
     reviewed_run_id: Option<String>,
+    reviewed_pdf_sha256: Option<String>,
     skipped: Option<bool>,
     legacy: Option<Value>,
     repair: Option<CuratorRepair>,
@@ -543,6 +558,7 @@ fn base_fields(state: &CuratorState) -> BaseFields {
             reviewed: None,
             reviewed_at: None,
             reviewed_run_id: None,
+            reviewed_pdf_sha256: None,
             skipped: None,
             legacy: None,
             repair: None,
@@ -557,6 +573,7 @@ fn base_fields(state: &CuratorState) -> BaseFields {
                 reviewed: None,
                 reviewed_at: None,
                 reviewed_run_id: None,
+                reviewed_pdf_sha256: None,
                 skipped: None,
                 legacy: Some(value.clone()),
                 repair: None,
@@ -569,6 +586,7 @@ fn base_fields(state: &CuratorState) -> BaseFields {
             reviewed: layer.reviewed,
             reviewed_at: layer.reviewed_at.clone(),
             reviewed_run_id: layer.reviewed_run_id.clone(),
+            reviewed_pdf_sha256: layer.reviewed_pdf_sha256.clone(),
             skipped: layer.skipped,
             legacy: layer.legacy.clone(),
             repair: layer.repair.clone(),
@@ -623,7 +641,7 @@ pub(crate) fn save_curator_text_inheriting(
     let mut history = fields.history.unwrap_or_default();
     let now = now_rfc3339();
     if let CuratorState::New(layer) = &state {
-        history.push(snapshot_of(layer, request.note.clone()));
+        history.push(snapshot_of(page.as_ref(), layer, request.note.clone()));
         prune_history(&mut history);
     } else if request.note.is_some() {
         history.push(CuratorSnapshot {
@@ -644,6 +662,7 @@ pub(crate) fn save_curator_text_inheriting(
         reviewed: None,
         reviewed_at: None,
         reviewed_run_id: None,
+        reviewed_pdf_sha256: None,
         skipped,
         last_change_id: Some(request.change_id.clone()),
         history: if history.is_empty() {
@@ -691,6 +710,15 @@ pub(crate) fn set_curator_reviewed_inheriting(
         reviewed_run_id: reviewed
             .then(|| page.as_ref().and_then(ocr_layer).map(|l| l.run_id))
             .flatten(),
+        // With no OCR layer the published transcript is the PDF text, so its hash is the
+        // identity the mark covers: a first OCR run clears the mark whatever the clocks say.
+        reviewed_pdf_sha256: reviewed
+            .then(|| {
+                page.as_ref()
+                    .filter(|page| ocr_layer(page).is_none())
+                    .map(pdf_text_sha256)
+            })
+            .flatten(),
         skipped: fields.skipped.or(inherited_skip),
         last_change_id: Some(request.change_id.clone()),
         history: fields.history,
@@ -719,6 +747,7 @@ pub(crate) fn set_curator_skipped(
         reviewed: fields.reviewed,
         reviewed_at: fields.reviewed_at,
         reviewed_run_id: fields.reviewed_run_id,
+        reviewed_pdf_sha256: fields.reviewed_pdf_sha256,
         skipped: Some(skipped),
         last_change_id: Some(request.change_id.clone()),
         history: fields.history,
@@ -758,6 +787,7 @@ pub(crate) fn restore_curator_inheriting(
         .ok_or_else(|| CuratorError::Invalid("history index out of range".into()))?;
     let mut new_history = history.to_vec();
     new_history.push(snapshot_of(
+        page.as_ref(),
         layer,
         request
             .note
@@ -783,6 +813,7 @@ pub(crate) fn restore_curator_inheriting(
         reviewed: None,
         reviewed_at: None,
         reviewed_run_id: None,
+        reviewed_pdf_sha256: None,
         skipped: layer.skipped.or(inherited_skip),
         last_change_id: Some(request.change_id.clone()),
         history: if new_history.is_empty() {

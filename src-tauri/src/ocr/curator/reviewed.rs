@@ -28,12 +28,36 @@ pub(crate) fn effective_reviewed(page: &Value, layer: &CuratorLayer) -> bool {
         // agree, so a package whose `generatedAt` is ahead of the local clock still reads
         // reviewed. A page whose OCR layer is gone (PDF-only) is never rewritten by OCR.
         Some(run_id) => ocr_layer(page).is_none_or(|ocr| ocr.run_id == run_id),
-        // A mark stored before identities were recorded keeps the stamp-order rule.
+        // No OCR run was recorded, so the mark was set on the non-OCR transcript.
         None => match ocr_layer(page) {
-            Some(ocr) => stamp_at_most(&ocr.generated_at, reviewed_at),
-            None => true,
+            Some(ocr) => match layer.reviewed_pdf_sha256.as_deref() {
+                // The mark records the PDF text it was set on. An OCR layer the mark never
+                // named has replaced that transcript, so the mark falls whatever the clocks
+                // say — a first run stamped before the review is still a new transcript.
+                Some(_) => false,
+                // A mark stored before identities were recorded keeps the stamp-order rule.
+                None => stamp_at_most(&ocr.generated_at, reviewed_at),
+            },
+            // No OCR layer: the mark still covers the PDF text it was set on, so only
+            // replaced PDF text clears it.
+            None => match layer.reviewed_pdf_sha256.as_deref() {
+                Some(hash) => pdf_text_sha256(page) == hash,
+                None => true,
+            },
         },
     }
+}
+
+/// The identity of the non-OCR transcript the page publishes: the sha256 of the `pdf` layer's
+/// text, or of nothing when the page has no `pdf` layer.
+pub(super) fn pdf_text_sha256(page: &Value) -> String {
+    let text = page
+        .get("layers")
+        .and_then(|layers| layers.get("pdf"))
+        .and_then(|pdf| pdf.get("text"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    crate::library::sha256_bytes(text.as_bytes())
 }
 
 /// Whether `first` is at or before `second` as an RFC 3339 stamp. Unparseable stamps fall back

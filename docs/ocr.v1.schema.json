@@ -100,6 +100,7 @@
         "reviewed": { "type": "boolean" },
         "reviewedAt": { "type": "string", "format": "date-time" },
         "reviewedRunId": { "$ref": "#/$defs/runId" },
+        "reviewedPdfSha256": { "$ref": "#/$defs/sha256" },
         "skipped": { "type": "boolean" },
         "lastChangeId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "history": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/curatorSnapshot" } },

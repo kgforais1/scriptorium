@@ -233,6 +233,41 @@ describe("usePageText replace guard", () => {
     expect(handle.error).toBeNull();
   });
 
+  it("retains a replacement when a pre-replace read resolves before the updater runs", async () => {
+    vi.useFakeTimers();
+    let releaseForce: (view: TextView) => void = () => undefined;
+    api.readText
+      .mockResolvedValueOnce(textView(0, "R0", "page:1"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<TextView>((resolve) => {
+            releaseForce = resolve;
+          }),
+      )
+      .mockResolvedValue(textView(0, "R1", "page:2"));
+    mount(0);
+    await flush();
+    expect(handle.view?.publishedText).toBe("R0");
+
+    // A foreground refresh starts its read and holds it open: it captured the pre-save page.
+    act(() => {
+      handle.refresh();
+    });
+
+    // The save returns R1 and calls replace, but React has not run the queued updater yet.
+    // The held read then resolves into the same batch, after the replacement was queued: the
+    // read must be dropped, not applied on top of R1.
+    await act(async () => {
+      handle.replace(textView(0, "R1", "page:2"));
+      releaseForce(textView(0, "R0", "page:1"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await flush();
+    expect(handle.view?.publishedText).toBe("R1");
+    expect(handle.view?.pageRevision).toBe("page:2");
+  });
+
   it("shows a restored earlier revision after replace moved the displayed one", async () => {
     vi.useFakeTimers();
     // The text-event subscription fails, so only the poll can notice external changes.

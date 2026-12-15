@@ -190,35 +190,46 @@ fn repaired_page(
         legacy_text,
         legacy_skip,
     } = salvage;
-    let (text, lines, reviewed, reviewed_at, reviewed_run_id, skipped, history, legacy) =
-        if let Some(layer) = new_layer {
-            let skipped = layer
-                .skipped
-                .or(if old_index_skip { Some(true) } else { None });
-            (
-                layer.text,
-                layer.lines,
-                layer.reviewed,
-                layer.reviewed_at,
-                layer.reviewed_run_id,
-                skipped,
-                layer.history,
-                layer.legacy,
-            )
-        } else {
-            let lines = legacy_text.as_deref().map(synthesised_lines);
-            let skip = old_index_skip || legacy_skip;
-            (
-                legacy_text,
-                lines,
-                None,
-                None,
-                None,
-                skip.then_some(true),
-                None,
-                legacy,
-            )
-        };
+    let (
+        text,
+        lines,
+        reviewed,
+        reviewed_at,
+        reviewed_run_id,
+        reviewed_pdf_sha256,
+        skipped,
+        history,
+        legacy,
+    ) = if let Some(layer) = new_layer {
+        let skipped = layer
+            .skipped
+            .or(if old_index_skip { Some(true) } else { None });
+        (
+            layer.text,
+            layer.lines,
+            layer.reviewed,
+            layer.reviewed_at,
+            layer.reviewed_run_id,
+            layer.reviewed_pdf_sha256,
+            skipped,
+            layer.history,
+            layer.legacy,
+        )
+    } else {
+        let lines = legacy_text.as_deref().map(synthesised_lines);
+        let skip = old_index_skip || legacy_skip;
+        (
+            legacy_text,
+            lines,
+            None,
+            None,
+            None,
+            None,
+            skip.then_some(true),
+            None,
+            legacy,
+        )
+    };
     let layer = CuratorLayer {
         format: CURATOR_FORMAT.into(),
         updated_at: now.clone(),
@@ -227,6 +238,7 @@ fn repaired_page(
         reviewed,
         reviewed_at,
         reviewed_run_id,
+        reviewed_pdf_sha256,
         skipped,
         last_change_id: Some(change_id.to_string()),
         history,
