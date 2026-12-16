@@ -18,7 +18,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 |---|---|---|
 | [Product roadmap](plans/2026-08-23-product-roadmap.md) | living | M0–M8 horizon; not a task queue |
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 plus the 2026-12-13 page-shading fix |
-| [Page-shading release fix](plans/2026-12-16-page-shading-release-fix.md) | draft | Reader's lit-page gutter shading steps when a held drag releases; also slightly less prominent with a smoother fade (2026-12-13 feedback) |
+| [Page-shading release fix](plans/2026-12-16-page-shading-release-fix.md) | in-progress | Reader's lit-page gutter shading steps when a held drag releases; also softer with a wider fade (2026-12-13 feedback); code and gates done, the manual visual pass remains |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 

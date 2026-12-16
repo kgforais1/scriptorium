@@ -37,7 +37,7 @@ in vec3 vW;in vec3 vL;in vec3 vN;in vec2 vUV;
 uniform int uMat,uLightType;uniform sampler2D uTexA;uniform sampler2D uTexB;
 uniform vec3 uLightPos,uLightDir,uCam,uLightCol,uAmbient;uniform vec4 uFoot[${g.NV}];
 uniform vec3 uLeatherDark,uLeatherLight,uGilt,uRibbon,uPageEdge;
-uniform float uShadow,uFlag,uRibbonLen,uAlpha,uExposure,uVignette;uniform vec2 uRes,uTexel,uPool;uniform mat4 uBookInv;
+uniform float uShadow,uFlag,uRibbonLen,uAlpha,uExposure,uVignette,uFoldSide;uniform vec2 uRes,uTexel,uPool;uniform mat4 uBookInv;
 out vec4 o;
 ${NOISE}
 vec3 toLin(vec3 c){return pow(max(c,0.),vec3(2.2));}
@@ -72,7 +72,14 @@ void main(){
   vec3 alb=toLin(tx.rgb);float ndl=dot(N,L);float wrap=max((ndl+.3)/1.3,0.);
   float spec=pow(max(dot(N,H2),0.),18.)*.045;col=alb*(AMB+LC*wrap)+LC*spec;
   if(uFlag>.5){float back=max(-dot(N,L),0.);col+=alb*LC*back*.3*vec3(1.,.8,.5);}
-  float sdist=uFlag>.5?vUV.x:abs(vL.x);col*=${gutterShadeGlsl("sdist")};
+  // The gutter shading's distance from the fold. Every draw path measures the same thing: the
+  // fold-relative material distance along the page. The leaf's u runs from the fold already; a
+  // page block's u runs from the outer edge on the left side only, so the renderer passes
+  // uFoldSide and the left block flips it back. The landed leaf seats onto the destination
+  // stack's gutter curve, so its material arc is longer than its world-x span by the profile's
+  // sagitta (up to ~0.03 page widths) — measuring the blocks by abs(vL.x) instead steps the
+  // shading by that much on the frame a turn lands on.
+  float sdist=uFlag>.5?vUV.x:(uFoldSide>0.?vUV.x:1.-vUV.x);col*=${gutterShadeGlsl("sdist")};
   if(uFlag<.5)col*=leafShadow(vL);
  }else if(uMat==1){ // page-block edges
   float lay=vUV.y,fr=fract(lay);float line=smoothstep(0.,.3,fr)*smoothstep(1.,.6,fr);float n=vnoise(vec2(vUV.x*60.,lay*.7));

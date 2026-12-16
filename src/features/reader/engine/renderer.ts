@@ -218,13 +218,17 @@ export class BookRenderer {
   }
 
   private drawBook(tex: (slot: number) => WebGLTexture, ST: Stacks, fade: Fade | null): void {
-    const gl = this.gl, M = this.M!;
+    const gl = this.gl, u = this.lit!.u, M = this.M!;
     this.mat(2, IDENTITY);
     drawMesh(gl, M.board);
     this.mat(0);
+    // The gutter shading measures the fold-relative material distance, and a left page block's
+    // mesh runs its u coordinate from the outer edge, so each stack tells the shader its side.
     this.bindTex(tex(fade ? fade.lp : ST.lp));
+    gl.uniform1f(u.uFoldSide, -1);
     drawMesh(gl, ST.L.top);
     this.bindTex(tex(fade ? fade.rp : ST.rp));
+    gl.uniform1f(u.uFoldSide, 1);
     drawMesh(gl, ST.R.top);
     if (fade) this.drawFadeIn(tex, ST, fade);
     this.mat(1);
@@ -237,14 +241,16 @@ export class BookRenderer {
   // Reduced motion: lay the new spread over the old one with a constant blend alpha. The pages
   // are the same geometry, so the second draw passes the LEQUAL depth test.
   private drawFadeIn(tex: (slot: number) => WebGLTexture, ST: Stacks, fade: Fade): void {
-    const gl = this.gl;
+    const gl = this.gl, u = this.lit!.u;
     gl.enable(gl.BLEND);
     gl.blendColor(0, 0, 0, fade.alpha);
     gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
     gl.depthMask(false);
     this.bindTex(tex(ST.lp));
+    gl.uniform1f(u.uFoldSide, -1);
     drawMesh(gl, ST.L.top);
     this.bindTex(tex(ST.rp));
+    gl.uniform1f(u.uFoldSide, 1);
     drawMesh(gl, ST.R.top);
     gl.disable(gl.BLEND);
     gl.depthMask(true);

@@ -50,6 +50,19 @@ the page-surface branch of the fragment shader:
   currently covering it.
 - `renderer.ts:182` draws the page blocks with `uFlag = 0` (the `.58` curve);
   `renderer.ts:256` draws the turning leaf with `uFlag = 1` (the `.78` curve).
+- **A second, smaller cause sits in the distance coordinate itself** (found in the 2026-12-16
+  review round and fixed with the constants): the two branches measured the same page-width
+  distance differently — the leaf by `vUV.x` (its material arc along the page, `geometry.ts:236`)
+  and a page block by `abs(vL.x)` (world x, `geometry.ts:104`'s `X[i]` from `restProfile`). They
+  agree only on a flat page. The landed leaf seats onto the destination stack's gutter curve
+  (`bendAngle`'s clamp keeps `rB = gB * exp(-s/LG) - DROOP * s01` at `t = 1`,
+  `geometry.ts:157-166`, with `gB = gutterLift(b, Ln+1)` — the same `n` the destination stack is
+  built with), so its material arc runs longer than its world-x span by the profile's sagitta:
+  measured against the real meshes (see the landing-step tests), up to `0.013` on a 4-leaf book,
+  `0.016` at 8 leaves, `0.020` at 12, `0.031` at 40 and 101 leaves. With one shared curve that
+  residual alone steps the landing frame by `0.025`–`0.060` — up to a third of the original
+  defect, and invisible to a test that compared two identity expressions. Both are fixed by
+  measuring the fold-relative **material** distance on every draw path.
 - A released drag continues to animate (`pointerInput.ts:148-159` -> `gesture.ts:105-114`
   `settleFor` -> `turnMachine.ts:161-170` `animateTo`). While the pointer is held past the far
   edge, `dragProgress` is clamped at `1` (`gesture.ts:28-31`), so at release `T.t` already equals
@@ -75,21 +88,25 @@ the mouse", "should be slightly less prominent and fade in more smoothly as the 
 
 ## Approach
 
-Extract the gutter-shading curve into one pure, covered module and have both draw paths emit the
-*same* curve from it, then soften it. Only the mix constants unify: `sdist` stays per branch
-(`vUV.x` for the leaf, `abs(vL.x)` for a page block) because both are page-width distances from
-the fold, so each branch scales its surface by one shared curve of that distance. Because the two
-branches scale by one curve, the frame in which `finishTurn` swaps the leaf for the static stacks
-becomes visually continuous (delta 0) by construction, and the module's tests make the old
-two-constant drift impossible to reintroduce. Chosen over a timed cross-fade because the mismatch
-is a constant, not a timing problem: continuity by identical values needs no new uniform, no
-per-frame plumbing into the renderer, and no GPU cost.
+Extract the gutter-shading curve into one pure, covered module, have every draw path measure the
+**same coordinate** and scale by the **same curve**, then soften it. The coordinate is the
+fold-relative material distance along the page: the leaf's `u` already runs from the fold, and a
+page block's `u` runs from the fold on the right and from the outer edge on the left
+(`stackTop` emits `sig > 0 ? s01 : 1 - s01`, `geometry.ts:104`), so the renderer passes a
+per-draw-call `uFoldSide` and the shader flips the left block back. On those coordinates the
+landing frame is exactly continuous — measured against the real meshes, the landed leaf and the
+destination stack coincide column-for-column (agreement `~6e-8`), so per-column distances from
+each mesh describe the same page point and the step is 0. Chosen over a timed cross-fade because
+the mismatch is a constant and a coordinate, not a timing problem.
 
 ### Alternatives considered
 
 | Option | Why not chosen |
 |---|---|
-| Ramp a new `uShade` uniform across the last part of the animation | The term is constant by design; a uniform adds renderer state and per-frame coupling to fix what identical constants fix for free |
+| Ramp a new `uShade` uniform across the last part of the animation | The term is constant by design; a per-frame animated uniform would add renderer state and per-frame coupling to fix what identical values fix for free. `uFoldSide` is the opposite trade: set once per stack draw, never animated, and it buys exactness the per-fragment alternative cannot |
+| Unify on world x instead (`abs(vL.x)` for both) | Exact at landing, but it re-anchors the in-air band to world space: mid-turn the standing leaf's world x collapses (measured `t = 0.50`: x ∈ [-0.165, 0.037]), so a 0.18-wide world-x band covers the whole vertical page for a sixth of the turn — the page flashes uniformly darker mid-turn. The material band keeps hugging the fold crease, as before |
+| Test the side per fragment (`vL.x > 0 ? vUV.x : 1 - vUV.x`) | The fold column sits at x = 0, where both sides' first vertices meet, so the branch is ambiguous exactly at the seam. `uFoldSide` comes from the draw call, so there is no seam case to get wrong |
+| Fix the left block's edge-referenced `u` at mesh-build time | It exists because the left page's texture is stored mirrored; flipping it moves the mirror into the texture upload and the leaf's back-face lookup — a far wider blast radius for the same result |
 | Keep drawing the leaf until the rebuilt stacks match | Extends leaf lifetime, needs new host callbacks, GPU cost; the mismatch is a constant, not a timing problem |
 | Retune only the numbers, keep two constants | Leaves the `.78` vs `.58` handoff in place — the reported jump survives |
 | Rewrite the band as a CSS overlay | The shading is GL and shared by every skin; CSS cannot see the turning leaf |
@@ -99,7 +116,8 @@ per-frame plumbing into the renderer, and no GPU cost.
 ```
 src/features/reader/engine/pageShade.ts        — new pure module: GUTTER_DARK/GUTTER_FALLOFF, gutterShade() CPU model, gutterShadeGlsl() emitter
 src/features/reader/engine/pageShade.test.ts   — new unit tests: curve model, GLSL emission, landing-step invariant, prominence properties
-src/features/reader/engine/shaders.ts          — line 74 emits the shared term from the module; the two constants leave the file
+src/features/reader/engine/shaders.ts          — emits the shared term from the module and measures the fold-relative distance (uFoldSide); the two constants leave the file
+src/features/reader/engine/renderer.ts         — sets uFoldSide per stack draw (drawBook and drawFadeIn); 4 lines, no logic
 src/features/reader/engine/gesture.test.ts     — release-settle invariants: a release at the target travels no further (both directions)
 src/features/reader/engine/turnMachine.test.ts — a drag held at the far end settles with no motion after arrival (both directions)
 CHANGELOG.md                                   — Fixed entry (user-visible), in the completing PR
@@ -162,31 +180,51 @@ Checklist honesty rule: [`policies/plans-and-todos.md`](../policies/plans-and-to
       curve); golden test of the new emitted GLSL; keep monotonicity/continuity.
 - [x] `turnMachine.test.ts` (Chunk 1 tests) stay green unchanged — they pin the settle path, not
       the constants.
+- [x] **Measure the landing frame's distance coordinate, not just its curve** (2026-12-16 review
+      round, the blocking finding): the leaf shaded by `vUV.x` (material arc) and a page block by
+      `abs(vL.x)` (world x), which agree only on a flat page. The landed leaf seats onto the
+      destination stack's gutter curve, so the material arc runs longer than the world-x span by
+      the sagitta — measured against the real meshes: `0.013` (4 leaves), `0.016` (8), `0.020`
+      (12), `0.031` (40 and 101), stepping the landing frame by `0.025`–`0.060` with the retuned
+      curve, up to a third of the original 0.2. Every draw path now measures the fold-relative
+      material distance: `shaders.ts` selects `uFlag>.5 ? vUV.x : (uFoldSide>0. ? vUV.x :
+      1.-vUV.x)`, and `renderer.ts` sets `uFoldSide` to -1 before each left-stack draw and +1
+      before each right-stack draw (the left block's mesh `u` runs from the outer edge —
+      `geometry.ts:104`'s `sig > 0 ? s01 : 1 - s01` — which is also why the alternative was
+      world x, and why world x was rejected: mid-turn the standing leaf's world x collapses to
+      `[-0.165, 0.037]`, so a 0.18-wide world-x band would cover the whole vertical page for a
+      sixth of the turn). Verified exact by the geometry-derived landing-step tests below
+      (column-for-column coincidence ~6e-8; step < 1e-6 against a 0.04 defect).
 - [ ] Manual smoke during review: drag past the end, hold, release — no step at release.
 
 ### Chunk 3 — Less prominent, smoother fade (retune the shared curve)
 
-- [x] Retune the pair to `GUTTER_DARK = 0.72`, `GUTTER_FALLOFF = 0.20` (from the historical
-      `.58`/`.17` static and `.78`/`.17` leaf): fold darkening drops from 42% to 28%, per-unit
-      band intensity drops ~43%, and the ramp is wider so it fades in more gently. The exact
-      values are provisional and get tuned in the manual pass; the tests assert properties and
-      bounds, so tuning inside them never weakens the gate — except the falloff range below, which
-      is a **design constraint**, not a provisional value.
-      Measured against the old page-block curve (`.58`/`.17`), midpoint quadrature of the CPU
-      model: peak darkening `1 - GUTTER_DARK` 0.42 → 0.28 (33% lower); total darkening energy
-      `∫₀¹ (1 - gutterShade(x)) dx` 0.0357 → 0.028 (22% lower, and above the half-of-old
-      floor 0.01785); per-unit band intensity `(1 - GUTTER_DARK)/GUTTER_FALLOFF` 2.47 → 1.40
-      (**43%** lower — the figure quoted in this line); band width 0.17 → 0.20 page widths.
-- [x] `pageShade.test.ts` property tests: peak darkening (`1 - GUTTER_DARK`) strictly below the
-      old page-block curve's (0.42); total darkening energy `∫₀¹ (1 - gutterShade(x)) dx` strictly
-      below the old page-block energy (`0.0357`) and at least half of it, so the band is softer
-      but not erased; the fold property `gutterShade(0) === GUTTER_DARK` still holds after the
-      retune; `GUTTER_FALLOFF` inside `[0.15, 0.30]` — a **design constraint**: the band
-      must stay a band, so the fade may widen but the shading may never dissolve into the page;
-      `gutterShade(GUTTER_FALLOFF) ≈ 1`, monotone non-decreasing, continuous, and `≤ 1`
-      everywhere. Four tests added in a `prominence (the retune)` block; the old curve is
-      rebuilt inline from its two historical constants so the bounds measure the pre-fix look.
-      File total: 20 tests, all green with the retune.
+- [x] Retune the pair to `GUTTER_DARK = 0.8`, `GUTTER_FALLOFF = 0.18`, chosen so the curve is
+      softer **and no sharper** than *both* historical curves — the page block's `.58`/`.17` and
+      the turning leaf's `.78`/`.17` — because the feedback's "slightly less prominent" has to
+      hold for the leaf too, not only for the page blocks (the first retune, `.72`/`.20`, was
+      below the page-block curve but above the leaf's: peak darkening 0.28 vs 0.22, energy 0.028
+      vs 0.0187, max slope 2.10 vs 1.94 — caught in the review round). The four inequalities the
+      tests assert, all four satisfied with margin:
+      peak darkening `1 - GUTTER_DARK` = **0.20** < 0.22 (leaf) and < 0.42 (page block);
+      total darkening energy `∫₀¹ (1 - gutterShade(x)) dx` = **0.018** < 0.0187 (leaf) and
+      < 0.0357 (page block); max band slope `(1 - GUTTER_DARK) * 1.5 / GUTTER_FALLOFF` =
+      **1.667** < 1.94 (leaf) and < 3.71 (page block); band width **0.18** ≥ 0.17, so the fade
+      widens rather than narrows. The exact values stay provisional and get tuned in the manual
+      pass; the tests assert these properties, so tuning inside them never weakens the gate —
+      except the falloff range below, which is a **design constraint**, not a provisional value.
+- [x] `pageShade.test.ts` property tests, each comparing against **both** historical curves
+      rebuilt inline from their two constants (`.58`/`.17` page block, `.78`/`.17` leaf) so the
+      bounds measure the pre-fix look rather than whatever the module emits today: peak
+      darkening strictly under both; darkening energy strictly under both and at least half the
+      smaller; max slope strictly under both (a sharper band reads as a step even when shallower,
+      which is why the gentler-fade ask bounds the slope too); `GUTTER_FALLOFF` in `[0.17, 0.30]`
+      — a **design constraint**: the band must stay a band, so the fade may widen but the shading
+      may never dissolve into the page; plus the curve-wide properties
+      (`gutterShade(0) === GUTTER_DARK`, `gutterShade(GUTTER_FALLOFF) ≈ 1`, monotone
+      non-decreasing, continuous, `≤ 1` everywhere). The redundant duplicate of the fold property
+      inside the prominence block was dropped in the review round.
+      File total: 22 tests, all green with the retune and the coordinate fix.
 - [x] Record the measurement behind leaving `leafShadow` (`shaders.ts:47-51`) and the warm
       back-face add (`shaders.ts:73`) alone: at `t = 1` the back-face normal points up, so
       `max(-dot(N,L),0)` is 0 and the leaf covers its own shadow footprint
@@ -234,8 +272,8 @@ placeholder's directional light also sits above the horizon, so both skins read 
 ### Chunk 4 — Verify and close out
 
 - [x] Automated gates (below) green on the implementation branch; file-size hook run over the
-      changed files. Run 2026-12-16 at `0cb9b6f`; every gate is green — see **Gate results**
-      in Verification.
+      changed files. Run 2026-12-16 at `0cb9b6f` and re-run in the working tree after the review
+      round's code changes; every gate is green — see **Gate results** in Verification.
 - [ ] Manual visual checklist (below) walked on the packaged-app-equivalent build (dev build is
       fine; CSP and asset scope are unaffected). **NOT RUN — this is what is left.** The
       checklist needs a human with a pointer on a dev build: hold-and-release in both
@@ -259,21 +297,41 @@ placeholder's directional light also sits above the horizon, so both skins read 
       section of [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md), next to the item
       this fix closes, and the **Deferred** block below points at it instead of warning.
 
+### Review round (2026-12-16, branch at `bcc3141`) — findings and dispositions
+
+| # | Finding | Disposition |
+|---|---|---|
+| BLOCKING 1 | Landing handoff still not continuous: the leaf shaded by `vUV.x` (material arc) and a page block by `abs(vL.x)` (world x); the landed leaf's arc exceeds its world-x span by the gutter sagitta, stepping the landing frame `0.025`–`0.060` — up to 30% of the original 0.2 — and the old test compared two identity expressions so it could not see it | **Valid, fixed.** Verified against the real meshes before touching anything (sagitta `0.013`–`0.031` by leaf count; step `0.025`–`0.060` with the retuned curve; leaf and destination stack coincide column-for-column to `~6e-8`). Fixed by unifying the coordinate on the fold-relative material distance (`uFoldSide` per stack draw). The reviewer's suggested simplest fix — `abs(vL.x)` for both — was evaluated and rejected with the measured mid-turn world-x collapse (`x ∈ [-0.165, 0.037]` at `t = 0.50`, so a 0.18-wide world-x band covers the whole standing page for a sixth of the turn) |
+| MAJOR 2 | The `.72`/`.20` retune is softer than the old page-block curve but **more** prominent than the old turning leaf (peak 0.28 vs 0.22, energy 0.028 vs 0.0187, slope 2.10 vs 1.94); "slightly less prominent" must hold for both | **Valid, fixed.** Retuned to `0.8`/`0.18`: all four inequalities hold against both baselines (0.20/0.018/1.667/0.18). Tests now constrain both historical curves inline |
+| MINOR 3 | Docs drift: plan said "File total: 20 tests" (actual 22) and `to_do.md` listed the plan `draft` while the plan said `in-progress` | **Valid, fixed** — test count corrected; `to_do.md` aligned to `in-progress` |
+| MINOR 4 | `pageShade.test.ts` asserted the fold property twice | **Valid, fixed** — the duplicate in the prominence block dropped; the curve-level one kept |
+| NIT 5 | `glslNum`'s comment cited the stale `.17`/`.78` examples | **Valid, fixed** — rephrased generically with a current example |
+
+Reviewer suggestions deliberately **not** applied: splitting the retune into a separate M7 plan
+(the feedback item bundles both halves, they touch the same two constants, and a follow-up PR is
+now against policy); keeping the interim `GUTTER_DARK` at anything but the leaf's value (a larger
+multiplier is less darkening); making `gutterShadeGlsl` take a uniform name (a local pure module
+with an expression string is simpler); adding automated reduced-motion / keyboard / backward-flick
+tests (the shader branch is identical for static pages however the turn started, the manual
+checklist covers them, and the settle tests already exercise the release path at the target).
+
 ## Verification
 
-Automated — **green 2026-12-16 on `fix/page-shading-release` at `0cb9b6f`** (macOS, Node 24
-via pnpm; nothing here touches Rust, so no `cargo` gates):
+Automated — **green 2026-12-16 on `fix/page-shading-release`**: first at `0cb9b6f`, then re-run
+in the working tree after the review round's code changes (coordinate unification + retune;
+macOS, Node 24 via pnpm; nothing here touches Rust, so no `cargo` gates):
 
 | Gate | Result |
 |---|---|
 | `pnpm -s lint` | pass — `eslint .`, 0 problems |
 | `pnpm -s typecheck` | pass — `tsc --noEmit` for app and node configs |
-| `pnpm -s test` | pass — 39 test files, 640 tests |
+| `pnpm -s test` | pass — 39 test files, 642 tests |
 | `pnpm -s test:coverage` | pass — 98.18% stmts, 92.97% branch, 99.46% funcs, 98.92% lines (line threshold 80% not tripped) |
 | `pnpm -s skin:lint` | pass — "no skin literals in src/features/reader" |
 | `pnpm -s skin:check` | pass — "skin CSS is current" |
 | `python3 hooks/scripts/check_file_size.py` over the changed files | pass — no warnings printed |
-| `python3 ci/scripts/check_doc_links.py --internal-only --strict` on tracked md | pass — 152 tracked files, 0 broken |
+| `npx markdownlint-cli2` over the changed md files | pass — 0 errors (added in the review round) |
+| `python3 ci/scripts/check_doc_links.py --internal-only --strict` on the changed md files | pass — 3 files, 0 broken; the full sweep's 70 findings are all pre-existing, in vendored and gitignored trees |
 
 Three notes that carry context:
 
@@ -282,10 +340,12 @@ Three notes that carry context:
   excluded, the model does not).
 - The file-size hook is clean on `shaders.ts`, the new module, and the new tests, and the plan
   file is well under the doc cap.
-- The doc-link gate was run over **tracked** markdown only (152 files, **0 broken**). The
-  wider run that also sweeps gitignored markdown (986 files, including the vendored docs
-  unpacked under `tmp/`) reports its hundreds of broken links entirely inside those ignored
-  trees — all pre-existing, none in tracked files, and none in this change's links.
+- The doc-link gate is run over the **changed** markdown files (the plan, `to_do.md`,
+  `CHANGELOG.md`): **0 broken**. The wider sweep of every markdown file in the repo (428 files,
+  internal-only) reports 70 broken links — all pre-existing, in vendored and gitignored trees
+  (the unpacked docs under `tmp/`), none in tracked files, and none in this change's links.
+- `markdownlint-cli2` runs against `.markdownlint-cli2.yaml` (line length off, list and table
+  style relaxed); the plan's long table rows and prose wrap are inside that policy.
 
 - [x] `pnpm lint` and `pnpm typecheck`
 - [x] `pnpm test` (vitest; new module sits under `src/features/reader/engine/**`, which the
@@ -295,8 +355,10 @@ Three notes that carry context:
       changed file: `shaders.ts` ~160, new module ~45, tests well under
 - [x] `pnpm skin:check` and `pnpm skin:lint` (unchanged behaviour, but the shader file is in
       their allow-list; run to be sure)
-- [x] Doc-link gate over the new plan's links (CI `ci/scripts/check_doc_links.py`) — all links
-      resolve from `plans/`
+- [x] Doc-link gate over the changed markdown files (CI `ci/scripts/check_doc_links.py`) — all
+      links resolve
+- [x] `npx markdownlint-cli2` over the changed markdown files — 0 errors (added in the review
+      round; the repo's `.markdownlint-cli2.yaml` policy applies)
 - [ ] If a local Sonar scan is run, fix new issues before pushing per
       [`AGENTS.md`](../AGENTS.md) rule 12 — **not run here**; no SonarQube server was
       available in this non-interactive environment. Run before pushing if one is configured.
@@ -312,6 +374,13 @@ this list. (dev build, fixture or Dulac book; capture before/after into `tmp/sho
 - [ ] Mirror: drag the left page rightward, hold, release — no step on the right page
 - [ ] Mid-drag release (~halfway) both directions: completes smoothly; release before the
       midpoint cancels and unwinds the corner lift smoothly (existing behaviour, unchanged)
+- [ ] Mid-turn, both directions: the band keeps hugging the fold crease on the standing leaf and
+      does not wash over the whole vertical page (the coordinate fix keeps it material-relative;
+      this is the in-air behaviour the rejected world-x alternative would have broken — watch the
+      vertical moment around half a turn)
+      not wash over the whole vertical page (the coordinate fix keeps it material-relative; this
+      is the in-air behaviour the rejected world-x alternative would have broken — watch the
+      vertical moment around half a turn)
 - [ ] Flick release both directions: still completes; no jolt introduced
 - [ ] Keyboard turns (arrows and the keys binding in `src/features/reader/keys.ts`): the landing
       looks the same apart from the intended gentler band
@@ -325,11 +394,12 @@ this list. (dev build, fixture or Dulac book; capture before/after into `tmp/sho
 ## Invariants
 
 - The turn animation, gesture rules, queueing, hover peek, keyboard turns, and the
-  reduced-motion cross-fade keep their current behaviour; only the shading constants and their
-  home change.
-- The shading stays a pure function of distance from the fold: one curve of that distance,
-  emitted from one module and shared by the leaf and the page blocks, so the two can never drift
-  again (only the mix constants unify; `sdist` stays per branch).
+  reduced-motion cross-fade keep their current behaviour; only the shading curve, its coordinate,
+  and their home change. One `uFoldSide` uniform joins the draw call, set per stack, never
+  animated.
+- The shading stays a pure function of the distance from the fold: one curve of that distance,
+  emitted from one module and measured identically by the leaf and both page blocks, so the two
+  can never drift again — in constants *or* in coordinate.
 - Accessibility is untouched: no focus, ARIA, keyboard, or `prefers-reduced-motion` surface is
   involved, and the band is decoration on the scan, never content.
 - The change is small and testable through pure functions (curve model, settle path, machine
@@ -342,7 +412,7 @@ this list. (dev build, fixture or Dulac book; capture before/after into `tmp/sho
 | Retune reads as "wrong book" rather than "softer" | low | med | Provisional values with property/range tests; before/after shots in `tmp/` for the reviewer; the manual checklist judges prominence by eye |
 | Another release-time step remains (shadow/warm-tint residue) | low | low | Chunk 3 measures both terms behind a flat leaf; the checklist's hold-and-release checks are the acceptance test |
 | Release-easing velocity jolt on slow releases (deferred item) is mistaken for this bug | med | low | Named under **Deferred** with its mechanism (`math.ts:20`, 3x initial speed) so a future report is not re-diagnosed |
-| Shared curve flattens the in-air leaf look | med | low | Interim `GUTTER_DARK = 0.78` (Chunk 2) keeps the leaf's value; only the static pages move first, then both settle at 0.72 |
+| Shared curve flattens the in-air leaf look | med | low | Interim `GUTTER_DARK = 0.78` (Chunk 2) keeps the leaf's value; only the static pages move first, then both settle at 0.8. The coordinate fix deliberately keeps the in-air band material-relative — see the world-x alternative in Approach |
 | Shader string drift breaks the golden test on an unrelated edit | low | low | Golden test failure is loud and local to `pageShade.test.ts`; the emitter is the only writer |
 
 ## Deferred
@@ -362,8 +432,8 @@ this list. (dev build, fixture or Dulac book; capture before/after into `tmp/sho
   page on the left of the spread, and "the shading" is the engine's lit-page gutter shading — the
   assessment's routing note says exactly this ("the lit page effect in the M1 engine, not the
   low-confidence OCR highlighting"). No question needed.
-- **Assumption:** exact retune values (`0.72` / `0.20`) are provisional; the tests assert
-  properties and ranges so tuning inside them never weakens the gate.
+- **Assumption:** exact retune values (`0.8` / `0.18`) are provisional; the tests assert
+  properties against both historical curves, so tuning inside those bounds never weakens the gate.
 - **Assumption:** skins inherit the fix for free (`scene.json` has no shading key; shaders.ts is
   not skin data), so no skin or `scene.json` change is planned.
 - **No open blockers** for review of this draft.
