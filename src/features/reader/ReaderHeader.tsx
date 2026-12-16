@@ -22,6 +22,8 @@ type Props = {
   ocr: OcrView | null;
   /** A query, listener, poll, or action failure. */
   ocrError: CommandError | null;
+  /** Open the text panel. */
+  onShowText: () => void;
   /** Re-run every non-skipped page. */
   onRerun: () => void;
   /** Ask the running job to stop. */
@@ -38,6 +40,7 @@ export function ReaderHeader({
   onClose,
   ocr,
   ocrError,
+  onShowText,
   onRerun,
   onStop,
   onResume,
@@ -192,6 +195,17 @@ export function ReaderHeader({
               type="button"
               role="menuitem"
               className="reader__menu-item"
+              onClick={() => run(onShowText)}
+            >
+              Show text
+            </button>
+            <button
+              ref={(item) => {
+                items.current[1] = item;
+              }}
+              type="button"
+              role="menuitem"
+              className="reader__menu-item"
               disabled={!actions.rerun}
               onClick={() => run(onRerun)}
             >
@@ -199,7 +213,7 @@ export function ReaderHeader({
             </button>
             <button
               ref={(item) => {
-                items.current[1] = item;
+                items.current[2] = item;
               }}
               type="button"
               role="menuitem"
@@ -211,7 +225,7 @@ export function ReaderHeader({
             </button>
             <button
               ref={(item) => {
-                items.current[2] = item;
+                items.current[3] = item;
               }}
               type="button"
               role="menuitem"

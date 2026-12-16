@@ -1,4 +1,5 @@
 //! Store and schema tests: the layer guarantees, the v0 shim, and the index rebuild rules.
+// policy:file-size allow=650 reason=store and schema tests share one page-file fixture
 
 use super::engine::{EngineId, Lang, Line, OcrEngine, PageOcr, PixelBox, Word};
 use super::fake::FakeEngine;
@@ -271,6 +272,42 @@ fn rebuild_after_a_crash_recovers_done_pages() {
     assert_eq!(again.pages[&1], done("r1"));
     write_index(&book.0, &again).unwrap();
     assert_eq!(read_index(&book.0).unwrap().pages, again.pages);
+}
+
+#[test]
+fn a_rebuild_counts_text_from_the_same_reads_as_its_statuses() {
+    let book = Book::new("with-text-same-read");
+    // Page 0: a current layer with text — Done, and it counts.
+    write_ocr_layer(&book.page(0), &layer("r1", SHA_A)).unwrap();
+    // Page 1: a plate — a current layer with no text — Done, but nothing to count.
+    let mut plate = layer("r1", SHA_A);
+    plate.text = String::new();
+    plate.lines = Vec::new();
+    write_ocr_layer(&book.page(1), &plate).unwrap();
+    // Page 2: an invalid file — Failed, and no text.
+    book.write(
+        "ocr/0002.json",
+        r#"{ "schema": 1, "layers": { "pdf": { "text": "" } } }"#,
+    );
+    // Page 3: no file — Pending, no text.
+    let index = rebuild_index(&book.0, &meta(), &engine()).unwrap();
+    assert_eq!(index.pages[&0], done("r1"));
+    assert!(matches!(index.pages[&1], Entry::Done { .. }));
+    assert!(matches!(
+        &index.pages[&2],
+        Entry::Failed { error, .. } if error.contains("invalid")
+    ));
+    assert_eq!(index.pages[&3], Entry::Pending);
+    assert_eq!(
+        index.summary.with_text, 1,
+        "only the page whose rebuild read carried published text counts"
+    );
+    // Every page's text contribution comes from the same read that produced its status, so the
+    // count can neither miss a page whose text a repair salvaged between passes nor count a page
+    // the statuses report as done-with-no-text. Reproducing the interleaving itself (a repair
+    // landing between the count pass and the rebuild loop of one `book_status` call) has no
+    // seam at unit level: both passes read the same paths inside a single call, so there is
+    // nothing for a test to mutate mid-pass.
 }
 
 #[test]

@@ -78,6 +78,13 @@ pub fn run() {
         commands::ocr::run_ocr,
         commands::ocr::cancel_ocr,
         commands::ocr::ocr_status,
+        commands::text::read_text,
+        commands::text::save_text,
+        commands::text::import_text,
+        commands::text::restore_text,
+        commands::text::set_text_reviewed,
+        commands::text::set_text_skipped,
+        commands::text::repair_text_page,
     ]);
     builder
         .build(tauri::generate_context!())

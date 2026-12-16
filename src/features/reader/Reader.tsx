@@ -7,12 +7,14 @@ import { NotesPanel } from "./NotesPanel";
 import { ReaderBar } from "./ReaderBar";
 import { ReaderHeader } from "./ReaderHeader";
 import { ReaderStatus } from "./ReaderStatus";
+import { TextPanel } from "./TextPanel";
 import { useBookSession } from "./useBookSession";
 import { useEngine } from "./useEngine";
 import { useOcrStatus } from "./useOcrStatus";
 import { usePageNotes } from "./usePageNotes";
 import { useEscape, usePageKeys } from "./useReaderKeys";
 import { useReducedMotion } from "./useReducedMotion";
+import { useReaderPanels } from "./useReaderPanels";
 import "./reader.css";
 
 type Props = {
@@ -34,7 +36,17 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
   const reduced = useReducedMotion();
   const [change, setChange] = useState<EngineChange | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
-  const [notesOpen, setNotesOpen] = useState(false);
+  const {
+    notesOpen,
+    textSettings,
+    anyOpen,
+    closeNotes,
+    closeText,
+    closePanels,
+    showText,
+    toggleNotes,
+    updateTextSettings,
+  } = useReaderPanels(book.root, book.id);
   const session = useBookSession(book.root, openedSpread, onClose);
   const { save } = session;
   const notes = usePageNotes(pageCount, openedSpread, change);
@@ -67,13 +79,18 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
   const turning = change?.turning ?? false;
 
   usePageKeys(controllerRef, spreads);
-  const closeNotes = useCallback(() => setNotesOpen(false), []);
-  useEscape(notesOpen, closeNotes);
+  useEscape(anyOpen, closePanels);
 
   const indicator = pageIndicator(shown, pageCount);
 
   return (
-    <div className="reader" data-turning={turning} data-scrubbing={scrub !== null} data-notes={notesOpen}>
+    <div
+      className="reader"
+      data-turning={turning}
+      data-scrubbing={scrub !== null}
+      data-notes={notesOpen}
+      data-text={textSettings.open}
+    >
       {pageCount > 0 && status !== "error" && (
         <canvas
           ref={canvasRef}
@@ -91,6 +108,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
         onClose={() => void session.close()}
         ocr={ocr.view}
         ocrError={ocr.error}
+        onShowText={showText}
         onRerun={ocr.rerun}
         onStop={ocr.stop}
         onResume={ocr.resume}
@@ -111,9 +129,19 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
           setScrub(!turning && s === change?.spread ? null : s);
           controllerRef.current?.goTo(s);
         }}
-        onToggleNotes={() => setNotesOpen((open) => !open)}
+        onToggleNotes={toggleNotes}
       />
       <NotesPanel open={notesOpen} onClose={closeNotes} />
+      <TextPanel
+        open={textSettings.open}
+        root={book.root}
+        spread={shown}
+        pageCount={pageCount}
+        ocr={ocr.view}
+        settings={textSettings}
+        onSettingsChange={updateTextSettings}
+        onClose={closeText}
+      />
     </div>
   );
 }

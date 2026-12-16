@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   ocrStatus: vi.fn(),
   onOcrProgress: vi.fn(),
   onOcrState: vi.fn(),
+  onTextChanged: vi.fn(),
 }));
 vi.mock("../../lib/api", () => api);
 
@@ -80,6 +81,8 @@ beforeEach(() => {
   api.ocrStatus.mockReset();
   api.onOcrProgress.mockReset();
   api.onOcrState.mockReset();
+  api.onTextChanged.mockReset();
+  api.onTextChanged.mockResolvedValue(vi.fn());
 });
 
 afterEach(() => {
@@ -323,5 +326,35 @@ describe("useOcrStatus", () => {
     mount();
     await flush();
     expect(latest.value?.error?.message).toContain("offline");
+  });
+});
+
+describe("useOcrStatus text changes", () => {
+  it("refreshes the OCR status when the same instance reports a text change", async () => {
+    api.onOcrProgress.mockResolvedValue(vi.fn());
+    api.onOcrState.mockResolvedValue(vi.fn());
+    api.onTextChanged.mockResolvedValue(vi.fn());
+    api.ocrStatus
+      .mockResolvedValueOnce(status({ state: "finished" }))
+      .mockResolvedValueOnce(
+        status({
+          seq: 2,
+          state: "finished",
+          summary: { pages: 1, done: 1, failed: 0, pending: 0, skipped: 0, withText: 1 },
+        }),
+      );
+    mount();
+    await flush();
+    expect(latest.value?.view?.skipped).toBe(0);
+    const onChange = api.onTextChanged.mock.calls[0][0] as (event: {
+      root: string;
+    }) => void;
+    await act(async () => {
+      onChange({ root: "/r" });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(api.ocrStatus).toHaveBeenCalledTimes(2);
   });
 });

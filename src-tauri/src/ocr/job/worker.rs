@@ -1,5 +1,6 @@
 //! The worker loop: claim one unit of work, run it, and tell the registry.
 
+// policy:file-size allow=850 reason=OCR worker, page write, skip recheck, retry, and index logic share one job state machine
 use super::*;
 use crate::library::now_rfc3339;
 use crate::ocr::engine::OcrError;
@@ -260,10 +261,13 @@ fn write_page(
         .write_lock
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
-    let old_text = read_page(&path).ok().and_then(|read| match read {
-        PageRead::Valid(page) => published_text(&page).map(str::to_string),
+    let old_page = read_page(&path).ok().and_then(|read| match read {
+        PageRead::Valid(page) => Some(page),
         _ => None,
     });
+    let old_text = old_page
+        .as_ref()
+        .and_then(|page| published_text(page).map(str::to_string));
     let marker_id = match current_marker(&context.root) {
         Ok(marker) => marker,
         Err(error) => {
@@ -272,6 +276,25 @@ fn write_page(
         }
     };
     let (run_id, adopted) = resolve_run_id(shared, key, &context.run_id, &marker_id);
+    if old_page
+        .as_ref()
+        .and_then(crate::ocr::curator::skipped_marker)
+        == Some(true)
+    {
+        let pending_write = record_skipped(shared, key, active.index, adopted, &run_id, &marker_id);
+        if let Some((pages, with_text)) = pending_write {
+            let index = OcrIndex::new(&context.engine.id().0, pages, with_text);
+            if let Err(error) = write_index(&context.root, &index) {
+                drop(_guard);
+                return unavailable(shared, key, error.to_string());
+            }
+        }
+        drop(_guard);
+        push_progress(shared, key, false);
+        clear_active(shared, key);
+        send(shared, key);
+        return;
+    }
     let mut layer = layer.clone();
     layer.run_id = run_id.clone();
     let merged = match write_ocr_layer(&path, &layer) {
@@ -344,6 +367,43 @@ fn resolve_run_id(
             marker_id.clone().unwrap_or_else(|| fallback.to_string()),
             false,
         ),
+    }
+}
+
+/// Record a skipped page when a preexisting or external marker appears at write time.
+fn record_skipped(
+    shared: &Shared,
+    key: &Path,
+    index: usize,
+    adopted: bool,
+    run_id: &str,
+    marker_id: &Option<String>,
+) -> Option<(BTreeMap<usize, Entry>, usize)> {
+    let mut reg = shared.lock();
+    let book = reg.books.get_mut(key)?;
+    if adopted {
+        if let Some(job) = book.job.as_mut() {
+            job.run_id = run_id.to_string();
+            job.forced_id = marker_id.clone();
+            job.attempted.clear();
+        }
+    }
+    book.pages.insert(index, Entry::Skipped);
+    let attempted = marker_id.is_some();
+    let due = book.job.as_mut().is_some_and(|job| {
+        if attempted {
+            job.attempted.insert(index);
+        }
+        let due = job.last_write.elapsed() >= INDEX_INTERVAL;
+        if due {
+            job.last_write = Instant::now();
+        }
+        due
+    });
+    if due {
+        Some((book.pages.clone(), book.with_text))
+    } else {
+        None
     }
 }
 

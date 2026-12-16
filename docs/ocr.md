@@ -1,6 +1,6 @@
 # OCR engine
 
-Last reviewed: 2026-12-13
+Last reviewed: 2026-12-14
 
 Scriptorium bundles **Tesseract 5.5.4** with the `tessdata_fast` English model as its OCR
 engine. M2a Phase 3 adds it as a sidecar binary, so a crash on a bad page cannot take down the
@@ -133,6 +133,55 @@ survived quit and reopen.
 The manual run's 12 pages combine to 4.99% CER / 13.62% WER. The engine-spike table above
 measured 5.06% CER / 13.68% WER on the same 12 pages; the per-book figures here are the app's
 split. The Dulac score uses `--page-offset -1`.
+
+## Text panel, confidence highlighting, and curator corrections
+
+M2c adds a text panel beside the reader; the design and decisions are in
+[M2c highlighting controls and curator correction](../plans/2026-12-13-m2c-highlighting-and-correction.md).
+The page file structure, strict curator shape, legacy fallback, word-box mapping, published-text
+precedence, and repair backups are documented in
+[`docs/book-format.md`](book-format.md#page-text-ocr-schema-v1-and-reserved-annotations).
+
+- **Commands** (`src-tauri/src/commands/text.rs`): `read_text`, `save_text`, `import_text`,
+  `restore_text`, `set_text_reviewed`, `set_text_skipped`, and `repair_text_page`. Every mutation
+  sends `baseRevision` and `changeId`; results carry a typed `kind` (`Busy`, `Conflict`,
+  `RepairRequired`, `Invalid`, or a `BookError` kind). A stale base returns `Conflict` with the
+  current revision and layer without writing. A `sourceBase: "ocr"` save must also send the
+  `ocrRevision` it loaded (from `read_text`): if the OCR layer changed since — for example a re-OCR
+  finished while editing — the save returns `Conflict` instead of remapping keys against new
+  boxes; an omitted `ocrRevision` against an existing OCR layer is also a `Conflict`. A busy
+  result includes the current OCR status.
+- **Locking**: every writer takes `ocr/.job.lock` non-blocking first, then the per-book write
+  mutex. `OcrJobs::start` uses the same order. The text command holds the lock only for the
+  read-modify-write. While a job runs the panel is read-only, and the OCR worker re-reads
+  `curator.skipped` under its write lock before recording `Done`; a preexisting or external
+  `skipped: true` discards the OCR result and records the page skipped, while `skipped: false`
+  keeps unskip semantics. Forced passes never schedule skipped pages.
+- **Events and refresh**: same-instance `text-changed` fires after each text mutation; the panel
+  also listens to `ocr-progress` and `ocr-state`, refetches on focus/visibility, and polls the
+  current page's full page revision hash every 2 seconds while visible for changes made by
+  another app process. Tauri events do not cross processes. Text mutations update the OCR index's
+  `withText` and page status under the lock so live status and disk agree; `withText` is recounted
+  from the page files, so a repaired page whose text was salvaged, or a retry after a page save
+  whose index write failed, still contributes one text-bearing page. The `reviewed` mark is read
+  as the effective state of the published transcript: a later OCR run that replaces the
+  transcript clears it without rewriting the curator layer. The mark is bound to the transcript's
+  identity, not wall-clock order — a mark set on an OCR-backed page records that layer's `runId`
+  in `curator.reviewedRunId`, and a replacement run (a new `runId`) clears the mark, so a
+  package whose OCR `generatedAt` is ahead of the local clock still reads as reviewed. A mark set
+  on a page with no OCR layer records the `pdf` text's sha256 in `curator.reviewedPdfSha256`, so a
+  first OCR run or replaced PDF text clears the mark regardless of stamp order. Marks written
+  before those fields existed keep the stamp-order rule.
+- **Settings**: the highlight toggle, threshold (default 0.9313 when enabled), and panel view are
+  stored per package in `localStorage`, keyed by canonical package root plus book id
+  (`src/lib/settings.ts`). Highlighting is off by default and never calls an OCR command; the
+  slider re-renders stored `conf` values in the Original OCR view only. The measured 0.9313 is a
+  starting point, not a global cutoff.
+- **Repair**: backups go under `ocr/repair-backups/` with an exclusive unique filename so an
+  earlier backup is never overwritten. Valid `ocr`, `pdf`, legacy curator text, and valid
+  new-shape curator layers are kept; legacy index skips become `curator.skipped: true`. The
+  cached invalid-page `Failed { afterRunId: None }` is cleared, a current salvaged OCR layer
+  rebuilds as `Done`, and a missing or stale layer as `Pending`.
 
 ## Single-page dev tool
 

@@ -197,3 +197,201 @@ export interface OcrStateEvent {
   /** Set only for `unavailable`. */
   reason?: string;
 }
+
+/** One OCR word as stored, with its normalised box and confidence. */
+export interface OcrWordView {
+  /** The word text. */
+  text: string;
+  /** `[x, y, w, h]` normalised 0–1. */
+  bbox: [number, number, number, number];
+  /** Confidence from 0 to 1, as the engine wrote it. */
+  conf: number;
+}
+
+/** One OCR line as stored. */
+export interface OcrLineView {
+  /** `[x, y, w, h]` normalised 0–1. */
+  bbox: [number, number, number, number];
+  /** The line's words. */
+  words: OcrWordView[];
+}
+
+/** The raw OCR layer in a page file. */
+export interface OcrLayerView {
+  /** The engine id that wrote the layer. */
+  engine: string;
+  /** When the layer was written, RFC 3339. */
+  generatedAt: string;
+  /** The run that wrote the layer. */
+  runId: string;
+  /** The page checksum the layer was written for. */
+  imageSha256: string;
+  /** The OCR text. */
+  text: string;
+  /** The OCR lines and words. */
+  lines: OcrLineView[];
+}
+
+/** One word in the curator layer. */
+export interface TextWordView {
+  /** The word text. */
+  text: string;
+  /** Its box, or null for a word with no source box. */
+  bbox: [number, number, number, number] | null;
+}
+
+/** One line in the curator layer. */
+export interface TextLineView {
+  /** The line text. */
+  text: string;
+  /** The line's box, or null. */
+  bbox: [number, number, number, number] | null;
+  /** The line's words. */
+  words: TextWordView[];
+}
+
+/** One previous curator revision in history. */
+export interface TextHistoryEntry {
+  /** The previous text. */
+  text: string;
+  /** The previous lines. */
+  lines: TextLineView[];
+  /** When the previous layer was written, RFC 3339. */
+  updatedAt: string;
+  /** Optional note for the revision. */
+  note?: string;
+  /** Whether the previous text was reviewed. */
+  reviewed?: boolean;
+  /** When the previous text was reviewed. */
+  reviewedAt?: string;
+}
+
+/** The receipt for an explicit repair of an invalid page file. */
+export interface TextRepairReceipt {
+  /** The backup path relative to the package. */
+  backup: string;
+  /** When the repair ran, RFC 3339. */
+  at: string;
+  /** Layers or text fields salvaged from the invalid file. */
+  salvaged?: string[];
+}
+
+/** The curator layer as the text panel sees it. */
+export interface TextLayerView {
+  /** The curator text, if any. */
+  text: string | null;
+  /** The curator lines with boxes. */
+  lines: TextLineView[];
+  /** Whether the current text was reviewed. */
+  reviewed: boolean;
+  /** When it was reviewed, RFC 3339. */
+  reviewedAt: string | null;
+  /** The skip marker: true skipped, false explicitly unskipped, null no marker. */
+  skipped: boolean | null;
+  /** Whether the layer came from the open legacy shape. */
+  legacy: boolean;
+  /** The last mutation's idempotency id. */
+  lastChangeId: string | null;
+  /** The repair receipt, when the page was repaired. */
+  repair: TextRepairReceipt | null;
+  /** Previous new-shape revisions, oldest first. */
+  history: TextHistoryEntry[];
+}
+
+/** A page's text state for the panel. */
+export interface TextView {
+  /** The simplified package root, like `BookView.root`. */
+  root: string;
+  /** The zero-based page index. */
+  page: number;
+  /** Full page-file revision for external-change polling. */
+  pageRevision: string;
+  /** Curator revision used as the base for mutations, or `invalid:<hash>` for repair. */
+  baseRevision: string;
+  /** The published text. */
+  publishedText: string | null;
+  /** The curator layer view. */
+  curator: TextLayerView | null;
+  /** The raw OCR layer with words and confidence, when present. */
+  ocr: OcrLayerView | null;
+  /** The OCR layer revision a `sourceBase: "ocr"` draft was loaded against. */
+  ocrRevision: string;
+  /** The PDF text layer, when present. */
+  pdfText: string | null;
+  /** Why the page file is invalid, when it is. */
+  invalidReason: string | null;
+}
+
+/** Payload of the same-instance `text-changed` event. */
+export interface TextChangedEvent {
+  /** The simplified package root. */
+  root: string;
+  /** The page index. */
+  page: number;
+  /** The new curator revision (the next base). */
+  revision: string;
+  /** The full page-file revision. */
+  pageRevision: string;
+}
+
+/** A source key `[line, word]` in the editor's declared base layer. */
+export type TextSourceKey = [number, number];
+
+/** One word in a save request. */
+export interface TextSaveWord {
+  /** The word text, non-empty and without whitespace. */
+  text: string;
+  /** Source keys in the base layer, or null for a new word. */
+  source: TextSourceKey[] | null;
+}
+
+/** One line in a save request; empty words is a paragraph break. */
+export interface TextSaveLine {
+  /** The line's words. */
+  words: TextSaveWord[];
+}
+
+/** Where a save request's source keys point. */
+export type TextSourceBase = "curator" | "ocr" | "none";
+
+/** A save request for curator text. */
+export interface TextSaveRequest {
+  /** The base layer the source keys refer to. */
+  sourceBase: TextSourceBase;
+  /** The revision the editor loaded. */
+  baseRevision: string;
+  /** The OCR layer revision the editor loaded, for `sourceBase: "ocr"`. */
+  ocrRevision: string;
+  /** Idempotency id for this save. */
+  changeId: string;
+  /** The edited lines. */
+  lines: TextSaveLine[];
+  /** Optional history note. */
+  note?: string;
+}
+
+/** A metadata mutation request. */
+export interface TextMutationRequest {
+  /** The revision the editor loaded. */
+  baseRevision: string;
+  /** Idempotency id for this mutation. */
+  changeId: string;
+}
+
+/** A history restore request. */
+export interface TextRestoreRequest extends TextMutationRequest {
+  /** The history index to restore. */
+  historyIndex: number;
+  /** Optional note stored for the state before restoring. */
+  note?: string;
+}
+
+/** The richer error the text commands may return. */
+export interface TextCommandError extends CommandError {
+  /** Current revision on a conflict. */
+  revision?: string;
+  /** Current curator layer on a conflict. */
+  curator?: unknown;
+  /** Current OCR status on a busy result. */
+  status?: OcrStatus;
+}

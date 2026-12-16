@@ -8,6 +8,7 @@
 pub(crate) mod ocr;
 pub(crate) mod session;
 mod state_file;
+pub(crate) mod text;
 pub(crate) mod throttle;
 mod view;
 

@@ -1,6 +1,6 @@
 # Scriptorium book package format
 
-Last reviewed: 2026-12-12
+Last reviewed: 2026-12-14
 
 Normative spec for a Scriptorium **book package** (formatVersion 2; formatVersion 1 is still read). A package is a
 self-contained directory that the app can open, verify, and re-locate on disk without
@@ -36,12 +36,29 @@ layout. Annotations stay provisional until M6.
     `bbox` and `words`. Each word has `text`, `bbox`, and `conf` from 0 to 1. A plate with no
     text has an empty `text` and no lines.
   - `pdf` holds `{ "text": … }`, the text the PDF carried. It has no boxes.
-  - `curator` is reserved for M2c and its shape is open. OCR never writes or removes it.
+  - `curator` is the M2c layer. New layers carry `format: "curator-v1"` and the required
+    `updatedAt`, plus optional `text`, `lines` (each with `text`, a nullable `bbox`, and `words`
+    with `text` and nullable `bbox`), `reviewed`/`reviewedAt`, `skipped`, `lastChangeId`, a
+    bounded `history`, a `repair` receipt, and the original open-shape object in `legacy`. A paragraph break is an
+    empty line with `bbox: null`. Objects without the marker are the legacy open shape and stay
+    valid: a legacy string `text` reads as text-only with synthesized null-box lines and is
+    upgraded on the first save. OCR never writes or removes `curator`. A `reviewed` mark is
+    read as the effective state of the published transcript: it stands while the layer's `text`
+    is the published text, and on a metadata-only layer until a later OCR run replaces the
+    transcript it was set on. A mark set on an OCR-backed page records that transcript's
+    `runId` in `reviewedRunId`, and the recorded run is what the mark is compared against —
+    not wall-clock order — so a package whose OCR `generatedAt` is ahead of the local clock
+    still reads as reviewed. A mark set on a page with no OCR layer records the `pdf` text's
+    sha256 in `reviewedPdfSha256`, and a first OCR run — or replaced PDF text — clears the
+    mark whatever the clocks say. Marks written before these fields existed fall back to the
+    stamp order (`reviewedAt` at or after the OCR layer's `generatedAt`).
 - A `bbox` is `[x, y, w, h]` in **normalized page coordinates**, from 0 to 1, origin top-left
   of the display image, rounded to 5 decimal places.
 - **Published text** is the first layer present in the order `curator`, `ocr`, `pdf`. A
-  `curator` layer counts once it has a `text`. `ocr` beats `pdf` so the published text and its
-  boxes come from one transcript.
+  `curator` layer counts once it has a `text`; a metadata-only layer (`reviewed` or `skipped`
+  without `text`) does not hide the OCR/PDF text. `skipped: true` suppresses future OCR only;
+  `skipped: false` is an explicit unskip. `ocr` beats `pdf` so the published text and its boxes
+  come from one transcript.
 - A page file exists only once some layer has content. No file means nothing recorded yet.
 - OCR replaces only `layers.ocr`. It never rewrites a file it cannot parse and validate; that
   page is marked `failed` and the file is left as it is.
@@ -49,8 +66,14 @@ layout. Annotations stay provisional until M6.
   `{ "schema": 1, "engine", "updatedAt", "pages": {…}, "summary": {…} }`. `pages` maps every
   page position (decimal, no padding) to a `status` of `pending`, `done` (with `imageSha256`
   and `runId`), `failed` (with `error`, `failedAt`, and an optional `afterRunId`), or
-  `skipped`. `summary` counts `pages`, each status, and `withText`, the pages whose published
-  text is not empty. OCR status never goes in `meta.json`.
+  `skipped`. `skipped` comes from `curator.skipped: true`, with a legacy index-level skip
+  retained until the page marker is migrated; `skipped: false` unskips. `summary` counts
+  `pages`, each status, and `withText`, the pages whose published text is not empty, recounted
+  from the page files after every text mutation. OCR status
+  never goes in `meta.json`.
+- `ocr/repair-backups/<NNNN>-<timestamp>.json` holds the raw copy of an invalid page file made
+  by an explicit repair. It is not a page or index file, is not validated by the schema, and is
+  ignored by index rebuild and `load_book`.
 - `ocr/forced.json` is `{ "runId": … }` and exists only while a forced re-run is unfinished.
 
 **Reading v0.** M1.5 wrote v0 page files, `{ "source": "pdf", "text": "…" }`

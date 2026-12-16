@@ -1,6 +1,6 @@
 //! The reader's OCR view and its event/query ordering, kept pure so it is unit-testable.
 
-import type { OcrState, OcrStatus } from "./bookTypes";
+import type { OcrPageStatus, OcrState, OcrStatus } from "./bookTypes";
 
 /** The reduced OCR state the header renders. */
 export interface OcrView {
@@ -22,6 +22,8 @@ export interface OcrView {
   pending: number;
   /** Pages the curator skipped. */
   skipped: number;
+  /** Per-page statuses from the last query. */
+  pages: Record<string, OcrPageStatus>;
 }
 
 /** Reduce a command/query snapshot. */
@@ -36,6 +38,7 @@ export function viewFromStatus(status: OcrStatus): OcrView {
     total: status.summary.pages,
     pending: status.summary.pending,
     skipped: status.summary.skipped,
+    pages: status.pages,
   };
 }
 
@@ -179,4 +182,41 @@ export function statusText(view: OcrView | null): string | null {
     case "idle":
       return null;
   }
+}
+
+/** Whether an OCR job or another window currently owns the book's write lock. */
+export function isOcrBusy(view: OcrView | null): boolean {
+  return (
+    view !== null &&
+    (view.state === "running" ||
+      view.state === "cancelling" ||
+      view.state === "busy")
+  );
+}
+
+/** The read-only note shown in the text panel while OCR works, or null. */
+export function panelBusyText(view: OcrView | null): string | null {
+  if (view === null) {
+    return null;
+  }
+  switch (view.state) {
+    case "running":
+      return "Reading text… Editing resumes when it finishes.";
+    case "cancelling":
+      return "Stopping text recognition… Editing resumes when it finishes.";
+    case "busy":
+      return "Reading text in another window. Editing resumes when it finishes.";
+    default:
+      return null;
+  }
+}
+
+/** Short wording for a page's reviewed state. */
+export function reviewedStatus(reviewed: boolean): string {
+  return reviewed ? "Reviewed" : "Not reviewed";
+}
+
+/** Short wording for a page's skip marker. */
+export function skipStatus(skipped: boolean | null): string {
+  return skipped === true ? "Do not OCR" : "OCR allowed";
 }

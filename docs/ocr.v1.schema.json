@@ -38,6 +38,76 @@
         "words": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/word" } }
       }
     },
+    "curatorBbox": {
+      "description": "A normalised box for curator text, or null when no source box exists.",
+      "oneOf": [{ "$ref": "#/$defs/bbox" }, { "type": "null" }]
+    },
+    "curatorWord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "bbox"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "bbox": { "$ref": "#/$defs/curatorBbox" }
+      }
+    },
+    "curatorLine": {
+      "description": "A curator line. A blank line with no words and bbox null is a paragraph break.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "bbox", "words"],
+      "properties": {
+        "text": { "type": "string" },
+        "bbox": { "$ref": "#/$defs/curatorBbox" },
+        "words": { "type": "array", "items": { "$ref": "#/$defs/curatorWord" } }
+      }
+    },
+    "curatorSnapshot": {
+      "description": "One previous curator text state kept in history.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "lines", "updatedAt"],
+      "properties": {
+        "text": { "type": "string" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/curatorLine" } },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "note": { "type": "string" },
+        "reviewed": { "type": "boolean" },
+        "reviewedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "curatorRepair": {
+      "description": "Receipt for an explicit repair of an invalid page file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["backup", "at"],
+      "properties": {
+        "backup": { "type": "string", "minLength": 1 },
+        "at": { "type": "string", "format": "date-time" },
+        "salvaged": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "curatorV1": {
+      "description": "The M2c curator layer. Marked by format; objects without the marker are the open legacy fallback.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "updatedAt"],
+      "properties": {
+        "format": { "const": "curator-v1" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "text": { "type": "string" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/curatorLine" } },
+        "reviewed": { "type": "boolean" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "reviewedRunId": { "$ref": "#/$defs/runId" },
+        "reviewedPdfSha256": { "$ref": "#/$defs/sha256" },
+        "skipped": { "type": "boolean" },
+        "lastChangeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "history": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/curatorSnapshot" } },
+        "repair": { "$ref": "#/$defs/curatorRepair" },
+        "legacy": { "type": "object", "additionalProperties": true }
+      }
+    },
     "page": {
       "description": "ocr/<NNNN>.json: one page's text, one layer per source.",
       "type": "object",
@@ -74,8 +144,17 @@
               }
             },
             "curator": {
-              "description": "Reserved for M2c. Its shape is left open; OCR never writes or removes it.",
-              "type": "object"
+              "description": "Curator text, word boxes, history, reviewed/skipped metadata, and repair receipt (M2c). An open-shape legacy object without the format marker stays valid; OCR never writes or removes it.",
+              "oneOf": [
+                { "$ref": "#/$defs/curatorV1" },
+                {
+                  "type": "object",
+                  "not": {
+                    "required": ["format"],
+                    "properties": { "format": { "const": "curator-v1" } }
+                  }
+                }
+              ]
             }
           }
         }

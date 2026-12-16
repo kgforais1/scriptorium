@@ -9,6 +9,10 @@ import {
   shouldPoll,
   statusText,
   viewFromStatus,
+  isOcrBusy,
+  panelBusyText,
+  reviewedStatus,
+  skipStatus,
 } from "./ocrStatus";
 
 function status(overrides: Partial<OcrStatus> = {}): OcrStatus {
@@ -17,7 +21,7 @@ function status(overrides: Partial<OcrStatus> = {}): OcrStatus {
     seq: 3,
     state: "running",
     reason: null,
-    pages: {},
+    pages: { "0": { status: "done", imageSha256: "a", runId: "r1" } },
     summary: { pages: 5, done: 2, failed: 1, pending: 1, skipped: 1, withText: 2 },
     ...overrides,
   };
@@ -35,7 +39,33 @@ describe("viewFromStatus", () => {
       total: 5,
       pending: 1,
       skipped: 1,
+      pages: { "0": { status: "done", imageSha256: "a", runId: "r1" } },
     });
+  });
+});
+
+describe("text panel wording", () => {
+  it("marks running, cancelling, and busy as read-only and explains why", () => {
+    for (const state of ["running", "cancelling", "busy"] as const) {
+      const view = viewFromStatus(status({ state }));
+      expect(isOcrBusy(view)).toBe(true);
+      expect(panelBusyText(view)).not.toBeNull();
+    }
+    for (const state of ["idle", "finished", "unavailable"] as const) {
+      const view = viewFromStatus(status({ state }));
+      expect(isOcrBusy(view)).toBe(false);
+      expect(panelBusyText(view)).toBeNull();
+    }
+    expect(isOcrBusy(null)).toBe(false);
+    expect(panelBusyText(null)).toBeNull();
+  });
+
+  it("uses reviewed and skip wording that does not depend on colour", () => {
+    expect(reviewedStatus(true)).toBe("Reviewed");
+    expect(reviewedStatus(false)).toBe("Not reviewed");
+    expect(skipStatus(true)).toBe("Do not OCR");
+    expect(skipStatus(false)).toBe("OCR allowed");
+    expect(skipStatus(null)).toBe("OCR allowed");
   });
 });
 
