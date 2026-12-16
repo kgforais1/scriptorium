@@ -20,17 +20,22 @@ import { lerp, smooth } from "./math";
 
 /**
  * How dark the fold is: the multiplier the page's surface is scaled by at the fold itself,
- * where the distance from the fold is 0. The interim value is the turning leaf's, so static
- * pages get lighter gutters while the leaf keeps the value it always had; the retune to a
- * softer band is a later chunk of the plan.
+ * where the distance from the fold is 0. The retuned value softens the 2026-12-13 reader
+ * feedback ("slightly less prominent and fade in more smoothly as the page turns"): the fold
+ * darkening drops from the old page-block curve's 42% to 28%, and the band's total darkening
+ * energy from 0.0357 to 0.028 — softer, not erased.
  */
-export const GUTTER_DARK = 0.78;
+export const GUTTER_DARK = 0.72;
 
 /**
  * How far the band reaches from the fold, in page widths. Both draw paths measure the same
  * distance: the leaf's face uses `vUV.x`, a page block uses `abs(vL.x)`.
+ *
+ * The range is a design constraint, not a tuned value (the tests assert it): the band must
+ * stay a band, so the fade may widen from the historical 0.17 but the shading may never
+ * dissolve into the page.
  */
-export const GUTTER_FALLOFF = 0.17;
+export const GUTTER_FALLOFF = 0.2;
 
 /**
  * Builds the GLSL that scales a page's surface by the gutter shading. The argument is a GLSL

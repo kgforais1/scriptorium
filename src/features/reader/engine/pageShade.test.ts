@@ -10,7 +10,8 @@ const OLD_SELECTOR = "?.78:.58";
 const OLD_PAGE_FOLD = ".58";
 // The shared term this chunk emits instead. Written out literally on purpose: a golden
 // expectation derived from the module would pass whatever the module happened to emit.
-const NEW_TERM = "mix(.78,1.,smoothstep(0.,.17,sdist))";
+// Chunk 3 retuned the pair to .72/.20; this is the term after the retune.
+const NEW_TERM = "mix(.72,1.,smoothstep(0.,.2,sdist))";
 const NEW_LINE = `float sdist=uFlag>.5?vUV.x:abs(vL.x);col*=${NEW_TERM};`;
 const g: ShaderGeometry = { W: 1, H: 1.4, MRG: 0.048, NV: 28 };
 
@@ -30,7 +31,7 @@ describe("gutterShadeGlsl", () => {
   });
 
   it("splices its argument in verbatim, so it stays a pure string builder", () => {
-    expect(gutterShadeGlsl("d")).toBe("mix(.78,1.,smoothstep(0.,.17,d))");
+    expect(gutterShadeGlsl("d")).toBe("mix(.72,1.,smoothstep(0.,.2,d))");
   });
 
   it("emits the shared term on the shader's shading line", () => {
@@ -119,6 +120,53 @@ describe("gutterShade", () => {
     const eps = 1e-9;
     expect(gutterShade(GUTTER_FALLOFF - eps)).toBeCloseTo(gutterShade(GUTTER_FALLOFF), 12);
     expect(gutterShade(GUTTER_FALLOFF)).toBeCloseTo(gutterShade(GUTTER_FALLOFF + eps), 12);
+  });
+});
+
+// The retune's gate (plan Chunk 3): the curve the reader sees is softer than the old page-block
+// curve but still a band, and the properties that make it a shading curve at all hold. The
+// old page-block curve (`.58` at the fold, ramping by `0.17`) is written out here from its
+// two historical constants so the comparisons measure against the pre-fix look, not against
+// whatever the module happens to emit today.
+const OLD_PAGE_DARK = 0.58;
+const OLD_PAGE_FALLOFF = 0.17;
+// Total darkening energy of the old page-block curve: a 0.42 loss over a 0.17-wide ramp
+// integrates to 0.42 * 0.17 / 2 = 0.0357. The reference the retune must stay strictly under.
+const OLD_PAGE_ENERGY = 0.0357;
+const oldPageShade = (x: number) => glslMix(OLD_PAGE_DARK, 1, glslSmoothstep(0, OLD_PAGE_FALLOFF, x));
+// Midpoint quadrature of ∫₀¹ (1 - shade(x)) dx: the total darkening the band adds across a page.
+const darkeningEnergy = (shade: (x: number) => number) => {
+  const n = 20000;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += 1 - shade((i + 0.5) / n);
+  return sum / n;
+};
+
+describe("prominence (the retune)", () => {
+  it("peaks below the old page-block curve's darkening at the fold", () => {
+    // 1 - GUTTER_DARK must be strictly under the 0.42 the page blocks used to lose at the fold.
+    expect(1 - GUTTER_DARK).toBeLessThan(1 - OLD_PAGE_DARK);
+    expect(1 - GUTTER_DARK).toBeGreaterThan(0);
+  });
+
+  it("carries less total darkening energy than the old page-block curve, but at least half", () => {
+    const energy = darkeningEnergy(gutterShade);
+    expect(energy).toBeLessThan(OLD_PAGE_ENERGY);
+    // Not erased: the band is softer, still unmistakably there.
+    expect(energy).toBeGreaterThanOrEqual(OLD_PAGE_ENERGY / 2);
+    // The reference itself is the integral it claims to be, so the bounds above are honest.
+    expect(darkeningEnergy(oldPageShade)).toBeCloseTo(OLD_PAGE_ENERGY, 6);
+  });
+
+  it("keeps GUTTER_FALLOFF a band: the design constraint, not a tuned value", () => {
+    // The fade may widen, but the shading may never dissolve into the page. Bounded below and
+    // above so neither a token gesture nor a page-wide wash passes.
+    expect(GUTTER_FALLOFF).toBeGreaterThanOrEqual(0.15);
+    expect(GUTTER_FALLOFF).toBeLessThanOrEqual(0.3);
+  });
+
+  it("still takes GUTTER_DARK at the fold after the retune", () => {
+    expect(gutterShade(0)).toBe(GUTTER_DARK);
   });
 });
 

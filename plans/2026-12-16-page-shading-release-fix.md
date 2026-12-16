@@ -164,27 +164,70 @@ Checklist honesty rule: [`policies/plans-and-todos.md`](../policies/plans-and-to
 
 ### Chunk 3 — Less prominent, smoother fade (retune the shared curve)
 
-- [ ] Retune the pair to `GUTTER_DARK = 0.72`, `GUTTER_FALLOFF = 0.20` (from the historical
+- [x] Retune the pair to `GUTTER_DARK = 0.72`, `GUTTER_FALLOFF = 0.20` (from the historical
       `.58`/`.17` static and `.78`/`.17` leaf): fold darkening drops from 42% to 28%, per-unit
       band intensity drops ~43%, and the ramp is wider so it fades in more gently. The exact
       values are provisional and get tuned in the manual pass; the tests assert properties and
       bounds, so tuning inside them never weakens the gate — except the falloff range below, which
       is a **design constraint**, not a provisional value.
-- [ ] `pageShade.test.ts` property tests: peak darkening (`1 - GUTTER_DARK`) strictly below the
+      Measured against the old page-block curve (`.58`/`.17`), midpoint quadrature of the CPU
+      model: peak darkening `1 - GUTTER_DARK` 0.42 → 0.28 (33% lower); total darkening energy
+      `∫₀¹ (1 - gutterShade(x)) dx` 0.0357 → 0.028 (22% lower, and above the half-of-old
+      floor 0.01785); per-unit band intensity `(1 - GUTTER_DARK)/GUTTER_FALLOFF` 2.47 → 1.40
+      (**43%** lower — the figure quoted in this line); band width 0.17 → 0.20 page widths.
+- [x] `pageShade.test.ts` property tests: peak darkening (`1 - GUTTER_DARK`) strictly below the
       old page-block curve's (0.42); total darkening energy `∫₀¹ (1 - gutterShade(x)) dx` strictly
       below the old page-block energy (`0.0357`) and at least half of it, so the band is softer
       but not erased; the fold property `gutterShade(0) === GUTTER_DARK` still holds after the
       retune; `GUTTER_FALLOFF` inside `[0.15, 0.30]` — a **design constraint**: the band
       must stay a band, so the fade may widen but the shading may never dissolve into the page;
       `gutterShade(GUTTER_FALLOFF) ≈ 1`, monotone non-decreasing, continuous, and `≤ 1`
-      everywhere.
-- [ ] Record the measurement behind leaving `leafShadow` (`shaders.ts:47-51`) and the warm
+      everywhere. Four tests added in a `prominence (the retune)` block; the old curve is
+      rebuilt inline from its two historical constants so the bounds measure the pre-fix look.
+      File total: 20 tests, all green with the retune.
+- [x] Record the measurement behind leaving `leafShadow` (`shaders.ts:47-51`) and the warm
       back-face add (`shaders.ts:73`) alone: at `t = 1` the back-face normal points up, so
       `max(-dot(N,L),0)` is 0 and the leaf covers its own shadow footprint
       (`foot`, `geometry.ts:242-245`) — residual deltas at the landing frame are under the
       0.01 multiplier range and invisible against the fixed step.
-- [ ] Keep a `tmp/` before/after screenshot pair (`pnpm shots` into `tmp/shots`) for the
+
+Measured 2026-12-16 by driving the real `TurnMachine` to a held-at-the-far-end drag
+(`beginTurn(dir,"drag")`, `t` at the target, `animateTo(1, 0.3, easeOut)`, six
+`step(0.05)` frames) and reading `updateLeaf`'s vertices and `foot` directly, with the
+lamplit `scene.json` light (`[-1.95, 1.55, 3.1]`, above the book; the daylight
+placeholder's directional light also sits above the horizon, so both skins read the same):
+
+**Warm back-face add.** At the landing frame the leaf's visible face is up-facing —
+  `dir=+1` lands with the front normal down, so the shader's `if(bk)N=-N` flip
+  (`shaders.ts:70-71`) is what turns it up (`N.z` ≥ 0.79 on the 24-page fixture book);
+  `dir=-1` lands with the front normal up and no flip. Measured
+  `max(−dot(N_up, L))` over all `NU×NV` vertices: **0.000** for both directions on the
+  fixture book; **0.096** (a ≤ 0.029 warm-tint scale, `back × .3`) at the steepest
+  gutter-curve vertices of a full-length book (101 leaves), where the thick stack tilts
+  the lying leaf enough to lean away from the lamp. Nothing measurable against the
+  shading the curve controls.
+**`leafShadow`.** `renderer.ts:180` sets `uShadow = turn ? 1 : 0`, so at the landing
+  frame (`finishTurn` clears the turn) the term is exactly **1** on every page block —
+  the landed page's frame-to-frame delta from it is 0. The residue is what the *last held
+  frame* drew: the flat leaf's own contact shadow, `1 − str·s` with
+  `h = foot[j].z ≤ 0.006` (fixture book, thin target stack) or `≤ 0.041` (full-length
+  book, gutter lift saturating at 1.25). On the fixture book the visible part (the sliver
+  outside the leaf's silhouette) deviates ≤ 0.009 on the landed page and ≤ 0.027 on the
+  facing page within 0.018 page widths of the fold — inside the 0.01/0.03 range this
+  bullet claims. On a full-length book the same strips reach ~0.3 multiplier at the fold
+  (soft, decaying over ~0.01–0.1 page widths). It is a gradient, not a step; it exists
+  only while the leaf is down; and it departs in the same frame as the leaf that casts
+  it. Identical in 0.2.0 (neither `foot` nor the `uShadow` coupling is touched here), so
+  it is a pre-existing residue, not one the retune introduces — named in Risks above and
+  left to the manual hold-and-release acceptance pass.
+
+- [x] Keep a `tmp/` before/after screenshot pair (`pnpm shots` into `tmp/shots`) for the
       reviewer; do not commit or link it from tracked docs (plan reviews live in `tmp/`).
+      Captured in this environment (Dulac corpus, 202 pages, headless Chromium via
+      `pnpm shots`): the pair is `tmp/shots-before` (HEAD's `.78`/`.17`) and `tmp/shots-after`
+      (the retune). A pixel diff of `reader-spread.jpg` confines the change to the fold:
+      every differing column sits within ±88 px of the fold (x 552–727 of 1280, fold at 640)
+      and the two page bodies are unchanged — the retune moves the band and nothing else.
 
 ### Chunk 4 — Verify and close out
 
