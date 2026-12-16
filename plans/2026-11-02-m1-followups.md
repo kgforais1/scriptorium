@@ -1,6 +1,6 @@
 # Plan: M1 follow-ups after 0.2.0
 
-Last reviewed: 2026-12-13
+Last reviewed: 2026-12-16
 Date: 2026-11-02
 Author: Claude (release 0.2.0)
 Status: in-progress
@@ -31,6 +31,11 @@ run on 2026-11-02. These items are the rest. Section links point at the archived
       record the import time and peak memory.
 - [ ] M1.5: in Windows and Linux release builds, check that the pdfium library is bundled and
       that a PDF imports. CI never runs `tauri build`.
+- [ ] M2c (merged in #122 after a partial desktop pass): on a few preserved Dulac pages and a
+      PDF fixture, view the text panel, move the highlight slider and confirm no OCR runs,
+      edit/split/merge, import to an engine-failed/empty/PDF-only page, re-run OCR and confirm
+      the correction survives, restore from history, mark reviewed, skip/unskip, and repair a
+      copied package with an invalid page (backup, receipt, retry).
 
 ### Engine gate ([Phase 0](archive/completed/2026-08-23-m1-scan-viewer.md#phase-0--integration-gate-adr-already-done))
 

@@ -88,7 +88,7 @@ Closed by [`2026-11-05-m05-harness-followups.md`](archive/completed/2026-11-05-m
 
 **Post-0.2.0 reader feedback (2026-12-13):** the page-shading release jump is in
 [M1 follow-ups](2026-11-02-m1-followups.md); the interaction polish is in M7, the library/
-public-mode items are in M5, and the OCR text panel is [M2c](2026-12-13-m2c-highlighting-and-correction.md).
+public-mode items are in M5, and the OCR text panel is [M2c](archive/completed/2026-12-13-m2c-highlighting-and-correction.md).
 See the [assessment](../assessments/2026-12-13-reader-feedback.md).
 
 ### M1.5 — PDF import
@@ -104,7 +104,7 @@ See the [assessment](../assessments/2026-12-13-reader-feedback.md).
 **Target:** app is “aware” of text while still showing scans; search, select, copy.
 
 M2 ships as four plans: M2a engine and pipeline
-([plan](2026-11-07-m2a-ocr-pipeline.md)), M2b search and text layer, [M2c highlighting and correction](2026-12-13-m2c-highlighting-and-correction.md),
+([plan](2026-11-07-m2a-ocr-pipeline.md)), M2b search and text layer, [M2c highlighting and correction](archive/completed/2026-12-13-m2c-highlighting-and-correction.md),
 and M2d page export with embedded text.
 
 - [ ] Bundled OCR: ship an OCR engine with the app (lead candidate: Tesseract as a Tauri

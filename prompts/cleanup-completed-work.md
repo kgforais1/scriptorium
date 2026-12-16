@@ -17,6 +17,10 @@ Run this when completing significant work or at session end to ensure proper log
 - [ ] Reference the source (plan, issue, or commit) for each log entry
 
 ### Plan archival
+
+> Prefer archiving in the PR that completes the work
+> ([policy](../policies/plans-and-todos.md#marking-plans-done)). This section is the
+> fallback when that did not happen.
 - [ ] Move completed plans to `plans/archive/completed/` (superseded → `archive/superseded/`; deferred → `plans/deferred/`)
 - [ ] Update plan status to `complete` or `abandoned`
 - [ ] Update `orchestration-state.md` if present

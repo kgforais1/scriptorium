@@ -35,7 +35,7 @@ also, do we save books to some location and scan it at startup? Probably should,
 | Open on a library instead of the last-read book; public mode | M5 library | [Roadmap M5](../plans/2026-08-23-product-roadmap.md#m5--library--multi-book) |
 | Bookshelf styled like books with spines and titles | M5 bookshelf | Roadmap M5 |
 | Save books to a location, scan at startup, delete/remove | M5 (already scoped) | M5 inventory, remove, and library scan |
-| View and review the recognised text | [M2c plan](../plans/2026-12-13-m2c-highlighting-and-correction.md); M3 for a clean text reader | M2c text panel and curator editor |
+| View and review the recognised text | [M2c plan](../plans/archive/completed/2026-12-13-m2c-highlighting-and-correction.md); M3 for a clean text reader | M2c text panel and curator editor |
 
 ## Notes
 

@@ -1,12 +1,12 @@
 # Plan: M2c highlighting controls and curator correction
 
-Last reviewed: 2026-12-14
+Last reviewed: 2026-12-16
 Date: 2026-12-13
 Author: planning pass (OCR decision + 2026-12-13 reader feedback)
-Status: in-progress
-Linked issue/PR: n/a
-Roadmap: [M2 — OCR-aware scans](2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
-Depends on: [M2a OCR engine and pipeline](2026-11-07-m2a-ocr-pipeline.md) (Phase 4 complete)
+Status: complete
+Linked issue/PR: [#122](https://github.com/kgforais1/scriptorium/pull/122) (merged 2026-12-16)
+Roadmap: [M2 — OCR-aware scans](../../2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
+Depends on: [M2a OCR engine and pipeline](../../2026-11-07-m2a-ocr-pipeline.md) (Phase 4 complete)
 
 ## Goal
 
@@ -15,7 +15,7 @@ correct it, and optionally highlights low-confidence words. Highlighting is off 
 per book; changing its sensitivity re-renders the stored `conf` values and never re-runs OCR.
 Corrections live in the reserved `curator` layer, survive OCR re-runs, and keep a history and a
 "reviewed" mark. The panel also answers the 2026-12-13 feedback request to view and review the
-OCR'd text ([assessment](../assessments/2026-12-13-reader-feedback.md)).
+OCR'd text ([assessment](../../../assessments/2026-12-13-reader-feedback.md)).
 
 ## Out of scope
 
@@ -53,7 +53,7 @@ OCR'd text ([assessment](../assessments/2026-12-13-reader-feedback.md)).
 - The measured threshold and the 2026-12-12 decision: highlighting ships off by default, per
   book, with a sensitivity control that re-renders stored `conf` values; changing it never re-runs
   OCR. At 0.9313 the cutoff catches 69.01% of errors and flags 24.70% of OCR words. The full
-  measurement and the four escalation cases are in [docs/ocr.md](../docs/ocr.md#the-measured-cutoff).
+  measurement and the four escalation cases are in [docs/ocr.md](../../../docs/ocr.md#the-measured-cutoff).
 - The reader has a **Text** menu with **Recognise text again**, **Stop**, and **Resume**, and a
   per-page OCR status. It has no text view yet. The notes panel is the existing side-panel
   pattern.
@@ -415,9 +415,14 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
       and repair a copied package with an invalid page (backup, receipt, retry).
       Partial (2026-12-15): the debug app opened a copied Dulac package and showed the reader,
       "Text ready", and the **Text** menu; the interactive panel flows were not completed on
-      the desktop session and remain for a manual pass before merge.
-- [ ] Sonar, markdownlint, TODO/file-size/doc-link checks, changelog; SubQ Savant 1.4 Free and
+      the desktop session. Residual (2026-12-16): merged in #122 without the full interactive
+      pass; the remaining flows are tracked in
+      [M1 follow-ups](../../2026-11-02-m1-followups.md#manual-verification) and stay open there.
+- [x] Sonar, markdownlint, TODO/file-size/doc-link checks, changelog; SubQ Savant 1.4 Free and
       Step 5 High review each chunk; Kimi reviews the branch before the PR; archive this plan.
+      Done 2026-12-16: no new Sonar issues at push, all gates green, SubQ/Step 5/Kimi approvals
+      on file, Kilo Muse Ember approved the final hardening commit; archived in
+      `docs/m2c-closeout`.
 
 ## Verification
 
@@ -456,8 +461,10 @@ src/features/reader/*.test.tsx   — panel, threshold, edit, import, history, sk
 - [x] Import works on engine-failed/OCR-empty/PDF-only pages, returns `RepairRequired` for an
       invalid page file, refuses invalid UTF-8/oversized input, and clears reviewed with a
       history note.
-- [ ] The manual check passes; the updated user guide explains the feature; Sonar has no new
-      issues; SubQ and Step 5 approve each chunk; Kimi clears the branch before the PR.
+- [ ] The manual check passes (residual: merged in #122 after a partial desktop pass; the
+      remaining interactive flows are tracked in M1 follow-ups); the updated user guide explains
+      the feature; Sonar has no new issues; SubQ and Step 5 approve each chunk; Kimi clears the
+      branch before the PR.
 
 ## Open questions
 

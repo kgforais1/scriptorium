@@ -43,6 +43,10 @@ helps the harness. Layout summary: [`plans/README.md`](../plans/README.md).
 
 - Update `Status:` in the plan header to `complete`, `abandoned`, or `deferred`.
 - Move the file to the matching folder above. Do **not** delete archived or deferred plans.
+- Archive in the **same PR that completes the work** — never in a follow-up PR. Archiving
+  moves the file, so the same PR must also repoint every inbound link (other plans, docs,
+  assessments, changelogs) at the archive path and fix the moved plan's own relative links;
+  otherwise the doc-link gate fails on the new location.
 - If `plans/orchestration-state.md` exists, set phase to `complete` / `blocked` and point
   “next action” at none / user.
 - When superseding, leave a one-line pointer to the successor in the old plan’s header.

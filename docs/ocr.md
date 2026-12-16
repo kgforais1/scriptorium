@@ -137,7 +137,7 @@ split. The Dulac score uses `--page-offset -1`.
 ## Text panel, confidence highlighting, and curator corrections
 
 M2c adds a text panel beside the reader; the design and decisions are in
-[M2c highlighting controls and curator correction](../plans/2026-12-13-m2c-highlighting-and-correction.md).
+[M2c highlighting controls and curator correction](../plans/archive/completed/2026-12-13-m2c-highlighting-and-correction.md).
 The page file structure, strict curator shape, legacy fallback, word-box mapping, published-text
 precedence, and repair backups are documented in
 [`docs/book-format.md`](book-format.md#page-text-ocr-schema-v1-and-reserved-annotations).
@@ -352,7 +352,7 @@ low-confidence highlighting **off by default**, **per book**, with a sensitivity
 re-renders the stored per-word `conf` values; changing it never re-runs OCR. The measured value
 is the starting point for that control, not a constant the app applies. The four escalation
 cases above were reported to the user, and this is the outcome. The implementation plan is
-[M2c highlighting controls and curator correction](../plans/2026-12-13-m2c-highlighting-and-correction.md).
+[M2c highlighting controls and curator correction](../plans/archive/completed/2026-12-13-m2c-highlighting-and-correction.md).
 
 ### Second signals
 
