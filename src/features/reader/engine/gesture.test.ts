@@ -211,6 +211,14 @@ describe("settleFor", () => {
     expect(s.ease).toBe(easeOut);
   });
 
+  it("settles a drag released at the far end to the target with nothing left to travel", () => {
+    // Where the reported jump starts: a drag held past the far edge arrives at the target
+    // before the release, so the 0.3 s settle moves nothing and finishTurn swaps the leaf
+    // for the rebuilt stacks in a single frame.
+    expect(settleFor(turn(1, 1), moved(0), "pointerup")).toMatchObject({ target: 1, dur: 0.3, ease: easeOut });
+    expect(settleFor(turn(-1, 0), moved(0), "pointerup")).toMatchObject({ target: 0, dur: 0.3, ease: easeOut });
+  });
+
   it("lets a flick finish a short drag on release but not on a cancel", () => {
     expect(settleFor(turn(1, 0.2), moved(-2), "pointerup").target).toBe(1);
     expect(settleFor(turn(1, 0.2), moved(-2), "pointercancel").target).toBe(0);

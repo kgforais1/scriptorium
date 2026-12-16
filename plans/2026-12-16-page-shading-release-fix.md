@@ -114,17 +114,17 @@ Checklist honesty rule: [`policies/plans-and-todos.md`](../policies/plans-and-to
 
 ### Chunk 1 — Diagnose and pin it with tests (no visual change)
 
-- [ ] Add `src/features/reader/engine/pageShade.ts` as a **behaviour-preserving extraction**:
+- [x] Add `src/features/reader/engine/pageShade.ts` as a **behaviour-preserving extraction**:
       `GUTTER_FALLOFF = 0.17`; `gutterShadeGlsl(sdist, isLeaf)` where `isLeaf` is a GLSL boolean
       expression, emitting `mix(<isLeaf>?.78:.58,1.,smoothstep(0.,0.17,<sdist>))`; and
       `gutterShade(sdist, leaf)` as the CPU mirror of that expression using `math.ts` `smooth`.
       The `leaf` distinction exists only to reproduce today's two constants exactly; Chunk 2
       deletes it.
-- [ ] `shaders.ts:74` interpolates `gutterShadeGlsl("sdist", "uFlag>.5")`, where the second
+- [x] `shaders.ts:74` interpolates `gutterShadeGlsl("sdist", "uFlag>.5")`, where the second
       argument is a GLSL boolean expression, so the emitter stays a pure string builder. The
       emitted line must be byte-identical to the old one (golden assertion in
       `pageShade.test.ts`), which is what makes this chunk provably behaviour-preserving.
-- [ ] `pageShade.test.ts`: golden test that the emitted GLSL equals the old term for both
+- [x] `pageShade.test.ts`: golden test that the emitted GLSL equals the old term for both
       branches; the explicit fold property `gutterShade(0, leaf) === (leaf ? 0.78 : 0.58)` — the
       fold value is the branch constant, which becomes `gutterShade(0) === GUTTER_DARK` once
       Chunk 2 unifies the branches; CPU model matches the GLSL `mix`/`smoothstep` semantics at
@@ -135,14 +135,14 @@ Checklist honesty rule: [`policies/plans-and-todos.md`](../policies/plans-and-to
       `step(0) === 0.2` (the fold), `step(GUTTER_FALLOFF / 2) === 0.1` (mid-band: the smoothstep
       half-way point), and `step(GUTTER_FALLOFF) === 0` (the band edge and beyond), with a
       comment quoting the feedback.
-- [ ] `gesture.test.ts`: a moved drag released at the far end settles to the target with `dur`
+- [x] `gesture.test.ts`: a moved drag released at the far end settles to the target with `dur`
       0.3 and no further travel (`settleFor(turn(1, 1), moved(0), "pointerup")` and the
       `turn(-1, 0)` mirror).
-- [ ] `turnMachine.test.ts`: drive a held-at-the-end drag through the real release path
+- [x] `turnMachine.test.ts`: drive a held-at-the-end drag through the real release path
       (`beginTurn(1, "drag")`, `T.t = 1`, `animateTo(1, 0.3, easeOut)`, then `step(0.05)` six
       times as `engine.frame` does): `t` stays at the target for every step, the machine settles
       at spread 1, and no frame moves the leaf. Mirror for `dir = -1` at `t = 0`.
-- [ ] Confirm `pnpm test` is green with zero visual change (the shader string is unchanged).
+- [x] Confirm `pnpm test` is green with zero visual change (the shader string is unchanged).
 
 ### Chunk 2 — Fix the release jump (one shared curve)
 
