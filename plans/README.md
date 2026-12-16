@@ -1,6 +1,6 @@
 # Plans
 
-Last reviewed: 2026-12-13
+Last reviewed: 2026-12-16
 
 Implementation plans for plan-driven / multi-agent work. Policy:
 [`policies/plans-and-todos.md`](../policies/plans-and-todos.md). Template:
@@ -26,7 +26,6 @@ Do **not** delete archived plans. Move them; do not rewrite history in place.
 | [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md) | Manual and platform M1 checks after the 0.2.0 release |
 | [`2026-11-07-m15-pdf-import.md`](2026-11-07-m15-pdf-import.md) | M1.5 PDF import (in progress) |
 | [`2026-11-07-m2a-ocr-pipeline.md`](2026-11-07-m2a-ocr-pipeline.md) | M2a OCR engine and pipeline (in progress; Phase 4 done, follow-ups remain) |
-| [`2026-12-13-m2c-highlighting-and-correction.md`](2026-12-13-m2c-highlighting-and-correction.md) | M2c highlighting controls and curator correction (in progress) |
 
 Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/completed/2026-08-23-m0-tauri-foundation.md),
 [`archive/completed/2026-08-23-m1-scan-viewer.md`](archive/completed/2026-08-23-m1-scan-viewer.md),
@@ -34,6 +33,7 @@ Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/compl
 [`archive/completed/2026-11-05-m05-harness-followups.md`](archive/completed/2026-11-05-m05-harness-followups.md),
 [`archive/completed/2026-12-09-m2a-phase4-calibration-remediation.md`](archive/completed/2026-12-09-m2a-phase4-calibration-remediation.md),
 [`archive/completed/2026-11-23-m2a-phase4-ocr-job.md`](archive/completed/2026-11-23-m2a-phase4-ocr-job.md),
+[`archive/completed/2026-12-13-m2c-highlighting-and-correction.md`](archive/completed/2026-12-13-m2c-highlighting-and-correction.md),
 [`archive/completed/2026-08-23-pre-m1-flipbook-spike.md`](archive/completed/2026-08-23-pre-m1-flipbook-spike.md) ([ADR-0001](../docs/adr/0001-flipbook-engine.md)).
 Superseded: [`archive/superseded/2026-08-23-mvp-scaffold.md`](archive/superseded/2026-08-23-mvp-scaffold.md).
 Backlog index: [`to_do.md`](../to_do.md) — **Next Up** (3–5 pointers) → **Active plans** → **Icebox**.
