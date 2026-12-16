@@ -3,7 +3,9 @@
 Last reviewed: 2026-12-16
 Date: 2026-12-16
 Author: agent (plan author on `fix/page-shading-release`, branched from `main` 936e5d1)
-Status: in-progress
+Status: in-progress (Chunks 1–3 done and reviewed; Chunk 4's automated gates, changelog entry, and
+deferred-item move are done — the interactive visual pass is what remains, so this cannot be
+`complete` yet)
 Linked issue/PR: n/a (no GitHub work in this change; the tracker is the
 [2026-12-13 reader feedback assessment](../assessments/2026-12-13-reader-feedback.md) and the
 [M1 follow-ups checklist](2026-11-02-m1-followups.md) item that owns it)
@@ -231,36 +233,79 @@ placeholder's directional light also sits above the horizon, so both skins read 
 
 ### Chunk 4 — Verify and close out
 
-- [ ] Automated gates (below) green on the implementation branch; file-size hook run over the
-      changed files.
+- [x] Automated gates (below) green on the implementation branch; file-size hook run over the
+      changed files. Run 2026-12-16 at `0cb9b6f`; every gate is green — see **Gate results**
+      in Verification.
 - [ ] Manual visual checklist (below) walked on the packaged-app-equivalent build (dev build is
-      fine; CSP and asset scope are unaffected).
-- [ ] `CHANGELOG.md` **Fixed** entry under `[Unreleased]` (user-visible), one or two lines,
+      fine; CSP and asset scope are unaffected). **NOT RUN — this is what is left.** The
+      checklist needs a human with a pointer on a dev build: hold-and-release in both
+      directions, mid-drag release, flick, keyboard turns, reduced motion, hover peek, and
+      prominence judged by eye. A non-interactive run cannot perform or honestly claim any of
+      it, so every box below stays unticked and the owning item in
+      [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md) stays open for that pass. The
+      code is done; the acceptance is not. **This is why Status stays `in-progress` rather than
+      `complete`.**
+- [x] `CHANGELOG.md` **Fixed** entry under `[Unreleased]` (user-visible), one or two lines,
       referencing this plan; no version bump in this PR (0.2.x release decides).
 - [ ] Tick the page-shading item in [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md)
       ("Reader feedback (2026-12-13)") in the **same PR** as the final chunk — never a
-      follow-up PR.
-- [ ] Move the **Deferred** note below into a real home (an M7 follow-up line or the roadmap)
-      before this plan is archived; a deferred item without a durable record is dropped.
+      follow-up PR. **Deliberately still unticked.** The item carries a 2026-12-16 note
+      recording the code and gate state and pointing here, so the position is durable in the
+      tracker; it flips to `[x]` in the PR that walks the manual checklist, not before. Ticking
+      it here would report an acceptance pass nobody has performed.
+- [x] Move the **Deferred** note below into a real home (an M7 follow-up line or the roadmap)
+      before this plan is archived; a deferred item without a durable record is dropped. Moved
+      2026-12-16: it now lives as a follow-up bullet in the "Reader feedback (2026-12-13)"
+      section of [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md), next to the item
+      this fix closes, and the **Deferred** block below points at it instead of warning.
 
 ## Verification
 
-Automated (run on the implementation branch; nothing here touches Rust, so no `cargo` gates):
+Automated — **green 2026-12-16 on `fix/page-shading-release` at `0cb9b6f`** (macOS, Node 24
+via pnpm; nothing here touches Rust, so no `cargo` gates):
 
-- [ ] `pnpm lint` and `pnpm typecheck`
-- [ ] `pnpm test` (vitest; new module sits under `src/features/reader/engine/**`, which the
+| Gate | Result |
+|---|---|
+| `pnpm -s lint` | pass — `eslint .`, 0 problems |
+| `pnpm -s typecheck` | pass — `tsc --noEmit` for app and node configs |
+| `pnpm -s test` | pass — 39 test files, 640 tests |
+| `pnpm -s test:coverage` | pass — 98.18% stmts, 92.97% branch, 99.46% funcs, 98.92% lines (line threshold 80% not tripped) |
+| `pnpm -s skin:lint` | pass — "no skin literals in src/features/reader" |
+| `pnpm -s skin:check` | pass — "skin CSS is current" |
+| `python3 hooks/scripts/check_file_size.py` over the changed files | pass — no warnings printed |
+| `python3 ci/scripts/check_doc_links.py --internal-only --strict` on tracked md | pass — 152 tracked files, 0 broken |
+
+Three notes that carry context:
+
+- The vitest tree includes the new `pageShade.test.ts`; the module sits under
+  `src/features/reader/engine/**`, which the coverage `include` covers (`shaders.ts` stays
+  excluded, the model does not).
+- The file-size hook is clean on `shaders.ts`, the new module, and the new tests, and the plan
+  file is well under the doc cap.
+- The doc-link gate was run over **tracked** markdown only (152 files, **0 broken**). The
+  wider run that also sweeps gitignored markdown (986 files, including the vendored docs
+  unpacked under `tmp/`) reports its hundreds of broken links entirely inside those ignored
+  trees — all pre-existing, none in tracked files, and none in this change's links.
+
+- [x] `pnpm lint` and `pnpm typecheck`
+- [x] `pnpm test` (vitest; new module sits under `src/features/reader/engine/**`, which the
       coverage `include` covers — `shaders.ts` stays excluded, the model does not)
-- [ ] `pnpm test:coverage` if the 80% line threshold gate is enforced locally
-- [ ] File-size hook (`hooks/scripts/check_file_size.py`, soft 600 / hard 1000) over every
+- [x] `pnpm test:coverage` if the 80% line threshold gate is enforced locally
+- [x] File-size hook (`hooks/scripts/check_file_size.py`, soft 600 / hard 1000) over every
       changed file: `shaders.ts` ~160, new module ~45, tests well under
-- [ ] `pnpm skin:check` and `pnpm skin:lint` (unchanged behaviour, but the shader file is in
+- [x] `pnpm skin:check` and `pnpm skin:lint` (unchanged behaviour, but the shader file is in
       their allow-list; run to be sure)
-- [ ] Doc-link gate over the new plan's links (CI `ci/scripts/check_doc_links.py`) — all links
+- [x] Doc-link gate over the new plan's links (CI `ci/scripts/check_doc_links.py`) — all links
       resolve from `plans/`
 - [ ] If a local Sonar scan is run, fix new issues before pushing per
-      [`AGENTS.md`](../AGENTS.md) rule 12
+      [`AGENTS.md`](../AGENTS.md) rule 12 — **not run here**; no SonarQube server was
+      available in this non-interactive environment. Run before pushing if one is configured.
 
-Manual (dev build, fixture or Dulac book; capture before/after into `tmp/shots`):
+Manual — **not walked, and not walkable from a non-interactive shell.** This pass needs a human
+at a dev build with a pointer and a screen, so every box below stays unticked. The tracking
+item is the page-shading line in
+[`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md); do not tick it until a person walks
+this list. (dev build, fixture or Dulac book; capture before/after into `tmp/shots`)
 
 - [ ] Drag the right page past the gutter, **hold ~1 s, release**: the gutter band on the landed
       left page must not step (the reported bug, forward direction)
@@ -305,8 +350,11 @@ Manual (dev build, fixture or Dulac book; capture before/after into `tmp/shots`)
 - **Settle-easing velocity continuity at release.** `settleFor` always restarts `easeOut` with
   zero elapsed time (`gesture.ts:113`), and `easeOut`'s initial speed is 3x the settle's average
   (`math.ts:20`), so a slow release has a brief acceleration before the coast. Not the reported
-  shading step; needs a feel decision on hardware, so it is out of this change. Recorded here
-  and must move to an M7 follow-up line or the roadmap before this plan is archived.
+  shading step; needs a feel decision on hardware, so it is out of this change. **Moved to a
+  durable home 2026-12-16:** it is a follow-up bullet in the "Reader feedback (2026-12-13)"
+  section of [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md), chosen over the M7
+  roadmap section because it shares that section with the item this fix closes. That bullet is
+  the record to close; this line is context for it, not a second tracker.
 
 ## Open questions & assumptions
 
@@ -322,10 +370,22 @@ Manual (dev build, fixture or Dulac book; capture before/after into `tmp/shots`)
 
 ## Completion steps (when status = complete)
 
-1. Set `Status: complete`.
-2. Move to `plans/archive/completed/`, repointing every inbound link (this plan is linked from
+Not complete yet — see Chunk 4: the manual visual checklist has not been walked. Tracked state
+after the 2026-12-16 pass:
+
+- [x] 3. Log the user-visible fix once in `CHANGELOG.md` (Fixed entry under `[Unreleased]`, no
+      version bump).
+- [x] 5. Move the **Deferred** easing item to a durable home (M7 line or roadmap) — done, to
+      [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md)'s "Reader feedback
+      (2026-12-13)" section.
+
+Remaining, in order, all in the completing PR:
+
+1. Walk the manual visual checklist with a human and record the outcome.
+2. Set `Status: complete`.
+3. Move to `plans/archive/completed/`, repointing every inbound link (this plan is linked from
    `to_do.md` and from the assessment's routing table).
-3. Log the user-visible fix once in `CHANGELOG.md`.
 4. Remove the plan's row from `to_do.md` (**Next Up** and **Active plans**) in the same PR.
-5. Move the **Deferred** easing item to a durable home (M7 line or roadmap).
+5. Tick the page-shading item in [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md) in
+   that same PR (it is annotated and open, not ticked).
 6. Reference the completing PR in the archived plan's header.
