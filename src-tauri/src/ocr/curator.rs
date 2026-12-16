@@ -715,11 +715,15 @@ pub(crate) fn set_curator_reviewed_inheriting(
             .flatten(),
         // With no OCR layer the published transcript is the PDF text, so its hash is the
         // identity the mark covers: a first OCR run clears the mark whatever the clocks say.
+        // A missing page records the empty transcript, like an existing metadata-only page.
         reviewed_pdf_sha256: reviewed
             .then(|| {
                 page.as_ref()
-                    .filter(|page| ocr_layer(page).is_none())
-                    .map(pdf_text_sha256)
+                    .is_none_or(|page| ocr_layer(page).is_none())
+                    .then(|| {
+                        page.as_ref()
+                            .map_or_else(|| crate::library::sha256_bytes(&[]), pdf_text_sha256)
+                    })
             })
             .flatten(),
         skipped: fields.skipped.or(inherited_skip),

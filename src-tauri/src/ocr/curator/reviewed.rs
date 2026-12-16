@@ -26,8 +26,9 @@ pub(crate) fn effective_reviewed(page: &Value, layer: &CuratorLayer) -> bool {
         // The mark records the OCR run it was set on. A replacement run writes a new `runId`
         // and clears the mark; the identical transcript keeps it. The two clocks never have to
         // agree, so a package whose `generatedAt` is ahead of the local clock still reads
-        // reviewed. A page whose OCR layer is gone (PDF-only) is never rewritten by OCR.
-        Some(run_id) => ocr_layer(page).is_none_or(|ocr| ocr.run_id == run_id),
+        // reviewed. The recorded run only counts while its layer is still published: a gone
+        // OCR layer means a gone transcript, so the mark falls.
+        Some(run_id) => ocr_layer(page).is_some_and(|ocr| ocr.run_id == run_id),
         // No OCR run was recorded, so the mark was set on the non-OCR transcript.
         None => match ocr_layer(page) {
             Some(ocr) => match layer.reviewed_pdf_sha256.as_deref() {

@@ -426,3 +426,62 @@ fn the_same_pdf_text_keeps_the_reviewed_mark() {
         "the recorded identity still matches the published transcript"
     );
 }
+
+#[test]
+fn a_mark_set_before_any_page_file_covers_the_empty_transcript() {
+    let book = TextBook::new("reviewed-missing-page", 2);
+    // No page file exists yet: the review still records an identity, the empty transcript,
+    // matching what the same review on an existing metadata-only page would record.
+    let review = set_curator_reviewed(&book.page(0), true, &mutation("", "c1")).unwrap();
+    assert_eq!(
+        review.layer.reviewed_pdf_sha256,
+        Some(crate::library::sha256_bytes(&[])),
+        "a missing page records the empty transcript like a metadata-only page does"
+    );
+    assert_eq!(review.layer.reviewed_run_id, None);
+    let read = read_text_core(&book.0, 0).unwrap();
+    assert!(
+        read.curator.as_ref().is_some_and(|layer| layer.reviewed),
+        "the empty page still publishes the reviewed transcript"
+    );
+    // PDF text appearing later is a new transcript, so the mark falls.
+    write_pdf_page(&book, "PDF text");
+    let after = read_text_core(&book.0, 0).unwrap();
+    assert_eq!(after.published_text.as_deref(), Some("PDF text"));
+    assert!(
+        !after.curator.as_ref().is_some_and(|layer| layer.reviewed),
+        "the recorded empty transcript was replaced"
+    );
+}
+
+#[test]
+fn a_removed_ocr_layer_clears_a_mark_recorded_against_its_run() {
+    let book = TextBook::new("reviewed-ocr-removed", 2);
+    write_ocr_page(&book, "2026-12-14T00:00:00Z", "run-1", "old text");
+    set_curator_reviewed(&book.page(0), true, &mutation("", "c1")).unwrap();
+    let before = read_text_core(&book.0, 0).unwrap();
+    assert!(
+        before.curator.as_ref().is_some_and(|layer| layer.reviewed),
+        "the mark covers the OCR run it was set on"
+    );
+    // The OCR layer the mark names is removed while the curator layer is kept: the
+    // transcript is gone, so a missing layer must not validate the mark.
+    let stored: Value =
+        serde_json::from_str(&std::fs::read_to_string(book.page(0)).unwrap()).unwrap();
+    let mut layers = stored["layers"].clone();
+    layers.as_object_mut().unwrap().remove("ocr");
+    let page = json!({ "schema": 1, "layers": layers });
+    std::fs::write(book.page(0), serde_json::to_string(&page).unwrap()).unwrap();
+    let after = read_text_core(&book.0, 0).unwrap();
+    assert!(
+        !after.curator.as_ref().is_some_and(|layer| layer.reviewed),
+        "no OCR layer means no recorded transcript to cover"
+    );
+    let stored: Value =
+        serde_json::from_str(&std::fs::read_to_string(book.page(0)).unwrap()).unwrap();
+    assert_eq!(
+        stored["layers"]["curator"]["reviewed"],
+        json!(true),
+        "the stored mark itself is untouched"
+    );
+}
