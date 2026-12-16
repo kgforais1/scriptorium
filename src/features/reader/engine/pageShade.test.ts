@@ -271,8 +271,9 @@ describe("landing step (the reported defect)", () => {
     // Why the coordinate is the fold-relative material distance and not `abs(vL.x)`: the leaf
     // seats onto the destination stack's gutter curve, so its material arc runs longer than its
     // world-x span. Measuring the landing page by world x instead steps the shading by that
-    // difference — up to 0.06 with the retuned curve on a tall book, a third of the original
-    // 0.2 defect, and invisible to a test that compares two identity expressions.
+    // difference — up to ~0.04 with the final curve on a tall book (0.06 under the earlier
+    // .72/.20 candidate), a fifth of the original 0.2 defect, and invisible to a test that
+    // compares two identity expressions.
     const nLeaf = 40;
     const b = makeBook(1.4, nLeaf);
     const K = 10;

@@ -60,7 +60,8 @@ the page-surface branch of the fragment shader:
   built with), so its material arc runs longer than its world-x span by the profile's sagitta:
   measured against the real meshes (see the landing-step tests), up to `0.013` on a 4-leaf book,
   `0.016` at 8 leaves, `0.020` at 12, `0.031` at 40 and 101 leaves. With one shared curve that
-  residual alone steps the landing frame by `0.025`–`0.060` — up to a third of the original
+  residual alone would step the landing frame by `0.018`–`0.043` with the final curve
+  (`0.025`–`0.060` under the earlier `.72`/`.20` candidate) — up to a fifth of the original
   defect, and invisible to a test that compared two identity expressions. Both are fixed by
   measuring the fold-relative **material** distance on every draw path.
 - A released drag continues to animate (`pointerInput.ts:148-159` -> `gesture.ts:105-114`
@@ -185,8 +186,8 @@ Checklist honesty rule: [`policies/plans-and-todos.md`](../policies/plans-and-to
       `abs(vL.x)` (world x), which agree only on a flat page. The landed leaf seats onto the
       destination stack's gutter curve, so the material arc runs longer than the world-x span by
       the sagitta — measured against the real meshes: `0.013` (4 leaves), `0.016` (8), `0.020`
-      (12), `0.031` (40 and 101), stepping the landing frame by `0.025`–`0.060` with the retuned
-      curve, up to a third of the original 0.2. Every draw path now measures the fold-relative
+      (12), `0.031` (40 and 101), stepping the landing frame by `0.018`–`0.043` with the final
+      curve, up to a fifth of the original 0.2. Every draw path now measures the fold-relative
       material distance: `shaders.ts` selects `uFlag>.5 ? vUV.x : (uFoldSide>0. ? vUV.x :
       1.-vUV.x)`, and `renderer.ts` sets `uFoldSide` to -1 before each left-stack draw and +1
       before each right-stack draw (the left block's mesh `u` runs from the outer edge —
@@ -301,7 +302,7 @@ placeholder's directional light also sits above the horizon, so both skins read 
 
 | # | Finding | Disposition |
 |---|---|---|
-| BLOCKING 1 | Landing handoff still not continuous: the leaf shaded by `vUV.x` (material arc) and a page block by `abs(vL.x)` (world x); the landed leaf's arc exceeds its world-x span by the gutter sagitta, stepping the landing frame `0.025`–`0.060` — up to 30% of the original 0.2 — and the old test compared two identity expressions so it could not see it | **Valid, fixed.** Verified against the real meshes before touching anything (sagitta `0.013`–`0.031` by leaf count; step `0.025`–`0.060` with the retuned curve; leaf and destination stack coincide column-for-column to `~6e-8`). Fixed by unifying the coordinate on the fold-relative material distance (`uFoldSide` per stack draw). The reviewer's suggested simplest fix — `abs(vL.x)` for both — was evaluated and rejected with the measured mid-turn world-x collapse (`x ∈ [-0.165, 0.037]` at `t = 0.50`, so a 0.18-wide world-x band covers the whole standing page for a sixth of the turn) |
+| BLOCKING 1 | Landing handoff still not continuous: the leaf shaded by `vUV.x` (material arc) and a page block by `abs(vL.x)` (world x); the landed leaf's arc exceeds its world-x span by the gutter sagitta, stepping the landing frame `0.018`–`0.043` with the final curve — and the old test compared two identity expressions so it could not see it | **Valid, fixed.** Verified against the real meshes before touching anything (sagitta `0.013`–`0.031` by leaf count; step `0.018`–`0.043` with the final curve; leaf and destination stack coincide column-for-column to `~6e-8`). Fixed by unifying the coordinate on the fold-relative material distance (`uFoldSide` per stack draw). The reviewer's suggested simplest fix — `abs(vL.x)` for both — was evaluated and rejected with the measured mid-turn world-x collapse (`x ∈ [-0.165, 0.037]` at `t = 0.50`, so a 0.18-wide world-x band covers the whole standing page for a sixth of the turn) |
 | MAJOR 2 | The `.72`/`.20` retune is softer than the old page-block curve but **more** prominent than the old turning leaf (peak 0.28 vs 0.22, energy 0.028 vs 0.0187, slope 2.10 vs 1.94); "slightly less prominent" must hold for both | **Valid, fixed.** Retuned to `0.8`/`0.18`: all four inequalities hold against both baselines (0.20/0.018/1.667/0.18). Tests now constrain both historical curves inline |
 | MINOR 3 | Docs drift: plan said "File total: 20 tests" (actual 22) and `to_do.md` listed the plan `draft` while the plan said `in-progress` | **Valid, fixed** — test count corrected; `to_do.md` aligned to `in-progress` |
 | MINOR 4 | `pageShade.test.ts` asserted the fold property twice | **Valid, fixed** — the duplicate in the prominence block dropped; the curve-level one kept |
@@ -377,9 +378,6 @@ this list. (dev build, fixture or Dulac book; capture before/after into `tmp/sho
 - [ ] Mid-turn, both directions: the band keeps hugging the fold crease on the standing leaf and
       does not wash over the whole vertical page (the coordinate fix keeps it material-relative;
       this is the in-air behaviour the rejected world-x alternative would have broken — watch the
-      vertical moment around half a turn)
-      not wash over the whole vertical page (the coordinate fix keeps it material-relative; this
-      is the in-air behaviour the rejected world-x alternative would have broken — watch the
       vertical moment around half a turn)
 - [ ] Flick release both directions: still completes; no jolt introduced
 - [ ] Keyboard turns (arrows and the keys binding in `src/features/reader/keys.ts`): the landing
