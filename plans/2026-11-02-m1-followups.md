@@ -62,8 +62,8 @@ run on 2026-11-02. These items are the rest. Section links point at the archived
       (tests that pin the defect, one shared shading curve, the `0.72`/`0.20` retune) plus
       lint/typecheck/test/coverage/skin/file-size/doc-link gates are recorded in
       [2026-12-16-page-shading-release-fix.md](2026-12-16-page-shading-release-fix.md). This
-      item stays **open**: that branch was not pushed or merged when the note was written, and
-      the interactive visual pass (hold-and-release both directions, mid-drag release, flick,
+      item stays **open**: the code is in [PR #124](https://github.com/kgforais1/scriptorium/pull/124)
+      (not merged when this note was written), and the interactive visual pass (hold-and-release both directions, mid-drag release, flick,
       keyboard, reduced motion, peek, prominence by eye) has not been run. Tick only after a
       human walks the plan's manual checklist on a dev build.
 - [ ] Follow-up (from the same fix, not from the 2026-12-13 feedback list): the release-settle
