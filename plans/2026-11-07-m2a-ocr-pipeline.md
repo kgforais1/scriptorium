@@ -23,11 +23,11 @@ M2 is too large for one plan. It ships as four plans, in this order:
 |---|---|---|
 | **M2a (this plan)** | Engine choice, bundling, OCR job, `ocr/` schema v1 with boxes, precedence rules, status | M1.5 |
 | M2b | Full-text search UI, jump and highlight, hidden text layer for select and copy | M2a |
-| [M2c](2026-12-13-m2c-highlighting-and-correction.md) | Curator correction editor, low-confidence word highlighting, curator-supplied text, correction history, "reviewed" mark | M2a |
+| [M2c](archive/completed/2026-12-13-m2c-highlighting-and-correction.md) | Curator correction editor, low-confidence word highlighting, curator-supplied text, correction history, "reviewed" mark | M2a |
 | M2d | Page export, with the page text embedded in exported JPEG, PNG, and PDF files | M2a |
 
 M2b and M2c can run in parallel once M2a merges. The roadmap's M2 checklist maps onto them as
-listed. M2b remains to be written; the [M2c draft](2026-12-13-m2c-highlighting-and-correction.md)
+listed. M2b remains to be written; the [M2c draft](archive/completed/2026-12-13-m2c-highlighting-and-correction.md)
 is ready for review.
 
 ## Out of scope

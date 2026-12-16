@@ -55,7 +55,7 @@ Internal / developer-facing changes that do not belong in the public
 - Recorded the 2026-12-13 reader feedback in
   [`assessments/2026-12-13-reader-feedback.md`](assessments/2026-12-13-reader-feedback.md) and
   routed it to M1/M5/M7/M2c. Added the draft
-  [`plans/2026-12-13-m2c-highlighting-and-correction.md`](plans/2026-12-13-m2c-highlighting-and-correction.md)
+  [`plans/2026-12-13-m2c-highlighting-and-correction.md`](plans/archive/completed/2026-12-13-m2c-highlighting-and-correction.md)
   for off-by-default per-book highlighting, the curator layer/history/reviewed/skip, and the
   reader text panel. No code changed.
 - M2a Phase 4 close-out documentation (`docs/development.md`, `docs/user/getting-started.md`,

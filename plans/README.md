@@ -58,6 +58,8 @@ Do not duplicate plan checklists into `to_do.md`. Policy:
 1. New work → `plans/YYYY-MM-DD-slug.md` with `Status: draft`; add row to `to_do.md` **Active plans**.
 2. On approval → `approved` / `in-progress`; add to **Next Up** when executing (keep 3–5 items).
 3. On finish → `complete`, move to `archive/completed/`; remove from **Next Up** / **Active**.
+   Archive in the same PR that completes the work, never a follow-up — policy:
+   [`policies/plans-and-todos.md`](../policies/plans-and-todos.md#marking-plans-done).
 4. On replace/stop → `abandoned` (note why), move to `archive/superseded/`; update `to_do.md`.
 5. On postpone → `deferred`, move to `deferred/`; link from **Icebox** in `to_do.md`.
 
