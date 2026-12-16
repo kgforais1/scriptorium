@@ -4,12 +4,27 @@
 // static page blocks can never drift apart again. See
 // plans/2026-12-16-page-shading-release-fix.md.
 //
+// **Invariant:** the leaf and the page blocks share *one* curve of the distance from the fold,
+// so a landing frame is continuous. A held drag lands when `finishTurn` swaps the turning leaf
+// for the rebuilt static stacks in a single frame; while the two draw paths scaled the page by
+// two different fold constants (`.78` on the leaf, `.58` on a page block) that frame stepped the
+// shading by up to 0.2 — the 2026-12-13 reader feedback, "shading on right side of the left page
+// suddenly changes when you let go of the mouse". One curve makes that step zero by
+// construction, with no new uniform and no GPU cost.
+//
 // The curve is mirrored on the GPU and the CPU: `gutterShadeGlsl` builds the GLSL the shader
 // compiles out of GLSL expressions, and `gutterShade` evaluates the same curve at a distance.
-// The tests pin the emitted bytes and the evaluated values, which is what makes this
-// extraction behaviour-preserving.
+// The tests pin the emitted bytes and the evaluated values.
 
 import { lerp, smooth } from "./math";
+
+/**
+ * How dark the fold is: the multiplier the page's surface is scaled by at the fold itself,
+ * where the distance from the fold is 0. The interim value is the turning leaf's, so static
+ * pages get lighter gutters while the leaf keeps the value it always had; the retune to a
+ * softer band is a later chunk of the plan.
+ */
+export const GUTTER_DARK = 0.78;
 
 /**
  * How far the band reaches from the fold, in page widths. Both draw paths measure the same
@@ -18,30 +33,28 @@ import { lerp, smooth } from "./math";
 export const GUTTER_FALLOFF = 0.17;
 
 /**
- * Builds the GLSL that scales a page's surface by the gutter shading. Both arguments are GLSL
- * expressions spliced in verbatim, so the emitter stays a pure string builder: `sdist` is the
- * fragment's distance from the fold in page widths, and `isLeaf` is a GLSL boolean expression
- * that is true for the turning leaf's face.
+ * Builds the GLSL that scales a page's surface by the gutter shading. The argument is a GLSL
+ * expression spliced in verbatim, so the emitter stays a pure string builder: `sdist` is the
+ * fragment's distance from the fold in page widths.
  *
- * Characterization only: `isLeaf` reproduces today's two fold constants, `.78` on the leaf
- * and `.58` on a static page block. The handoff between them is the step the fix plan
- * removes; until then both branches must emit exactly as they did.
+ * One curve for every draw path: the term takes no flag, because the leaf and the page blocks
+ * emit it identically. That is what keeps a landing frame continuous — a second fold constant
+ * here would be the reported release step again.
  */
-export function gutterShadeGlsl(sdist: string, isLeaf: string): string {
+export function gutterShadeGlsl(sdist: string): string {
   const falloff = glslNum(GUTTER_FALLOFF);
-  return `mix(${isLeaf}?.78:.58,1.,smoothstep(0.,${falloff},${sdist}))`;
+  return `mix(${glslNum(GUTTER_DARK)},1.,smoothstep(0.,${falloff},${sdist}))`;
 }
 
 /**
  * The CPU mirror of `gutterShadeGlsl`: the multiplier the shader applies to a page's surface
- * `sdist` page widths from the fold. `leaf` selects the leaf's curve exactly as the emitted
- * `<isLeaf>?` branch does: `0.78` here is the GLSL `.78`, and `0.58` the `.58`. See
- * `gutterShadeGlsl` for why both curves still exist.
+ * `sdist` page widths from the fold. Single-valued, like the emitted GLSL — `GUTTER_DARK` is the
+ * fold value the shared curve starts from.
  */
-export function gutterShade(sdist: number, leaf: boolean): number {
-  return lerp(leaf ? 0.78 : 0.58, 1, smooth(0, GUTTER_FALLOFF, sdist));
+export function gutterShade(sdist: number): number {
+  return lerp(GUTTER_DARK, 1, smooth(0, GUTTER_FALLOFF, sdist));
 }
 
 // The shader's hand-written GLSL drops the leading zero (`.17`, `.78`), so the emitter
-// formats the constant the same way and the emitted line stays byte-identical.
+// formats the constant the same way and the emitted line reads like the rest of the shader.
 const glslNum = (x: number) => String(x).replace(/^0(?=\.)/, "");

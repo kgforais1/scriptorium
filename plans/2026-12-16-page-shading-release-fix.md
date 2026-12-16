@@ -146,19 +146,19 @@ Checklist honesty rule: [`policies/plans-and-todos.md`](../policies/plans-and-to
 
 ### Chunk 2 — Fix the release jump (one shared curve)
 
-- [ ] `pageShade.ts`: delete the `leaf` parameter and the two constants; export one pair —
+- [x] `pageShade.ts`: delete the `leaf` parameter and the two constants; export one pair —
       `GUTTER_DARK = 0.78` (interim: the leaf's value, so static pages immediately get
       lighter gutters) and `GUTTER_FALLOFF = 0.17` — with `gutterShade(sdist)` /
       `gutterShadeGlsl(sdist)` taking no flag. Doc comment states the invariant: the leaf and the
       page blocks share one curve so a landing frame is continuous.
-- [ ] `shaders.ts:74` emits the single shared term. The gate is automated, not a grep:
+- [x] `shaders.ts:74` emits the single shared term. The gate is automated, not a grep:
       `pageShade.test.ts` asserts the emitted gutter term contains neither old constant (the
       unrelated lamp-pool `.78` at `shaders.ts:46` is untouched and is not part of the emitted
       term) and that the fold property now reads `gutterShade(0) === GUTTER_DARK`.
-- [ ] `pageShade.test.ts`: rewrite the characterization test to assert the landing step is 0 for
+- [x] `pageShade.test.ts`: rewrite the characterization test to assert the landing step is 0 for
       every sampled `sdist` in `[0, 1]` (leaf curve === page curve because there is only one
       curve); golden test of the new emitted GLSL; keep monotonicity/continuity.
-- [ ] `turnMachine.test.ts` (Chunk 1 tests) stay green unchanged — they pin the settle path, not
+- [x] `turnMachine.test.ts` (Chunk 1 tests) stay green unchanged — they pin the settle path, not
       the constants.
 - [ ] Manual smoke during review: drag past the end, hold, release — no step at release.
 
