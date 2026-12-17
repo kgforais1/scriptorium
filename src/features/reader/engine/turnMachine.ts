@@ -8,6 +8,26 @@ import { clamp, easeInOut, lerp } from "./math";
 /** Visual padding leaves under each page block. */
 export const EXTRA = 7;
 
+/**
+ * The leaves under each page block while a leaf in direction `dir` is in the air, on a book of
+ * `nLeaf` leaves open at spread `K`. Pure, so both `beginTurn` and `reapply` read one formula.
+ */
+function turnCounts(nLeaf: number, K: number, dir: 1 | -1): { Ln: number; Rn: number } {
+  return {
+    Ln: dir > 0 ? K + EXTRA : K - 1 + EXTRA,
+    Rn: dir > 0 ? nLeaf - K - 1 + EXTRA : nLeaf - K + EXTRA,
+  };
+}
+
+/**
+ * The leaves under each page block at rest on spread `spread`, on a book of `nLeaf` leaves. The
+ * formula the engine's `restStacks` uses (and the one a landing test needs to build the stack the
+ * arriving page lands on), kept here so both read one number.
+ */
+export function restCounts(spread: number, nLeaf: number): { Ln: number; Rn: number } {
+  return { Ln: spread + EXTRA, Rn: nLeaf - spread + EXTRA };
+}
+
 /** What the machine needs from the engine. */
 export interface TurnHost {
   /** Draw the page blocks for a turn: left and right leaf counts, and the slots on show. */
@@ -125,7 +145,7 @@ export class TurnMachine {
     const K = this.K;
     if ((dir > 0 && K >= this.nLeaf) || (dir < 0 && K <= 0)) return null;
     const leaf = dir > 0 ? K : K - 1;
-    const { Ln, Rn } = this.leafCounts(dir);
+    const { Ln, Rn } = turnCounts(this.nLeaf, K, dir);
     this.host.stacks(Ln, Rn, dir > 0 ? 2 * K : 2 * K - 2, dir > 0 ? 2 * K + 3 : 2 * K + 1);
     const b = this.book;
     this.turn = {
@@ -145,17 +165,8 @@ export class TurnMachine {
       this.host.rest(this.K);
       return;
     }
-    const K = this.K, { Ln, Rn } = this.leafCounts(T.dir);
+    const K = this.K, { Ln, Rn } = turnCounts(this.nLeaf, K, T.dir);
     this.host.stacks(Ln, Rn, T.dir > 0 ? 2 * K : 2 * K - 2, T.dir > 0 ? 2 * K + 3 : 2 * K + 1);
-  }
-
-  // Leaves left on each block while a leaf in direction dir is in the air.
-  private leafCounts(dir: 1 | -1): { Ln: number; Rn: number } {
-    const K = this.K;
-    return {
-      Ln: dir > 0 ? K + EXTRA : K - 1 + EXTRA,
-      Rn: dir > 0 ? this.nLeaf - K - 1 + EXTRA : this.nLeaf - K + EXTRA,
-    };
   }
 
   /** Animates the open turn to t = 0 or 1. */

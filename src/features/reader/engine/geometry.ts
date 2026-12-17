@@ -2,6 +2,7 @@
 // World units: one page is W = 1.0 wide; H comes from the book's page aspect.
 
 import { PI, clamp, lerp, smooth, v3, type Vec3 } from "./math";
+import type { FoldSide } from "./foldSide";
 
 export const NU = 48;
 export const NV = 28;
@@ -128,12 +129,12 @@ function stackEdges(b: Book, sig: number, P: Profile, layers: number, ed: Builde
   }
 }
 
-/** Top surface and edges of one side's page block. sig is -1 for left, +1 for right. */
-export function stackMeshes(b: Book, sig: number, n: number) {
+/** Top surface and edges of one side's page block. sig is -1 for left, +1 for right. `side` comes back with the meshes so a caller draws them with the side it built them from. */
+export function stackMeshes(b: Book, sig: FoldSide, n: number) {
   const P = restProfile(b, n), top = builder(), ed = builder();
   stackTop(b, sig, P, top);
   stackEdges(b, sig, P, n * 5, ed);
-  return { top: top.data(), edge: ed.data(), prof: P };
+  return { top: top.data(), edge: ed.data(), prof: P, side: sig };
 }
 
 export type TurnKind = "peek" | "drag" | "anim";

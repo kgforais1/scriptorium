@@ -59,7 +59,7 @@ run on 2026-11-02. These items are the rest. Section links point at the archived
       page-number, zoom, library/public-mode, and text-view items are routed to M7, M5, and M2c;
       they are not additions to this plan.
       **Update 2026-12-16:** the fix is written and its automated gates are green — Chunks 1–3
-      (tests that pin the defect, one shared shading curve, the `0.72`/`0.20` retune) plus
+      (tests that pin the defect, one shared shading curve, the `0.8`/`0.18` retune) plus
       lint/typecheck/test/coverage/skin/file-size/doc-link gates are recorded in
       [2026-12-16-page-shading-release-fix.md](2026-12-16-page-shading-release-fix.md). This
       item stays **open**: the code is in [PR #124](https://github.com/kgforais1/scriptorium/pull/124)

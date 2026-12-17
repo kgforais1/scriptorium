@@ -6,7 +6,8 @@
 //
 // **Invariant:** every draw path shares *one* curve of *one* distance: the fold-relative
 // material distance along the page (the shader builds it from `uFoldSide`; see the comment on
-// the `sdist` line in `shaders.ts`). A held drag lands when `finishTurn` swaps the turning leaf
+// the `sdist` line in `shaders.ts`, and `foldSide.ts` for the side constants behind it). A held
+// drag lands when `finishTurn` swaps the turning leaf
 // for the rebuilt static stacks in a single frame, so the two draw paths shading one page by two
 // curves stepped it by up to 0.2 — the 2026-12-13 reader feedback, "shading on right side of the
 // left page suddenly changes when you let go of the mouse". Sharing the curve makes that step

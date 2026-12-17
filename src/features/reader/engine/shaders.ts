@@ -45,11 +45,14 @@ vec3 envMap(vec3 R,vec3 L){vec3 c=mix(uAmbient*.5,uLightCol*.17,smoothstep(-.1,.
  c+=uLightCol*.85*pow(max(dot(R,L),0.),7.)*.9;c+=uLightCol*.09*smoothstep(.4,1.,R.y*.5+R.z*.6);return c;}
 // a point light (lamp) throws an elliptical pool on the desk; a directional light is even
 float lampPool(vec2 p){if(uLightType!=0)return 1.;vec2 q=(p-uPool)*vec2(.78,1.);float k=1.-smoothstep(.22,2.15,length(q));k=k*k*(3.-2.*k);return .1+.9*k;}
-float leafShadow(vec3 p){if(uShadow<.5)return 1.;
+// uShadow scales the whole term rather than switching it: the renderer fades the shadow out over
+// the end of a settle (contactShadow.ts), so the leaf's shadow can leave gradually instead of
+// being cut the frame finishTurn clears the turn. Zero keeps the early-out.
+float leafShadow(vec3 p){if(uShadow<=0.)return 1.;
  float fy=clamp((${f(g.H / 2)}-p.y)/${f(g.H)},0.,1.)*${(g.NV - 1).toFixed(1)};int i0=int(floor(fy));int i1=min(i0+1,${g.NV - 1});
  vec4 ft=mix(uFoot[i0],uFoot[i1],fy-float(i0));float h=ft.z;float mn=ft.x+.04*h,mx=ft.y+.22*h;
  float d=p.x>mx?(p.x-mx)/(.02+.42*h):(p.x<mn?(mn-p.x)/(.01+.06*h):0.);
- float s=exp(-d*1.4);float str=smoothstep(0.,.045,h)*mix(.72,.48,clamp(h/.9,0.,1.));return 1.-str*s;}
+ float s=exp(-d*1.4);float str=smoothstep(0.,.045,h)*mix(.72,.48,clamp(h/.9,0.,1.));return 1.-str*s*uShadow;}
 void main(){
  vec3 N=normalize(vN);vec3 V=normalize(uCam-vW);vec3 L;float att;
  if(uLightType==0){vec3 Lv=uLightPos-vW;float ld2=dot(Lv,Lv);L=Lv*inversesqrt(ld2);att=2.75/(1.+.1*ld2)*lampPool(vW.xy);}

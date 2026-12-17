@@ -23,10 +23,13 @@ peek, keyboard, reduced motion) is unchanged.
 
 ## Out of scope
 
-- The leaf's cast shadow (`leafShadow`, `shaders.ts:47-51`) and the leaf's warm back-face add
-  (`shaders.ts:73`). Both vanish at the same instant as the shading step, but a flat landed leaf
-  makes each of them ~0 behind the page, so they are measured and left alone (Chunk 3 records the
-  measurement).
+- The leaf's warm back-face add (`shaders.ts:73`). It vanishes at the same instant as the shading
+  step, but a flat landed leaf makes it ~0 behind the page, so it is measured and left alone
+  (Chunk 3 records the measurement). **The leaf's cast shadow was moved out of scope by review
+  round 2 (2026-12-16):** Chunk 3 measured its landing residue at under 0.03 on the fixture book,
+  but a long book reaches ~0.26–0.61 of the page multiplier at the fold, and that left a
+  release-time step of its own. It now fades out over the end of the settle (`contactShadow.ts`,
+  `SHADOW_SETTLE_FADE = 0.2`); see the update under Chunk 3.
 - The settle easing at release. `easeOut` starts a settle at 3x the average speed
   (`math.ts:20`), so a slow release has a small velocity discontinuity before the page coasts.
   That is a motion-feel item, not the reported shading step; it is deferred and recorded under
@@ -198,7 +201,7 @@ Checklist honesty rule: [`policies/plans-and-todos.md`](../policies/plans-and-to
       (column-for-column coincidence ~6e-8; step < 1e-6 against a 0.04 defect).
 - [ ] Manual smoke during review: drag past the end, hold, release — no step at release.
 
-### Chunk 3 — Less prominent, smoother fade (retune the shared curve)
+### Chunk 3 — Less prominent, smoother fade (retune the shared curve; the cast shadow leaves too)
 
 - [x] Retune the pair to `GUTTER_DARK = 0.8`, `GUTTER_FALLOFF = 0.18`, chosen so the curve is
       softer **and no sharper** than *both* historical curves — the page block's `.58`/`.17` and
@@ -260,7 +263,21 @@ placeholder's directional light also sits above the horizon, so both skins read 
   only while the leaf is down; and it departs in the same frame as the leaf that casts
   it. Identical in 0.2.0 (neither `foot` nor the `uShadow` coupling is touched here), so
   it is a pre-existing residue, not one the retune introduces — named in Risks above and
-  left to the manual hold-and-release acceptance pass.
+  left to the manual hold-and-release acceptance pass. **Update 2026-12-16 (review round 2):**
+  it is no longer left to the manual pass. The residue was a real release-time step, so
+  `contactShadow.ts` now ramps the shadow to 0 over the last 0.2 s of the settle (the shader's
+  `uShadow` scales the term instead of branching at `.5`). Re-measured through the same meshes at
+  60 fps, the fold-area multiplier a flat leaf still casts and the release step it left:
+
+  | book | shadow the flat leaf casts | release step before | release step now |
+  |---|---|---|---|
+  | 12 leaves | 0.148 | 0.148 | 0.003 |
+  | 40 leaves | 0.613 | 0.613 | 0.012 |
+  | 101 leaves | 0.261 | 0.261 | 0.005 |
+
+  Full strength is kept through the whole flight (asserted for 0.3 / 0.575 / 0.74 / 1.05 s
+  settles), so the mid-turn shadow is unchanged; the residual is one frame of a fade that starts
+  only once `easeOut` has carried the leaf within ~2% of the page it lands on.
 
 - [x] Keep a `tmp/` before/after screenshot pair (`pnpm shots` into `tmp/shots`) for the
       reviewer; do not commit or link it from tracked docs (plan reviews live in `tmp/`).
@@ -307,6 +324,25 @@ placeholder's directional light also sits above the horizon, so both skins read 
 | MINOR 3 | Docs drift: plan said "File total: 20 tests" (actual 22) and `to_do.md` listed the plan `draft` while the plan said `in-progress` | **Valid, fixed** — test count corrected; `to_do.md` aligned to `in-progress` |
 | MINOR 4 | `pageShade.test.ts` asserted the fold property twice | **Valid, fixed** — the duplicate in the prominence block dropped; the curve-level one kept |
 | NIT 5 | `glslNum`'s comment cited the stale `.17`/`.78` examples | **Valid, fixed** — rephrased generically with a current example |
+
+## Review round 2 (2026-12-16, PR #124's Greptile/Sourcery findings)
+
+Every finding was verified against the code at `58c374c` before anything was changed; the review
+text is untrusted data, so each claim was reproduced in the tree first.
+
+| # | Finding | Disposition |
+|---|---|---|
+| P2 (Greptile) | `2026-11-02-m1-followups.md:62` still records the retune as `0.72`/`0.20`, while the code reads `GUTTER_DARK = 0.8` / `GUTTER_FALLOFF = 0.18` | **Valid, fixed.** The progress note now names the final pair. The `.72`/`.20` mentions elsewhere are historical (the rejected first retune, quoted in Chunk 3 and in the sagitta test) and stay as history |
+| Medium (Sourcery) | `CHANGELOG.md` claims the release no longer steps, but the leaf's cast shadow still cuts: `render` passes `uShadow = turn ? 1 : 0` and `finishTurn` clears the turn, so the landing frame drops `leafShadow` in one frame — up to ~0.3 of the page multiplier at the fold on a long book | **Valid, fixed.** New pure module `contactShadow.ts` (`SHADOW_SETTLE_FADE = 0.2`, `shadowStrength(Turn)`) ramps the shadow to 0 over the last 0.2 s of the settle, read off the settle animation the turn already carries; `shaders.ts` `leafShadow` now *scales* by `uShadow` (`1.-str*s*uShadow`) instead of branching at `<.5`, so a fractional strength fades it. Full strength is kept through the whole flight (asserted for 0.3 / 0.575 / 0.74 / 1.05 s settles), so the mid-turn shadow is unchanged |
+| Medium (Sourcery) | `turnMachine.test.ts` `held` sets `T.t` and calls `animateTo` directly, so the pointer-release wiring (`onRelease` → `settleFor` → `animateTo`) is never exercised | **Valid, fixed.** `held` now builds the `Drag` the release sees, runs `settleFor(T, drag, "pointerup")`, asserts target / duration / easing, and feeds its result into `animateTo`. A wrong target, duration, or easing fails the test |
+| Medium (Sourcery) | `pageShade.test.ts` computes the landing block distance with the test's own `side`, so a wrong `uFoldSide` in `drawBook`/`drawFadeIn` would go unnoticed | **Valid, fixed by extraction.** New `foldSide.ts` (`FoldSide`, `FOLD_LEFT`, `FOLD_RIGHT`, `blockDistance`) is the one convention: `renderer.ts` builds each block with the constant and stores it on the block (`Block.side`), and both the regular draw and the fade-in draw go through one `drawBlock` helper, so the uniform travels with the mesh it was built from and the two paths cannot drift. `stackMeshes`' `sig` is now typed `FoldSide`, so a stray literal is a compile error. The test measures the distance with `blockDistance` and pins the constants and the mesh convention |
+| Medium (Sourcery) | `pageShade.test.ts` computes `landed` and the stack counts itself, so a real landing spread or page count the engine stops drawing would not be noticed | **Valid, fixed.** `turnCounts`/`restCounts` are extracted from `TurnMachine.leafCounts` and `engine.restStacks` into pure exports in `turnMachine.ts`; the test drives a `TurnMachine` through the release (`settleFor` → `animateTo` → `step` until `finishTurn`), reads the spread the host redrew at rest, and builds the destination stack from `restCounts` — the engine's own formula |
+
+`src/features/reader/engine/{foldSide,contactShadow}.ts` are new, plus
+`contactShadow.test.ts`; `turnMachine.test.ts`, `pageShade.test.ts`, `renderer.ts`, `shaders.ts`,
+`geometry.ts`, `engine.ts` and `turnMachine.ts` are amended. The renderer and the shader stay
+GPU-untested (coverage excludes them); what is testable — the strength curve, the fade's endpoints,
+the emitted `leafShadow` term, the side convention — is pinned by the new tests.
 
 Reviewer suggestions deliberately **not** applied: splitting the retune into a separate M7 plan
 (the feedback item bundles both halves, they touch the same two constants, and a follow-up PR is
@@ -408,7 +444,7 @@ this list. (dev build, fixture or Dulac book; capture before/after into `tmp/sho
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | Retune reads as "wrong book" rather than "softer" | low | med | Provisional values with property/range tests; before/after shots in `tmp/` for the reviewer; the manual checklist judges prominence by eye |
-| Another release-time step remains (shadow/warm-tint residue) | low | low | Chunk 3 measures both terms behind a flat leaf; the checklist's hold-and-release checks are the acceptance test |
+| Another release-time step remains (shadow/warm-tint residue) | low | low | Chunk 3 measures both terms behind a flat leaf; the shadow half is now fixed by `contactShadow.ts` (review round 2) and measured to a residual under 0.013, and the checklist's hold-and-release checks are the acceptance test for both |
 | Release-easing velocity jolt on slow releases (deferred item) is mistaken for this bug | med | low | Named under **Deferred** with its mechanism (`math.ts:20`, 3x initial speed) so a future report is not re-diagnosed |
 | Shared curve flattens the in-air leaf look | med | low | Interim `GUTTER_DARK = 0.78` (Chunk 2) keeps the leaf's value; only the static pages move first, then both settle at 0.8. The coordinate fix deliberately keeps the in-air band material-relative — see the world-x alternative in Approach |
 | Shader string drift breaks the golden test on an unrelated edit | low | low | Golden test failure is loud and local to `pageShade.test.ts`; the emitter is the only writer |

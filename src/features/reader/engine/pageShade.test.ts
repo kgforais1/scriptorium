@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { FOLD_LEFT, FOLD_RIGHT, blockDistance, type FoldSide } from "./foldSide";
+import { settleFor, type Drag } from "./gesture";
 import {
-  LEAF_FLOATS, NU, NV, gutterLift, makeBook, restProfile, stackMeshes, updateLeaf,
+  LEAF_FLOATS, NU, NV, makeBook, restProfile, stackMeshes, updateLeaf,
   type Turn,
 } from "./geometry";
 import { GUTTER_DARK, GUTTER_FALLOFF, gutterShade, gutterShadeGlsl } from "./pageShade";
 import { fsLit, type ShaderGeometry } from "./shaders";
+import { restCounts, TurnMachine, type TurnHost } from "./turnMachine";
 
 // The pre-fix term, kept as the regression text this chunk must drive out of the shader: two
 // fold constants chosen by `uFlag`, one for the turning leaf and one for a page block.
@@ -200,25 +203,44 @@ describe("prominence (the retune)", () => {
 
 // The landing step, measured against the real meshes rather than against restated expressions.
 // A forward turn ends with the leaf lying on the left page block; a backward turn ends with it
-// lying on the right one. The tests below build the leaf at the landing pose and the destination
-// stack exactly as `beginTurn` and `restStacks` do, then compare the fold-relative distance each
-// draw path measures for the same column. (The pre-fix version of this block compared two CPU
-// closures that were the identity on both sides, so it could not see the meshes at all.)
-const EXTRA = 7;
-const leafCounts = (nLeaf: number, K: number, dir: 1 | -1) =>
-  dir > 0 ? { Ln: K + EXTRA, Rn: nLeaf - K - 1 + EXTRA } : { Ln: K - 1 + EXTRA, Rn: nLeaf - K + EXTRA };
-// A turn at its landing pose: t = 1 forward (tp = t) and t = 0 backward (tp = 1 - t), the state
-// `animateTo` leaves behind, so `updateLeaf` seats the leaf onto the destination stack's curve.
-const landingTurn = (b: ReturnType<typeof makeBook>, nLeaf: number, K: number, dir: 1 | -1): Turn => {
-  const { Ln, Rn } = leafCounts(nLeaf, K, dir);
-  return {
-    dir, leaf: dir > 0 ? K : K - 1, t: dir > 0 ? 1 : 0, kind: "anim", cv: 0.94, A0: 0.55,
-    pk: 0, pkT: 1, lift: 1, cancel: 0,
-    gA: gutterLift(b, dir > 0 ? Rn + 1 : Ln + 1),
-    gB: gutterLift(b, dir > 0 ? Ln + 1 : Rn + 1),
-    anim: null,
+// lying on the right one. The tests below drive a held release through the real path — a
+// `TurnMachine` (no GL needed), `settleFor` choosing the settle exactly as `PointerInput.onRelease`
+// does, then `step` until `finishTurn` swaps the leaf for the rebuilt stacks — and compare the two
+// frames either side of that swap: the leaf's own vertex buffer, and the destination stack the
+// host was told to draw at rest. (The pre-fix version of this block compared two CPU closures
+// that were the identity on both sides, so it could not see the meshes at all.)
+//
+// Two things are read from the production path rather than restated here: the landing spread comes
+// from the machine, and the stack counts come from `restCounts` — the same formula
+// `engine.restStacks` uses — so a spread or page count the engine stops drawing moves this test
+// too. The fold-relative distance a page block measures is `blockDistance`, the CPU mirror of the
+// shader's `uFoldSide` branch over the side the renderer draws that block with (foldSide.ts).
+const heldDrag: Drag = { id: 1, sx: 0, sy: 0, x0: 0.9, lx: 0.9, lt: 0, vx: 0, moved: true };
+
+// A turn held at its far end and released: the landing pose `finishTurn` saw, the spread it
+// opened, the spread the host redrew at rest, and whether the turn really ended.
+function releasedAtTarget(nLeaf: number, K: number, dir: 1 | -1) {
+  const b = makeBook(1.4, nLeaf);
+  let rested = -1;
+  const host: TurnHost = {
+    stacks: () => {},
+    rest: (s) => {
+      rested = s;
+    },
+    changed: () => {},
+    settled: () => {},
+    fade: () => {},
   };
-};
+  const m = new TurnMachine(b, nLeaf, host, false, K);
+  const T = m.beginTurn(dir, "drag")!;
+  // The pointer held the page past the far edge, so dragProgress's clamp put t at the target
+  // before the release: the settle animates from the target to itself.
+  T.t = dir > 0 ? 1 : 0;
+  const s = settleFor(T, heldDrag, "pointerup");
+  m.animateTo(s.target, s.dur, s.ease);
+  for (let i = 0; i < 12 && m.turn; i++) m.step(0.05);
+  return { b, T, landed: m.spread, rested, ended: m.turn === null };
+}
 // One row of a mesh's per-vertex data: the vertex's u coordinate and its book-local x.
 type Column = { u: number; x: number };
 const leafColumns = (b: ReturnType<typeof makeBook>, T: Turn): Column[] => {
@@ -227,9 +249,6 @@ const leafColumns = (b: ReturnType<typeof makeBook>, T: Turn): Column[] => {
   return Array.from({ length: NU }, (_, i) => ({ u: V[i * 8 + 6], x: V[i * 8] }));
 };
 const stackColumn = (top: { V: number[] }, i: number): Column => ({ u: top.V[i * 8 + 6], x: top.V[i * 8] });
-// The fold-relative material distance each block side measures: the right block's u runs from
-// the fold, the left block's from the outer edge, so the left flips back with 1 - u.
-const blockDistance = (c: Column, side: 1 | -1) => (side > 0 ? c.u : 1 - c.u);
 
 describe("landing step (the reported defect)", () => {
   // 2026-12-13 reader feedback: "shading on right side of the left page suddenly changes when
@@ -242,13 +261,19 @@ describe("landing step (the reported defect)", () => {
   for (const dir of [1, -1] as const) {
     it(`steps 0 at every column for a ${dir > 0 ? "forward" : "backward"} landing`, () => {
       const nLeaf = 40;
-      const b = makeBook(1.4, nLeaf);
       const K = 10;
-      const T = landingTurn(b, nLeaf, K, dir);
-      const landed = K + (dir > 0 ? 1 : -1); // the spread finishTurn opens
-      const side: 1 | -1 = dir > 0 ? -1 : 1; // the side the leaf lands on
-      const stack = stackMeshes(b, side, dir > 0 ? landed + EXTRA : nLeaf - landed + EXTRA);
-      const P = restProfile(b, dir > 0 ? landed + EXTRA : nLeaf - landed + EXTRA);
+      const { b, T, landed, rested, ended } = releasedAtTarget(nLeaf, K, dir);
+      // The release completed the turn onto the spread the host redrew at rest — the very frame
+      // the defect happened on. If the engine's stack counts or the landing spread changed, this
+      // is where it shows: the assertions below build the stack they imply from `restCounts`.
+      expect(ended).toBe(true);
+      expect(landed).toBe(K + dir);
+      expect(rested).toBe(landed);
+      const side: FoldSide = dir > 0 ? FOLD_LEFT : FOLD_RIGHT; // the side the leaf lands on
+      const { Ln, Rn } = restCounts(landed, nLeaf);
+      const count = dir > 0 ? Ln : Rn;
+      const stack = stackMeshes(b, side, count);
+      const P = restProfile(b, count);
       for (let i = 0; i < NU; i++) {
         const leaf = leafColumns(b, T)[i];
         const block = stackColumn(stack.top, i);
@@ -261,7 +286,7 @@ describe("landing step (the reported defect)", () => {
         // does not move the shading at all. The leaf's buffer is Float32 (it is the array the
         // GPU uploads), so the two distances agree to mesh precision — about 1e-10 here, against
         // a defect that measured 0.04.
-        const step = gutterShade(leaf.u) - gutterShade(blockDistance(block, side));
+        const step = gutterShade(leaf.u) - gutterShade(blockDistance(block.u, side));
         expect(Math.abs(step)).toBeLessThan(1e-6);
       }
     });
@@ -275,9 +300,8 @@ describe("landing step (the reported defect)", () => {
     // .72/.20 candidate), a fifth of the original 0.2 defect, and invisible to a test that
     // compares two identity expressions.
     const nLeaf = 40;
-    const b = makeBook(1.4, nLeaf);
     const K = 10;
-    const T = landingTurn(b, nLeaf, K, 1);
+    const { b, T } = releasedAtTarget(nLeaf, K, 1);
     let worst = 0;
     for (const leaf of leafColumns(b, T)) {
       worst = Math.max(worst, Math.abs(gutterShade(leaf.u) - gutterShade(Math.abs(leaf.x))));
@@ -292,14 +316,38 @@ describe("landing step (the reported defect)", () => {
     expect(sdistLine).not.toContain("abs(vL.x)");
   });
 
+  it("spells the two sides out, because the renderer draws each block by the constant here", () => {
+    // The renderer builds each block with one of these constants and draws it with the same one
+    // (renderer.ts stores it on the block), so a value changed here is a value the GPU sees: this
+    // pins them against a silent edit, and the mesh test below pins the convention they stand for.
+    expect([FOLD_LEFT, FOLD_RIGHT]).toEqual([-1, 1]);
+  });
+
   it("has the left page block's u run from the outer edge and the right block's from the fold", () => {
     // The flip in the shader rests on this mesh convention, so it is pinned here rather than
-    // assumed: the fold column (i = 0) carries u = 1 on the left block and u = 0 on the right.
+    // assumed: the fold column (i = 0) carries u = 1 on the left block and u = 0 on the right, and
+    // both measure distance 0 at the fold and 1 at the outer edge through `blockDistance` — the
+    // same helper the shader's `uFoldSide>0. ? vUV.x : 1.-vUV.x` branch implements on the GPU.
     const b = makeBook(1.4, 40);
-    const stack = stackMeshes(b, -1, 20);
-    const right = stackMeshes(b, 1, 20);
-    expect(stackColumn(stack.top, 0).u).toBe(1);
+    const left = stackMeshes(b, FOLD_LEFT, 20);
+    const right = stackMeshes(b, FOLD_RIGHT, 20);
+    // The side comes back with the meshes (renderer.ts stores it on the block), so the uniform a
+    // block is drawn with is the side its own mesh was built from.
+    expect(left.side).toBe(FOLD_LEFT);
+    expect(right.side).toBe(FOLD_RIGHT);
+    expect(stackColumn(left.top, 0).u).toBe(1);
     expect(stackColumn(right.top, 0).u).toBe(0);
-    expect(1 - stackColumn(stack.top, 0).u).toBe(0);
+    expect(blockDistance(stackColumn(left.top, 0).u, FOLD_LEFT)).toBe(0);
+    expect(blockDistance(stackColumn(right.top, 0).u, FOLD_RIGHT)).toBe(0);
+    expect(blockDistance(stackColumn(left.top, NU - 1).u, FOLD_LEFT)).toBe(1);
+    expect(blockDistance(stackColumn(right.top, NU - 1).u, FOLD_RIGHT)).toBe(1);
+    // The CPU helper agrees with the GLSL the shader compiles — transcribed from the spec here
+    // rather than restated from the module — so a landing measurement in this file is a
+    // measurement of what the draw path shades.
+    const glslFoldDistance = (u: number, foldSide: FoldSide) => (foldSide > 0 ? u : 1 - u);
+    for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+      expect(blockDistance(u, FOLD_RIGHT)).toBe(glslFoldDistance(u, FOLD_RIGHT));
+      expect(blockDistance(u, FOLD_LEFT)).toBe(glslFoldDistance(u, FOLD_LEFT));
+    }
   });
 });
