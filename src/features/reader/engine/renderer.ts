@@ -3,6 +3,8 @@
 // because it needs a GPU.
 
 import { computeCamera, type Camera } from "./camera";
+import { shadowStrength } from "./contactShadow";
+import { FOLD_LEFT, FOLD_RIGHT, type FoldSide } from "./foldSide";
 import {
   NV, LEAF_FLOATS, boardMesh, leafIndices, ribbonMesh, stackMeshes, tableMesh, updateLeaf,
   type Book, type Profile, type Turn,
@@ -12,7 +14,7 @@ import { IDENTITY, type Mat4 } from "./math";
 import type { Scene } from "./scene";
 import { FS_BAKE, VS_FULL, VS_LIT, applySceneUniforms, fsLit } from "./shaders";
 
-type Block = { top: Mesh; edge: Mesh; prof: Profile };
+type Block = { top: Mesh; edge: Mesh; prof: Profile; side: FoldSide };
 /** The page blocks on show: a mesh pair per side, and the slot on top of each. */
 export type Stacks = { L: Block; R: Block; lp: number; rp: number };
 /** Reduced-motion cross-fade: the slots fading out, and the opacity of the new spread. */
@@ -118,7 +120,7 @@ export class BookRenderer {
 
   /** Builds the page blocks. Ln and Rn are the leaf counts; lp and rp the slots on top. */
   setStacks(Ln: number, Rn: number, lp: number, rp: number): void {
-    const gl = this.gl, b = this.book, L = stackMeshes(b, -1, Ln), R = stackMeshes(b, 1, Rn);
+    const gl = this.gl, b = this.book, L = stackMeshes(b, FOLD_LEFT, Ln), R = stackMeshes(b, FOLD_RIGHT, Rn);
     // Build every new mesh before freeing the old stacks. If one fails, free the ones made so far
     // and keep the old stacks on show.
     const made: Mesh[] = [];
@@ -127,14 +129,14 @@ export class BookRenderer {
       made.push(m);
       return m;
     };
+    // The side comes back with its own meshes, so the `uFoldSide` a block is drawn with cannot
+    // disagree with the u coordinate its mesh was built from (see foldSide.ts).
+    const block = (data: ReturnType<typeof stackMeshes>): Block => ({
+      top: make(data.top), edge: make(data.edge), prof: data.prof, side: data.side,
+    });
     let next: Stacks;
     try {
-      next = {
-        L: { top: make(L.top), edge: make(L.edge), prof: L.prof },
-        R: { top: make(R.top), edge: make(R.edge), prof: R.prof },
-        lp,
-        rp,
-      };
+      next = { L: block(L), R: block(R), lp, rp };
     } catch (err) {
       for (const m of made) freeMesh(gl, m);
       throw err;
@@ -177,7 +179,7 @@ export class BookRenderer {
     applySceneUniforms(gl, u, scene);
     gl.uniform2f(u.uRes, W, H);
     gl.uniformMatrix4fv(u.uBookInv, false, IDENTITY);
-    gl.uniform1f(u.uShadow, turn ? 1 : 0);
+    gl.uniform1f(u.uShadow, turn ? shadowStrength(turn) : 0);
     gl.uniform4fv(u.uFoot, this.foot);
     gl.uniform1f(u.uFlag, 0);
     gl.uniform1f(u.uRibbonLen, this.M!.ribbon.len!);
@@ -217,15 +219,26 @@ export class BookRenderer {
     gl.depthMask(true);
   }
 
+  // One page-block top surface, with the fold side its mesh was built from. Both the regular
+  // draw and the reduced-motion fade-in go through here, so the two cannot drift apart.
+  private drawBlock(u: Program["u"], block: Block): void {
+    const gl = this.gl;
+    gl.uniform1f(u.uFoldSide, block.side);
+    drawMesh(gl, block.top);
+  }
+
   private drawBook(tex: (slot: number) => WebGLTexture, ST: Stacks, fade: Fade | null): void {
-    const gl = this.gl, M = this.M!;
+    const gl = this.gl, u = this.lit!.u, M = this.M!;
     this.mat(2, IDENTITY);
     drawMesh(gl, M.board);
     this.mat(0);
+    // The gutter shading measures the fold-relative material distance, and a left page block's
+    // mesh runs its u coordinate from the outer edge, so each block is drawn with the fold side
+    // its own mesh was built from (see drawBlock).
     this.bindTex(tex(fade ? fade.lp : ST.lp));
-    drawMesh(gl, ST.L.top);
+    this.drawBlock(u, ST.L);
     this.bindTex(tex(fade ? fade.rp : ST.rp));
-    drawMesh(gl, ST.R.top);
+    this.drawBlock(u, ST.R);
     if (fade) this.drawFadeIn(tex, ST, fade);
     this.mat(1);
     drawMesh(gl, ST.L.edge);
@@ -237,21 +250,22 @@ export class BookRenderer {
   // Reduced motion: lay the new spread over the old one with a constant blend alpha. The pages
   // are the same geometry, so the second draw passes the LEQUAL depth test.
   private drawFadeIn(tex: (slot: number) => WebGLTexture, ST: Stacks, fade: Fade): void {
-    const gl = this.gl;
+    const gl = this.gl, u = this.lit!.u;
     gl.enable(gl.BLEND);
     gl.blendColor(0, 0, 0, fade.alpha);
     gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
     gl.depthMask(false);
     this.bindTex(tex(ST.lp));
-    drawMesh(gl, ST.L.top);
+    this.drawBlock(u, ST.L);
     this.bindTex(tex(ST.rp));
-    drawMesh(gl, ST.R.top);
+    this.drawBlock(u, ST.R);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
   }
 
   private drawLeaf(u: Program["u"], tex: (slot: number) => WebGLTexture, T: Turn): void {
     const gl = this.gl;
+    // The leaf casts the shadow and never receives its own, so its own draw passes 0.
     gl.uniform1f(u.uShadow, 0);
     gl.uniform1f(u.uFlag, 1);
     this.mat(0);

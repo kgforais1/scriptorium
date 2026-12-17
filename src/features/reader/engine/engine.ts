@@ -16,7 +16,7 @@ import { BookRenderer, type Fade } from "./renderer";
 import type { Scene } from "./scene";
 import { pageOfSlot, spreadCount } from "./spreads";
 import { textureHeight } from "./texSize";
-import { EXTRA, TurnMachine, type TurnHost } from "./turnMachine";
+import { restCounts, TurnMachine, type TurnHost } from "./turnMachine";
 import { createBrowserWorker } from "./workerFactory";
 
 /** The discrete state the chrome follows. Fires on change only, never per frame. */
@@ -374,7 +374,8 @@ export class FlipbookEngine implements FlipbookController {
   }
 
   private restStacks(spread: number) {
-    this.renderer.setStacks(spread + EXTRA, this.nLeaf - spread + EXTRA, 2 * spread, 2 * spread + 1);
+    const { Ln, Rn } = restCounts(spread, this.nLeaf);
+    this.renderer.setStacks(Ln, Rn, 2 * spread, 2 * spread + 1);
     this.dirty = true;
   }
 

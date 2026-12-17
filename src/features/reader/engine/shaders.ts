@@ -3,6 +3,7 @@
 // Book size is baked in as constants because it is fixed per book (pad-to-uniform aspect).
 
 import type { Program } from "./gl";
+import { gutterShadeGlsl } from "./pageShade";
 import type { Scene } from "./scene";
 
 export type ShaderGeometry = { W: number; H: number; MRG: number; NV: number };
@@ -36,7 +37,7 @@ in vec3 vW;in vec3 vL;in vec3 vN;in vec2 vUV;
 uniform int uMat,uLightType;uniform sampler2D uTexA;uniform sampler2D uTexB;
 uniform vec3 uLightPos,uLightDir,uCam,uLightCol,uAmbient;uniform vec4 uFoot[${g.NV}];
 uniform vec3 uLeatherDark,uLeatherLight,uGilt,uRibbon,uPageEdge;
-uniform float uShadow,uFlag,uRibbonLen,uAlpha,uExposure,uVignette;uniform vec2 uRes,uTexel,uPool;uniform mat4 uBookInv;
+uniform float uShadow,uFlag,uRibbonLen,uAlpha,uExposure,uVignette,uFoldSide;uniform vec2 uRes,uTexel,uPool;uniform mat4 uBookInv;
 out vec4 o;
 ${NOISE}
 vec3 toLin(vec3 c){return pow(max(c,0.),vec3(2.2));}
@@ -44,11 +45,14 @@ vec3 envMap(vec3 R,vec3 L){vec3 c=mix(uAmbient*.5,uLightCol*.17,smoothstep(-.1,.
  c+=uLightCol*.85*pow(max(dot(R,L),0.),7.)*.9;c+=uLightCol*.09*smoothstep(.4,1.,R.y*.5+R.z*.6);return c;}
 // a point light (lamp) throws an elliptical pool on the desk; a directional light is even
 float lampPool(vec2 p){if(uLightType!=0)return 1.;vec2 q=(p-uPool)*vec2(.78,1.);float k=1.-smoothstep(.22,2.15,length(q));k=k*k*(3.-2.*k);return .1+.9*k;}
-float leafShadow(vec3 p){if(uShadow<.5)return 1.;
+// uShadow scales the whole term rather than switching it: the renderer fades the shadow out over
+// the end of a settle (contactShadow.ts), so the leaf's shadow can leave gradually instead of
+// being cut the frame finishTurn clears the turn. Zero keeps the early-out.
+float leafShadow(vec3 p){if(uShadow<=0.)return 1.;
  float fy=clamp((${f(g.H / 2)}-p.y)/${f(g.H)},0.,1.)*${(g.NV - 1).toFixed(1)};int i0=int(floor(fy));int i1=min(i0+1,${g.NV - 1});
  vec4 ft=mix(uFoot[i0],uFoot[i1],fy-float(i0));float h=ft.z;float mn=ft.x+.04*h,mx=ft.y+.22*h;
  float d=p.x>mx?(p.x-mx)/(.02+.42*h):(p.x<mn?(mn-p.x)/(.01+.06*h):0.);
- float s=exp(-d*1.4);float str=smoothstep(0.,.045,h)*mix(.72,.48,clamp(h/.9,0.,1.));return 1.-str*s;}
+ float s=exp(-d*1.4);float str=smoothstep(0.,.045,h)*mix(.72,.48,clamp(h/.9,0.,1.));return 1.-str*s*uShadow;}
 void main(){
  vec3 N=normalize(vN);vec3 V=normalize(uCam-vW);vec3 L;float att;
  if(uLightType==0){vec3 Lv=uLightPos-vW;float ld2=dot(Lv,Lv);L=Lv*inversesqrt(ld2);att=2.75/(1.+.1*ld2)*lampPool(vW.xy);}
@@ -71,7 +75,14 @@ void main(){
   vec3 alb=toLin(tx.rgb);float ndl=dot(N,L);float wrap=max((ndl+.3)/1.3,0.);
   float spec=pow(max(dot(N,H2),0.),18.)*.045;col=alb*(AMB+LC*wrap)+LC*spec;
   if(uFlag>.5){float back=max(-dot(N,L),0.);col+=alb*LC*back*.3*vec3(1.,.8,.5);}
-  float sdist=uFlag>.5?vUV.x:abs(vL.x);col*=mix(uFlag>.5?.78:.58,1.,smoothstep(0.,.17,sdist));
+  // The gutter shading's distance from the fold. Every draw path measures the same thing: the
+  // fold-relative material distance along the page. The leaf's u runs from the fold already; a
+  // page block's u runs from the outer edge on the left side only, so the renderer passes
+  // uFoldSide and the left block flips it back. The landed leaf seats onto the destination
+  // stack's gutter curve, so its material arc is longer than its world-x span by the profile's
+  // sagitta (up to ~0.03 page widths) — measuring the blocks by abs(vL.x) instead steps the
+  // shading by that much on the frame a turn lands on.
+  float sdist=uFlag>.5?vUV.x:(uFoldSide>0.?vUV.x:1.-vUV.x);col*=${gutterShadeGlsl("sdist")};
   if(uFlag<.5)col*=leafShadow(vL);
  }else if(uMat==1){ // page-block edges
   float lay=vUV.y,fr=fract(lay);float line=smoothstep(0.,.3,fr)*smoothstep(1.,.6,fr);float n=vnoise(vec2(vUV.x*60.,lay*.7));

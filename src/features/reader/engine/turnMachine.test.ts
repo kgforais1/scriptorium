@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { settleFor, type Drag } from "./gesture";
 import { makeBook } from "./geometry";
+import { easeOut } from "./math";
 import { TurnMachine, type TurnHost } from "./turnMachine";
 
 function setup(nLeaf: number, opts: { reduced?: boolean; start?: number } = {}) {
@@ -98,6 +100,66 @@ describe("TurnMachine", () => {
     m.goTo(4);
     expect(m.queued).toBe(0);
     expect(m.turn?.kind).toBe("drag");
+  });
+
+  // A drag held past the far edge arrives at the target before the release, so the settle
+  // animates from the target to itself: the leaf never moves and finishTurn swaps it for the
+  // rebuilt stacks with no motion to mask the shading step (the reported bug, both directions).
+  describe("release at the far end", () => {
+    // The release decision goes through the real path: `gesture.settleFor` picks the target, the
+    // duration, and the easing from the drag exactly as `PointerInput.onRelease` does before it
+    // calls `animateTo`, and the assertions on those three below fail if the wiring picks the
+    // wrong one. Setting T.t and calling animateTo directly would pass whatever the release
+    // decided, so the outcome is pinned as well as the animation.
+    const heldDrag: Drag = { id: 1, sx: 0, sy: 0, x0: 0.9, lx: 0.9, lt: 0, vx: 0, moved: true };
+    const held = (m: TurnMachine, dir: 1 | -1, t: 0 | 1) => {
+      const T = m.beginTurn(dir, "drag")!;
+      T.t = t;
+      const s = settleFor(T, heldDrag, "pointerup");
+      expect(s.target).toBe(t);
+      expect(s.dur).toBeCloseTo(0.3);
+      expect(s.ease).toBe(easeOut);
+      m.animateTo(s.target, s.dur, s.ease);
+      return T;
+    };
+
+    it("settles a held forward drag with no travel left and no frame moving the leaf", () => {
+      const { m, log } = setup(3);
+      const T = held(m, 1, 1);
+      const at: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        m.step(0.05);
+        at.push(T.t);
+        if (i < 5) {
+          expect(m.spread).toBe(0);
+          expect(m.turn).toBe(T);
+        }
+      }
+      expect(at).toEqual([1, 1, 1, 1, 1, 1]);
+      expect(m.spread).toBe(1);
+      expect(m.turn).toBeNull();
+      expect(m.turning).toBe(false);
+      expect(log).toContain("rest 1");
+    });
+
+    it("settles a held backward drag at t = 0 the same way", () => {
+      const { m, log } = setup(3, { start: 2 });
+      const T = held(m, -1, 0);
+      const at: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        m.step(0.05);
+        at.push(T.t);
+        if (i < 5) {
+          expect(m.spread).toBe(2);
+          expect(m.turn).toBe(T);
+        }
+      }
+      expect(at).toEqual([0, 0, 0, 0, 0, 0]);
+      expect(m.spread).toBe(1);
+      expect(m.turn).toBeNull();
+      expect(m.turning).toBe(false);
+      expect(log).toContain("rest 1");
+    });
   });
 
   it("completes a corner peek as a turn when navigation matches its side", () => {

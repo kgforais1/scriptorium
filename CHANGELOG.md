@@ -21,6 +21,7 @@ uses [Semantic Versioning](https://semver.org/).
 - A page label (`pageLabel`) may be at most 256 characters; longer labels are rejected when a package is validated or opened.
 
 ### Fixed
+- Turning a page no longer shows a sudden step in the shading along the fold when you let go of a held drag at the end of a turn, in both directions. The turning page's shadow on the page it lands on now fades out as the page settles instead of vanishing with it. The shading band along the fold is also softer than before — on the turning page and on the resting pages — and it fades in over a slightly wider strip ([plan](plans/2026-12-16-page-shading-release-fix.md)).
 - The reader clears a page's "did not load" note once that page loads after all, for example after the graphics context comes back. A whole-scene error note also clears once a later resize or scene change works.
 - The macOS app is now signed ad hoc. macOS no longer calls the downloaded app damaged, and lets you open it through **Privacy & Security → Open Anyway**.
 
