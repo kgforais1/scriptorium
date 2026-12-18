@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-18
+Last reviewed: 2026-12-19
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -10,6 +10,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
+- [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root with migration (draft)
 
 ## Active plans
 
@@ -19,6 +20,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
+| [Save folder picker](plans/2026-12-19-save-folder-picker.md) | draft | user-selectable library root (Documents default, migration, remembered in `state.json`) |
 
 ## Unplanned / small
 
@@ -81,17 +83,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   [`docs/book-format.md`](docs/book-format.md). Spell the identifier out — the owner could not
   find the folder because nothing there is named "Scriptorium", and "bundle identifier" means
   nothing to a user. Do not let the in-app text drift from the developer doc.
-- **Let the user choose the save folder** (asked by the owner 2026-12-18, alongside the item
-  above) — the library root is fixed at `app_data_dir()/books` (`src-tauri/src/commands/mod.rs`,
-  `Paths::library`), so a user cannot put books where they want, nor find them in the Finder.
-  Add a picker that (a) defaults to a subfolder of the user's Documents folder — say
-  `~/Documents/Scriptorium/` — on first run, (b) lets an existing user point at a folder and
-  migrate the books already in the default location, and (c) remembers the choice and re-uses it
-  across launches rather than re-defaulting on every start. The remembered path belongs beside
-  the app state (`app_data_dir()state.json`, which already holds last-read pages), and the
-  resolved library root must stay a single source of truth the commands and the OCR worker both
-  read, so a changed root cannot strand a book that still points at the old one.
-
 - **Better in-app menu** — replace the current menu with a clearer, fuller in-app menu.
 - **Book home screen** — when a book is open, its home screen should look better, for example a
   closed book with an on-screen menu.
