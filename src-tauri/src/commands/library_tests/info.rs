@@ -2,7 +2,9 @@
 
 use super::{canon, roots_with, write_state, Tmp};
 use crate::commands::library_cmd::{library_info_in, LibraryStatus, SetLibraryRootResult};
+#[cfg(unix)]
 use crate::commands::library_root::{DocumentDirs, LibraryRoots};
+#[cfg(unix)]
 use crate::commands::state_file::StateStore;
 
 #[test]

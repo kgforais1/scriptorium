@@ -3,18 +3,25 @@
 use super::{canon, corrupt_backups, make_book, read_json, roots_with, write_state, Tmp};
 use crate::commands::library_cmd::{library_info_in, set_library_root_in, LibraryStatus};
 use crate::commands::library_root::RootResolution;
+#[cfg(unix)]
 use crate::commands::session::{canonical_key, Session, SAVE_INTERVAL};
+#[cfg(unix)]
 use crate::commands::state_file::StateSnapshot;
 use crate::library::command_error::CommandError;
 use crate::library::create::{create_book_from_folder, CreateOptions};
+#[cfg(unix)]
 use crate::library::load::load_book;
+#[cfg(unix)]
 use crate::library::progress::save_last_read_page;
 use crate::library::BookError;
 use image::codecs::jpeg::JpegEncoder;
 use image::{ImageBuffer, Rgb};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Barrier, Mutex};
+#[cfg(unix)]
+use std::sync::Mutex;
+use std::sync::{Arc, Barrier};
+#[cfg(unix)]
 use std::time::Instant;
 
 #[test]
