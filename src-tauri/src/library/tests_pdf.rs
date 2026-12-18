@@ -225,7 +225,7 @@ fn inspecting_a_pdf_folder_counts_its_pages() {
         frames,
         estimated_bytes,
         ..
-    } = inspect_folder(&src, &lib).unwrap()
+    } = inspect_folder(&src, Some(&lib)).unwrap()
     else {
         panic!("expected scans");
     };

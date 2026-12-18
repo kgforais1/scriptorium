@@ -110,6 +110,18 @@ pub enum BookError {
         /// The operating system's error text.
         error: String,
     },
+    /// The remembered library root exists as a path but cannot currently be used.
+    LibraryUnavailable {
+        /// The remembered library root.
+        root: PathBuf,
+        /// Why it cannot be used.
+        reason: String,
+    },
+    /// The library-root configuration in `state.json` is unreadable or malformed.
+    LibraryConfig {
+        /// What is wrong with the configuration.
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for BookError {
@@ -174,6 +186,17 @@ impl std::fmt::Display for BookError {
                 "Could not save the text recognition result to {}: {error}.",
                 path.display()
             ),
+            Self::LibraryUnavailable { root, reason } if root.as_os_str().is_empty() => {
+                write!(f, "The library folder is unavailable: {reason}.")
+            }
+            Self::LibraryUnavailable { root, reason } => write!(
+                f,
+                "The library folder {} is unavailable: {reason}.",
+                root.display()
+            ),
+            Self::LibraryConfig { reason } => {
+                write!(f, "The library configuration is invalid: {reason}.")
+            }
         }
     }
 }

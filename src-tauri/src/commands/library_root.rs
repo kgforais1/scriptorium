@@ -1,0 +1,309 @@
+//! The remembered library root: where new books are imported, resolved into managed state.
+//!
+//! Resolution is pure filesystem work with injected directories so it is testable without a
+//! Tauri runtime. `resolve_now` reads the state, validates the root, and updates the stored
+//! resolution in one critical section; callers receive cloned canonical `PathBuf` snapshots
+//! and never hold the resolution guard across ingest or other blocking work.
+
+use super::state_file::{RootWrite, StateSnapshot, StateStore};
+use crate::library::BookError;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+
+/// Platform directories used to resolve the default library root. Injected at construction;
+/// `setup` fills it from Tauri's path resolver, while tests pass plain paths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DocumentDirs {
+    /// The user's Documents folder, when the platform resolver supplies one.
+    pub(crate) documents: Option<PathBuf>,
+    /// The app-data folder (legacy `books/` and `state.json` live here).
+    pub(crate) app_data: PathBuf,
+}
+
+/// The current classification of the library root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RootResolution {
+    /// The root is a canonical, existing, writable directory.
+    Ready {
+        /// Canonical (and on Windows simplified) root path.
+        root: PathBuf,
+    },
+    /// A well-formed absolute root that cannot currently be used (missing, not a directory,
+    /// or unreadable/unwritable). The path is preserved and never recreated or re-defaulted.
+    Unavailable {
+        /// The remembered (or intended fallback) path.
+        root: PathBuf,
+        /// Why it cannot be used.
+        reason: String,
+    },
+    /// The state file is corrupt/unreadable or its `libraryRoot` is malformed. No default is
+    /// chosen and nothing is created or overwritten.
+    ConfigError {
+        /// Why the configuration is invalid, including the state path when relevant.
+        reason: String,
+    },
+}
+
+/// Managed state owning the resolved library root. The mutex is separate from the
+/// `StateStore` mutex; `StateStore` never calls back into `LibraryRoots`, and the resolution
+/// guard is only held for the short read/validate/update critical section.
+pub(crate) struct LibraryRoots {
+    store: StateStore,
+    dirs: DocumentDirs,
+    resolution: Mutex<RootResolution>,
+    resolved: AtomicBool,
+}
+
+static PROBE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn lock_resolution(resolution: &Mutex<RootResolution>) -> MutexGuard<'_, RootResolution> {
+    resolution.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl LibraryRoots {
+    /// Construct the managed state without touching disk; the first `resolve_now` (or root
+    /// accessor) performs resolution and first-run persistence.
+    pub(crate) fn new(store: StateStore, dirs: DocumentDirs) -> Self {
+        Self {
+            store,
+            dirs,
+            resolution: Mutex::new(RootResolution::ConfigError {
+                reason: "the library root has not been resolved yet".into(),
+            }),
+            resolved: AtomicBool::new(false),
+        }
+    }
+
+    /// Re-read the state file, validate the configured or default root, and update the stored
+    /// resolution. Holds the resolution mutex for the whole read → validate → update so a
+    /// concurrent caller cannot observe a half-committed switch or overwrite a resolution.
+    pub(crate) fn resolve_now(&self) -> RootResolution {
+        let mut guard = lock_resolution(&self.resolution);
+        let next = self.resolve_locked();
+        *guard = next.clone();
+        self.resolved.store(true, Ordering::Release);
+        next
+    }
+
+    /// The stored resolution, resolving first when this is the first access.
+    pub(crate) fn current(&self) -> RootResolution {
+        if !self.resolved.load(Ordering::Acquire) {
+            return self.resolve_now();
+        }
+        lock_resolution(&self.resolution).clone()
+    }
+
+    /// A cloned canonical library-root snapshot when the resolution is `Ready`.
+    pub(crate) fn ready_snapshot(&self) -> Option<PathBuf> {
+        match self.current() {
+            RootResolution::Ready { root } => Some(root),
+            _ => None,
+        }
+    }
+
+    /// The ready root snapshot, or the matching `LibraryUnavailable`/`LibraryConfig` error.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn ready_root(&self) -> Result<PathBuf, BookError> {
+        ready_resolution(self.current())
+    }
+
+    /// Re-resolve the root and return a ready snapshot, refusing a configured root that has
+    /// disappeared instead of using a stale startup resolution.
+    pub(crate) fn resolve_ready_root(&self) -> Result<PathBuf, BookError> {
+        ready_resolution(self.resolve_now())
+    }
+
+    fn resolve_locked(&self) -> RootResolution {
+        match self.store.snapshot() {
+            StateSnapshot::Corrupt { reason } => RootResolution::ConfigError { reason },
+            StateSnapshot::Valid {
+                library_root: Some(root),
+            } => resolve_configured(&root),
+            StateSnapshot::Valid { library_root: None } => self.resolve_default(),
+        }
+    }
+
+    fn resolve_default(&self) -> RootResolution {
+        let mut failures = Vec::new();
+        if let Some(docs) = &self.dirs.documents {
+            let candidate = docs.join("Scriptorium");
+            match prepare_default_dir(&candidate) {
+                Ok(root) => return self.persist_default(root),
+                Err(reason) => failures.push(format!(
+                    "the Documents folder ({}) could not be used: {reason}",
+                    candidate.display()
+                )),
+            }
+        } else {
+            failures.push("the system Documents folder is unavailable".to_string());
+        }
+        let fallback = self.dirs.app_data.join("books");
+        match prepare_default_dir(&fallback) {
+            Ok(root) => self.persist_default(root),
+            Err(reason) => {
+                failures.push(format!(
+                    "the app-data books folder ({}) could not be used: {reason}",
+                    fallback.display()
+                ));
+                RootResolution::Unavailable {
+                    root: canonical_target_or_remembered(&fallback),
+                    reason: format!(
+                        "could not create a default library folder: {}",
+                        failures.join("; ")
+                    ),
+                }
+            }
+        }
+    }
+
+    fn persist_default(&self, root: PathBuf) -> RootResolution {
+        match self.store.persist_default_root(&root) {
+            Ok(RootWrite::Written) => RootResolution::Ready { root },
+            Ok(RootWrite::AlreadyConfigured(existing)) => resolve_configured(&existing),
+            Err(BookError::LibraryConfig { reason }) => RootResolution::ConfigError { reason },
+            Err(error) => {
+                eprintln!("could not save the library root to state.json: {error}");
+                RootResolution::Ready { root }
+            }
+        }
+    }
+}
+
+fn ready_resolution(resolution: RootResolution) -> Result<PathBuf, BookError> {
+    match resolution {
+        RootResolution::Ready { root } => Ok(root),
+        RootResolution::Unavailable { root, reason } => {
+            Err(BookError::LibraryUnavailable { root, reason })
+        }
+        RootResolution::ConfigError { reason } => Err(BookError::LibraryConfig { reason }),
+    }
+}
+
+fn resolve_configured(configured: &Path) -> RootResolution {
+    let canonical = match configured.canonicalize() {
+        Ok(path) => dunce::simplified(&path).to_path_buf(),
+        Err(e) => {
+            let root = canonical_target_or_remembered(configured);
+            return RootResolution::Unavailable {
+                root: root.clone(),
+                reason: format!("could not resolve {}: {e}", root.display()),
+            };
+        }
+    };
+    match verify_usable_dir(&canonical) {
+        Ok(()) => RootResolution::Ready { root: canonical },
+        Err(reason) => RootResolution::Unavailable {
+            root: canonical,
+            reason,
+        },
+    }
+}
+
+/// The best path to report for an unusable root: the canonical target when the path resolves,
+/// otherwise the canonicalized longest existing ancestor with the remaining tail, and the
+/// simplified remembered path if no ancestor resolves.
+fn canonical_target_or_remembered(configured: &Path) -> PathBuf {
+    if let Ok(canonical) = configured.canonicalize() {
+        return dunce::simplified(&canonical).to_path_buf();
+    }
+    let mut tail = Vec::new();
+    let mut cursor = configured.to_path_buf();
+    while let Some(parent) = cursor.parent() {
+        if parent == cursor.as_path() {
+            break;
+        }
+        if let Some(name) = cursor.file_name() {
+            tail.push(name.to_os_string());
+        }
+        cursor = parent.to_path_buf();
+        if let Ok(canonical) = cursor.canonicalize() {
+            let mut path = dunce::simplified(&canonical).to_path_buf();
+            for part in tail.iter().rev() {
+                path.push(part);
+            }
+            return path;
+        }
+    }
+    dunce::simplified(configured).to_path_buf()
+}
+
+fn prepare_default_dir(candidate: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(candidate)
+        .map_err(|e| format!("could not create {}: {e}", candidate.display()))?;
+    let canonical = candidate
+        .canonicalize()
+        .map_err(|e| format!("could not resolve {}: {e}", candidate.display()))?;
+    let simplified = dunce::simplified(&canonical).to_path_buf();
+    if simplified.to_str().is_none() {
+        return Err(format!("{} is not valid UTF-8", simplified.display()));
+    }
+    verify_usable_dir(&simplified)?;
+    Ok(simplified)
+}
+
+fn verify_usable_dir(path: &Path) -> Result<(), String> {
+    let metadata =
+        std::fs::metadata(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    if !metadata.is_dir() {
+        return Err(format!("{} is not a directory", path.display()));
+    }
+    check_unix_permissions(&metadata, path)?;
+    std::fs::read_dir(path).map_err(|e| format!("{} is not readable: {e}", path.display()))?;
+    probe_write(path)
+}
+
+#[cfg(unix)]
+fn check_unix_permissions(metadata: &std::fs::Metadata, path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = metadata.permissions().mode();
+    if mode & 0o444 == 0 {
+        return Err(format!(
+            "permission denied: {} is not readable",
+            path.display()
+        ));
+    }
+    if mode & 0o222 == 0 {
+        return Err(format!(
+            "permission denied: {} is not writable",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn check_unix_permissions(_metadata: &std::fs::Metadata, _path: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+fn probe_write(path: &Path) -> Result<(), String> {
+    loop {
+        let probe = path.join(format!(
+            ".scriptorium-write-probe-{}-{}",
+            std::process::id(),
+            PROBE_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&probe)
+        {
+            Ok(file) => {
+                drop(file);
+                return std::fs::remove_file(&probe).map_err(|e| {
+                    format!(
+                        "could not remove the write probe at {}: {e}",
+                        probe.display()
+                    )
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{} is not writable: {e}", path.display())),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "library_root_tests.rs"]
+mod tests;

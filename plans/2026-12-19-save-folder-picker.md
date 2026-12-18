@@ -276,6 +276,15 @@ failed switch leaves the open book's page state/session untouched.
 7. Package contents remain relative-path-only (`docs/book-format.md`); no package file is
    touched by this feature.
 
+### Deferred (recorded 2026-12-19, Chunk 1 review)
+
+- **`commands::setup` still propagates an `app_data_dir()` resolver failure** with `?` instead of
+  always returning `Ok` and managing an error state, as the Chunk 3 statement above promises.
+  This matches the pre-feature behaviour (the old `create_dir_all(&library)?` also failed startup
+  when app-data was unusable) and moving it now would require a state-path fallback outside
+  Chunk 1's scope. **Follow-up:** make setup non-fatal with a real error state, and add a test for
+  an unusable app-data directory. Not blocking for the picker; record it here so it is not dropped.
+
 ## Risks
 
 | Risk | Likelihood | Impact | Mitigation |
@@ -322,6 +331,12 @@ No changes are planned to `commands/session.rs`, `commands/ocr.rs`, `ocr/job/*`,
 ## Chunks
 
 ### Chunk 1: State document and library-root resolution
+
+**Done 2026-12-19** (commit on `feat/save-folder-picker`; reviewed by the orchestrator and
+SubQ Savant Free through a fix round). Gates: fmt, clippy `-D warnings`, 406 Rust tests, file-size
+hook. The one blocking finding — a fresh install could not write `state.json` because the
+app-data directory was never created — was fixed both in `setup` and in the atomic write path and
+covered by a regression test that reads the persisted root back.
 
 - **Files:** `commands/state_file.rs`, new `commands/library_root.rs`, `commands/mod.rs`,
   `library/mod.rs`, `library/command_error.rs`, `library/inspect.rs`, `lib.rs` (compile
