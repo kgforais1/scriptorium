@@ -112,25 +112,33 @@ describe("shadowStrength", () => {
     expect(shadowStrength({ anim: null })).toBe(1);
   });
 
-// The shader's own contact-shadow coefficients, read out of the generated GLSL. The test prices
-// the shadow with these rather than a hand-copied `.64`/`.42`, so a retune that forgets the test
-// (or vice versa) fails here instead of silently drifting apart.
-function shaderShadowStrength(h: number): number {
-  // `float str=smoothstep(0.,.045,h)*mix(.64,.42,clamp(h/.9,0.,1.))` in the generated GLSL.
-  const term = fsLit(g).match(
-    /float str=smoothstep\([^)]*\)\*mix\(([0-9.]+),([0-9.]+),clamp\(h\/([0-9.]+),0\.,1\.\)\)/,
-  );
-  if (!term) throw new Error("the shader's contact-shadow strength term was not found");
-  const [peak, trough, scale] = [Number(term[1]), Number(term[2]), Number(term[3])];
-  return smooth(0, 0.045, h) * (peak - (peak - trough) * Math.min(1, h / scale));
-}
+  // The shader's own contact-shadow coefficients, read out of the generated GLSL. The test
+  // prices the shadow with these rather than a hand-copied `.64`/`.42`, so a retune that forgets
+  // the test (or vice versa) fails here instead of silently drifting apart.
+  function shaderShadowStrength(h: number): number {
+    // `float str=smoothstep(0.,.045,h)*mix(.64,.42,clamp(h/.9,0.,1.))` in the generated GLSL.
+    // The shader spells its numbers GLSL-style (`.045`, `0.`), and `Number` reads those as-is.
+    const term = fsLit(g).match(
+      /float str=smoothstep\(([.0-9]+),([.0-9]+),h\)\*mix\(([.0-9]+),([.0-9]+),clamp\(h\/([.0-9]+),0\.,1\.\)\)/,
+    );
+    if (!term) throw new Error("the shader's contact-shadow strength term was not found");
+    // Every constant comes from the shader: the smoothstep edges, the fold peak, the trough, and
+    // the height at which the trough takes over. A retune that misses this test fails here.
+    const [lo, hi, peak, trough, scale] = term.slice(1, 6).map(Number);
+    return smooth(lo, hi, h) * (peak - (peak - trough) * Math.min(1, h / scale));
+  }
 
   it("prices the shadow with the coefficients the shader actually compiles", () => {
-    // Tuned from `.72/.48` in PR #125; a retune that misses this test fails here.
-    expect(shaderShadowStrength(0.045)).toBeLessThan(0.65);
-    expect(shaderShadowStrength(0.045)).toBeGreaterThan(0.55);
+    // Peak: `.64` tuned from `.72` in PR #125. Trough: `.42` at the scale height. Both are
+    // pinned, so neither the fold strength nor the far-edge strength can drift unnoticed.
+    const peakH = 0.045, troughH = 0.9;
+    expect(shaderShadowStrength(peakH)).toBeLessThan(0.65);
+    expect(shaderShadowStrength(peakH)).toBeGreaterThan(0.55);
+    expect(shaderShadowStrength(troughH)).toBeCloseTo(0.42, 5);
     expect(shaderShadowStrength(0)).toBe(0);
-    expect(shaderShadowStrength(1)).toBeLessThan(shaderShadowStrength(0.05));
+    // Past the smoothstep edge the term is flat: it rises from 0 to its peak and stays there.
+    expect(shaderShadowStrength(0.05)).toBeGreaterThan(0);
+    expect(shaderShadowStrength(1)).toBe(shaderShadowStrength(troughH));
   });
 
   it("cuts the release-time step to a fraction of the shadow the flat leaf still casts", () => {

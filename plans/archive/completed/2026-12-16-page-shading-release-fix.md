@@ -1,12 +1,14 @@
 # Plan: Fix the page-shading jump on page-turn release
 
-Last reviewed: 2026-12-16
+Last reviewed: 2026-12-18
 Date: 2026-12-16
 Author: agent (plan author on `fix/page-shading-release`, branched from `main` 936e5d1)
 Status: complete
-Linked issue/PR: n/a (no GitHub work in this change; the tracker is the
+Linked issue/PR: [#124](https://github.com/kgforais1/scriptorium/pull/124) (the fix itself),
+[#125](https://github.com/kgforais1/scriptorium/pull/125) (the manual pass and this archive).
+The tracker is the
 [2026-12-13 reader feedback assessment](../../../assessments/2026-12-13-reader-feedback.md) and the
-[M1 follow-ups checklist](../../2026-11-02-m1-followups.md) item that owns it)
+[M1 follow-ups checklist](../../2026-11-02-m1-followups.md) item that owned it (now ticked)
 
 ## Goal
 
@@ -197,7 +199,9 @@ Checklist honesty rule: [`policies/plans-and-todos.md`](../../../policies/plans-
       `[-0.165, 0.037]`, so a 0.18-wide world-x band would cover the whole vertical page for a
       sixth of the turn). Verified exact by the geometry-derived landing-step tests below
       (column-for-column coincidence ~6e-8; step < 1e-6 against a 0.04 defect).
-- [ ] Manual smoke during review: drag past the end, hold, release — no step at release.
+- [x] Manual smoke during review: drag past the end, hold, release — no step at release.
+      Covered by the owner's Chunk 4 pass (2026-12-17/18), which accepted this exact behaviour
+      across both directions; the "looks better" residual it raised was tuned in Chunk 3.
 
 ### Chunk 3 — Less prominent, smoother fade (retune the shared curve; the cast shadow leaves too)
 
@@ -471,24 +475,27 @@ not on per-item instrumentation; the intermediate "looks better" pass is what pr
   not skin data), so no skin or `scene.json` change is planned.
 - **No open blockers** for review of this draft.
 
-## Completion steps (when status = complete)
+## Completion steps — closed by PR #125 (2026-12-18)
 
-Not complete yet — see Chunk 4: the manual visual checklist has not been walked. Tracked state
-after the 2026-12-16 pass:
+Every step below ran in the PR that closed the plan, in order, never in a follow-up PR:
 
-- [x] 3. Log the user-visible fix once in `CHANGELOG.md` (Fixed entry under `[Unreleased]`, no
-      version bump).
-- [x] 5. Move the **Deferred** easing item to a durable home (M7 line or roadmap) — done, to
-      [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md)'s "Reader feedback
-      (2026-12-13)" section.
+1. **Walk the manual visual checklist with a human and record the outcome.** Done 2026-12-17/18:
+   the owner walked the Chunk 4 checklist on a dev build, reported "looks better", then "it
+   looks good" after the contact-shadow tune recorded in Chunk 3.
+2. **Set `Status: complete`.** Done — this header.
+3. **Move to `plans/archive/completed/`, repoint every inbound link.** Done in PR #125; the
+   inbound links from `CHANGELOG.md`, `to_do.md`, the assessment's routing table, and
+   `pageShade.ts` all point here.
+4. **Remove the plan's row from `to_do.md`** (**Next Up** and **Active plans**). Done in PR #125;
+   the Icebox cross-reference now points at this archived file.
+5. **Tick the page-shading item in [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md)**
+   in that same PR. Done in PR #125, with the merge (#124), the acceptance, and this archive
+   recorded in the item's note.
+6. **Log the user-visible fix once in `CHANGELOG.md`** (Fixed entry under `[Unreleased]`, no
+   version bump). Done in PR #124; the shadow-tune sentence was added in PR #125.
+7. **Move the **Deferred** easing item** to a durable home. Done 2026-12-16: it lives as a
+   follow-up bullet in the "Reader feedback (2026-12-13)" section of
+   [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md).
 
-Remaining, in order, all in the completing PR:
-
-1. Walk the manual visual checklist with a human and record the outcome.
-2. Set `Status: complete`.
-3. Move to `plans/archive/completed/`, repointing every inbound link (this plan is linked from
-   `to_do.md` and from the assessment's routing table).
-4. Remove the plan's row from `to_do.md` (**Next Up** and **Active plans**) in the same PR.
-5. Tick the page-shading item in [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md) in
-   that same PR (it is annotated and open, not ticked).
-6. Reference the completing PR in the archived plan's header.
+The plan landed across two PRs: **#124** merged the code and the plan's own close-out;
+**#125** walked the manual pass, tuned the residual, and archived the plan.
