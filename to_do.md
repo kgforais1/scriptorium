@@ -77,7 +77,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   planned `.scriptorium` package (a zip of that folder; see
   [`docs/book-format.md`](docs/book-format.md)) — **planned, not built**: today copying the folder
   is the way. Say which is which, so the help does not promise an export that does not exist yet;
-  the roadmap item lands under M5. (b) A sentence or two in the repo README pointing at
+  the roadmap item lives under M5. (b) A sentence or two in the repo README pointing at
   [`docs/book-format.md`](docs/book-format.md). Spell the identifier out — the owner could not
   find the folder because nothing there is named "Scriptorium", and "bundle identifier" means
   nothing to a user. Do not let the in-app text drift from the developer doc.
