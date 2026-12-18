@@ -14,6 +14,8 @@ import {
   createBook,
   inspectFolder,
   lastBook,
+  libraryInfo,
+  setLibraryRoot,
   newImportId,
   onIngestProgress,
   latestSaveSeq,
@@ -116,6 +118,19 @@ describe("commands", () => {
     await expect(lastBook()).resolves.toBeNull();
     expect(invoke).toHaveBeenCalledWith("last_book", undefined);
   });
+
+  it("libraryInfo sends no arguments and returns the status", async () => {
+    const info = { status: "ready", root: "/books", message: "", bookCount: 2 };
+    invoke.mockResolvedValue(info);
+    await expect(libraryInfo()).resolves.toBe(info);
+    expect(invoke).toHaveBeenCalledWith("library_info", undefined);
+  });
+
+  it("setLibraryRoot sends { folder } and returns the new root", async () => {
+    invoke.mockResolvedValue({ root: "/chosen" });
+    await expect(setLibraryRoot("/chosen")).resolves.toEqual({ root: "/chosen" });
+    expect(invoke).toHaveBeenCalledWith("set_library_root", { folder: "/chosen" });
+  });
 });
 
 describe("error normalization", () => {
@@ -133,6 +148,8 @@ describe("error normalization", () => {
     ["openBook", () => openBook("/p")],
     ["saveProgress", () => saveProgress("/r", 0)],
     ["lastBook", () => lastBook()],
+    ["libraryInfo", () => libraryInfo()],
+    ["setLibraryRoot", () => setLibraryRoot("/new")],
   ])("%s turns other rejections into Unknown", async (_name, run) => {
     invoke.mockRejectedValue("ipc failed");
     await expect(run()).rejects.toEqual({ kind: "Unknown", message: "ipc failed" });
@@ -209,6 +226,16 @@ describe("pickFolder", () => {
     open.mockResolvedValue("/chosen");
     await expect(pickFolder()).resolves.toBe("/chosen");
     expect(open).toHaveBeenCalledWith({ directory: true, multiple: false });
+  });
+
+  it("passes a default path when given", async () => {
+    open.mockResolvedValue("/chosen");
+    await expect(pickFolder("/books")).resolves.toBe("/chosen");
+    expect(open).toHaveBeenCalledWith({
+      directory: true,
+      multiple: false,
+      defaultPath: "/books",
+    });
   });
 
   it("returns null when cancelled", async () => {

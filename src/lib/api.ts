@@ -6,11 +6,13 @@ import type {
   CreateBookArgs,
   FolderInfo,
   IngestProgress,
+  LibraryInfo,
   OcrProgress,
   OcrStateEvent,
   OcrStatus,
   ProgressSaved,
   SaveOutcome,
+  SetLibraryRootResult,
   TextChangedEvent,
   TextMutationRequest,
   TextRestoreRequest,
@@ -182,12 +184,38 @@ export function onProgressSaved(cb: (saved: ProgressSaved) => void): Promise<() 
 }
 
 /**
+ * Reads the current library folder status and book count.
+ *
+ * @returns The resolved library info. Rejects with a `CommandError`.
+ */
+export function libraryInfo(): Promise<LibraryInfo> {
+  return call<LibraryInfo>("library_info");
+}
+
+/**
+ * Points the library folder at `folder` for new imports. Existing books stay where they are.
+ *
+ * @param folder - Absolute path of the chosen folder.
+ * @returns The canonical folder now used for new imports. Rejects with a `CommandError`.
+ */
+export function setLibraryRoot(folder: string): Promise<SetLibraryRootResult> {
+  return call<SetLibraryRootResult>("set_library_root", { folder });
+}
+
+/**
  * Shows the system folder picker.
  *
+ * @param defaultPath - Optional folder to show the picker at.
  * @returns The chosen folder, or null when the user cancels.
  */
-export function pickFolder(): Promise<string | null> {
-  return guarded(() => open({ directory: true, multiple: false }));
+export function pickFolder(defaultPath?: string): Promise<string | null> {
+  return guarded(() =>
+    open({
+      directory: true,
+      multiple: false,
+      ...(defaultPath === undefined ? {} : { defaultPath }),
+    }),
+  );
 }
 
 /**

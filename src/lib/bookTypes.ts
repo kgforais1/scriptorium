@@ -27,6 +27,24 @@ export interface ScansFolderInfo {
 /** What `inspect_folder` says a picked folder holds. */
 export type FolderInfo = BookFolderInfo | ScansFolderInfo;
 
+/** What `library_info` reports about the remembered library folder. */
+export interface LibraryInfo {
+  /** Current resolution status. */
+  status: "ready" | "unavailable" | "configError";
+  /** The remembered folder for ready and unavailable, or null for configError. */
+  root: string | null;
+  /** Empty when ready; the unavailable or configuration reason otherwise. */
+  message: string;
+  /** Book packages in a ready folder. */
+  bookCount: number;
+}
+
+/** Result of a successful `set_library_root` switch. */
+export interface SetLibraryRootResult {
+  /** The canonical folder now used for new imports. */
+  root: string;
+}
+
 /** One page of an open book. */
 export interface PageView {
   /** Canonical absolute path of the display image. Pass it to `pageUrl`. */
