@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-16
+Last reviewed: 2026-12-18
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -16,7 +16,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | Plan | Status | Note |
 |---|---|---|
 | [Product roadmap](plans/2026-08-23-product-roadmap.md) | living | M0–M8 horizon; not a task queue |
-| [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 plus the 2026-12-13 page-shading fix |
+| [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0; the 2026-12-13 page-shading fix is done and archived |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 

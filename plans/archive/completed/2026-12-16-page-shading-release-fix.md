@@ -484,8 +484,8 @@ Every step below ran in the PR that closed the plan, in order, never in a follow
    looks good" after the contact-shadow tune recorded in Chunk 3.
 2. **Set `Status: complete`.** Done — this header.
 3. **Move to `plans/archive/completed/`, repoint every inbound link.** Done in PR #125; the
-   inbound links from `CHANGELOG.md`, `pageShade.ts`, and `to_do.md` all point here (the
-   assessment's routing table routes through the M1 item rather than at this file directly).
+   inbound links from `CHANGELOG.md`, `pageShade.ts`, `plans/README.md`, and `to_do.md` all point
+   here (the assessment's routing table routes through the M1 item, not at this file directly).
 4. **Remove the plan's row from `to_do.md`** (**Next Up** and **Active plans**). Done in PR #125;
    the cross-reference under **Unplanned / small** now points at this archived file.
 5. **Tick the page-shading item in [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md)**
@@ -497,5 +497,6 @@ Every step below ran in the PR that closed the plan, in order, never in a follow
    follow-up bullet in the "Reader feedback (2026-12-13)" section of
    [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md).
 
-The plan landed across two PRs: **#124** merged the code and the plan's own close-out;
-**#125** walked the manual pass, tuned the residual, and archived the plan.
+The plan landed across two PRs: **#124** merged the code, the `CHANGELOG` entry, and the
+backlog notes; **#125** walked the manual pass, tuned the residual, completed the plan, and
+archived it.

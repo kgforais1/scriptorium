@@ -112,36 +112,46 @@ describe("shadowStrength", () => {
     expect(shadowStrength({ anim: null })).toBe(1);
   });
 
-  // The shader's own contact-shadow coefficients, read out of the generated GLSL. The test
-  // prices the shadow with these rather than a hand-copied `.64`/`.42`, so a retune that forgets
-  // the test (or vice versa) fails here instead of silently drifting apart.
-  function shaderShadowStrength(h: number): number {
+  // The shader's own contact-shadow coefficients, read out of the generated GLSL. The test prices
+  // the shadow with these rather than hand-copied numbers, so a retune that forgets the test (or
+  // vice versa) fails here instead of silently drifting apart.
+  function shaderShadowTerms(): {
+    lo: number; hi: number; peak: number; trough: number; scale: number;
+  } {
     // `float str=smoothstep(0.,.045,h)*mix(.64,.42,clamp(h/.9,0.,1.))` in the generated GLSL.
     // The shader spells its numbers GLSL-style (`.045`, `0.`), and `Number` reads those as-is.
     const term = fsLit(g).match(
       /float str=smoothstep\(([.0-9]+),([.0-9]+),h\)\*mix\(([.0-9]+),([.0-9]+),clamp\(h\/([.0-9]+),0\.,1\.\)\)/,
     );
+    // A renamed variable, moved whitespace, or a recomposed term throws here rather than
+    // silently parsing nothing and passing.
     if (!term) throw new Error("the shader's contact-shadow strength term was not found");
-    // Every constant comes from the shader: the smoothstep edges, the fold peak, the trough, and
-    // the height at which the trough takes over. A retune that misses this test fails here.
     const [lo, hi, peak, trough, scale] = term.slice(1, 6).map(Number);
+    return { lo, hi, peak, trough, scale };
+  }
+
+  function shaderShadowStrength(h: number): number {
+    const { lo, hi, peak, trough, scale } = shaderShadowTerms();
     return smooth(lo, hi, h) * (peak - (peak - trough) * Math.min(1, h / scale));
   }
 
+  it("compiles the shadow coefficients this plan tuned", () => {
+    // Every constant is asserted exactly, so none of them can drift without this failing: the
+    // peak `.64` and the spill falloff `1.6` were tuned down from `.72`/`1.4` in PR #125.
+    expect(shaderShadowTerms()).toEqual({ lo: 0, hi: 0.045, peak: 0.64, trough: 0.42, scale: 0.9 });
+  });
+
   it("prices the shadow with the coefficients the shader actually compiles", () => {
-    // Peak: `.64` tuned from `.72` in PR #125. Trough: `.42` at the scale height. Both are
-    // pinned, so neither the fold strength nor the far-edge strength can drift unnoticed.
-    const peakH = 0.045, troughH = 0.9;
-    expect(shaderShadowStrength(peakH)).toBeLessThan(0.65);
-    expect(shaderShadowStrength(peakH)).toBeGreaterThan(0.55);
-    expect(shaderShadowStrength(troughH)).toBeCloseTo(0.42, 5);
+    // The behavioural side of the same pin, so the curve reads as the shader computes it rather
+    // than as a second opinion about the constants: nothing at the fold, saturated just past the
+    // smoothstep edge, the trough at the scale height, and the midpoint halfway there.
+    const { hi, peak, trough, scale } = shaderShadowTerms();
     expect(shaderShadowStrength(0)).toBe(0);
-    // Past the smoothstep edge the term is flat: it rises from 0 to its peak and stays there.
-    expect(shaderShadowStrength(0.05)).toBeGreaterThan(0);
-    expect(shaderShadowStrength(1)).toBe(shaderShadowStrength(troughH));
-    // The trough takes over at the scale height and not before it, which pins a scale that
-    // drifted downward (a taller one already fails the trough assertion above).
-    expect(shaderShadowStrength(0.45)).toBeGreaterThan(shaderShadowStrength(troughH));
+    expect(shaderShadowStrength(hi / 2)).toBeLessThan(shaderShadowStrength(hi));
+    expect(shaderShadowStrength(hi)).toBeGreaterThan(0.6);
+    expect(shaderShadowStrength(scale / 2)).toBeCloseTo((peak + trough) / 2, 5);
+    expect(shaderShadowStrength(scale)).toBeCloseTo(trough, 5);
+    expect(shaderShadowStrength(scale * 2)).toBe(trough);
   });
 
   it("cuts the release-time step to a fraction of the shadow the flat leaf still casts", () => {
