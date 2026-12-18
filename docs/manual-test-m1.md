@@ -288,9 +288,9 @@ the Results table. Compare it with the `csp` block in `tauri.conf.json`.
   `state.json` stays in the app-data folder and keeps the old absolute `lastBook` path. Relaunch.
   Expected: the app starts on the home screen, reports the library folder as unavailable with its
   remembered path, and does not recreate or re-default it. Restore the original folder and click
-  **Retry**; expected: the library returns to ready. Alternatively use **Change…** to choose the
-  book folder's new place — that switch refreshes the home screen to ready on its own, so **Retry**
-  is only needed on the restore path.
+  **Retry**; expected: the library returns to ready. Alternatively click **Choose folder** next to
+  **Retry** to pick the book folder's new place — that switch refreshes the home screen to ready on
+  its own, so **Retry** is only needed on the restore path.
 - [ ] Copy one book package to another folder and open it with **Open…**. Expected: it opens on
   pages 6–7. Progress is a scan index inside `meta.json`, so it follows the folder.
 

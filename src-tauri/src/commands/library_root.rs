@@ -7,7 +7,7 @@
 
 use super::state_file::{RootWrite, StateSnapshot, StateStore};
 use crate::library::BookError;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -113,21 +113,13 @@ impl LibraryRoots {
     }
 
     /// Atomically switch the configured library root from any resolution state (backing up a
-    /// corrupt state file first). Holds the resolution mutex across the backup, the state write
-    /// and the in-memory update so a concurrent `resolve_now` cannot observe or overwrite a
-    /// half-committed switch. On any failure the previous resolution is left untouched.
+    /// corrupt state file first, from the same bytes it replaces). Holds the resolution mutex
+    /// across the state transaction and the in-memory update so a concurrent `resolve_now`
+    /// cannot observe or overwrite a half-committed switch. On any failure the previous
+    /// resolution is left untouched.
     pub(crate) fn switch_root(&self, canonical: &Path) -> Result<(), BookError> {
         let mut guard = lock_resolution(&self.resolution);
-        match self.store.snapshot() {
-            StateSnapshot::Corrupt { .. } => {
-                self.store.backup_corrupt()?;
-                self.store.write_repaired_library_root(canonical)?;
-            }
-            StateSnapshot::Valid { .. } => {
-                self.store
-                    .write_library_root_preserving_last_book(canonical)?;
-            }
-        }
+        self.store.switch_library_root(canonical)?;
         *guard = RootResolution::Ready {
             root: canonical.to_path_buf(),
             warning: None,
@@ -302,8 +294,13 @@ fn canonical_target_or_remembered(configured: &Path) -> PathBuf {
         if parent == cursor.as_path() {
             break;
         }
-        if let Some(name) = cursor.file_name() {
-            tail.push(name.to_os_string());
+        match cursor.components().next_back() {
+            Some(Component::Normal(name)) => tail.push(name.to_os_string()),
+            // `file_name()` is None for a trailing `..`; keep unresolved parent components in
+            // order so the reported path still matches the configured one.
+            Some(Component::ParentDir) => tail.push("..".into()),
+            Some(Component::CurDir) => tail.push(".".into()),
+            _ => {}
         }
         cursor = parent.to_path_buf();
         if let Ok(canonical) = cursor.canonicalize() {

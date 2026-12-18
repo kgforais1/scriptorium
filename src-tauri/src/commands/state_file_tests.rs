@@ -317,3 +317,76 @@ fn cross_process_state_lock_serializes_a_switch_and_a_last_book_write() {
     assert_eq!(json["lastBook"], book.to_str().unwrap());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn switch_library_root_preserves_last_book_when_repaired_externally_before_switch() {
+    let dir = tmp("switched-after-repair");
+    let file = dir.join("state.json");
+    let root = dir.join("new-root");
+    std::fs::write(&file, b"{ not json\n").unwrap();
+    let store = StateStore::new(file.clone());
+    assert!(matches!(store.snapshot(), StateSnapshot::Corrupt { .. }));
+    // Another instance or a user repaired the file to a valid document while this instance
+    // still showed ConfigError; the switch must read the current bytes and keep its lastBook.
+    std::fs::write(&file, r#"{"lastBook":"/abs/book"}"#).unwrap();
+    store.switch_library_root(&root).unwrap();
+    let json = parse_json(&file);
+    assert_eq!(json["libraryRoot"], root.to_str().unwrap());
+    assert_eq!(json["lastBook"], "/abs/book");
+    let backups: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().contains(".corrupt-"))
+        .collect();
+    assert!(backups.is_empty(), "valid repaired bytes need no backup");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+fn make_state_fifo(path: &Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: `c_path` is a valid NUL-terminated path that outlives the call.
+    let result = unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) };
+    assert_eq!(
+        result,
+        0,
+        "mkfifo failed: {}",
+        std::io::Error::last_os_error()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn fifo_state_file_is_rejected_without_hanging_or_backing_up() {
+    let dir = tmp("state-fifo");
+    let file = dir.join("state.json");
+    make_state_fifo(&file);
+    let store = StateStore::new(file.clone());
+    assert!(matches!(store.snapshot(), StateSnapshot::Corrupt { .. }));
+    assert_eq!(store.read_last_book(), None);
+    assert!(store.backup_corrupt().is_err());
+    assert!(store.switch_library_root(&dir.join("new-root")).is_err());
+    assert!(file.symlink_metadata().is_ok(), "the FIFO is untouched");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_state_file_is_not_followed() {
+    let dir = tmp("state-symlink");
+    let target = dir.join("real-state.json");
+    let file = dir.join("state.json");
+    std::fs::write(&target, r#"{"lastBook":"/abs/book"}"#).unwrap();
+    std::os::unix::fs::symlink(&target, &file).unwrap();
+    let store = StateStore::new(file.clone());
+    assert!(matches!(store.snapshot(), StateSnapshot::Corrupt { .. }));
+    assert_eq!(store.read_last_book(), None);
+    store.write_last_book(Path::new("/abs/other")).unwrap();
+    assert!(store.backup_corrupt().is_err());
+    assert_eq!(
+        std::fs::read_to_string(&target).unwrap(),
+        r#"{"lastBook":"/abs/book"}"#
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

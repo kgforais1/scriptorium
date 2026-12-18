@@ -3,7 +3,7 @@
 
 use crate::library::{io_error, write_atomic, BookError};
 use serde::{Deserialize, Serialize};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -130,23 +130,76 @@ fn path_to_state_string(path: &Path, what: &str) -> Result<String, BookError> {
         })
 }
 
+/// Why reading a state file did not produce bytes.
+enum StateFileError {
+    /// The file does not exist yet.
+    Missing,
+    /// Opening or reading failed.
+    Io(std::io::Error),
+    /// The path is a symlink, directory, FIFO, or other non-regular file.
+    NotRegular,
+}
+
+/// Read the state file through a regular-file check and, on Unix, a nonblocking open that never
+/// follows a link. Replacing the path with a FIFO between the check and the open therefore
+/// cannot hang startup, and a swapped link is refused instead of followed.
+fn read_state_bytes(file: &Path) -> Result<Vec<u8>, StateFileError> {
+    match file.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(StateFileError::Missing),
+        Err(e) => return Err(StateFileError::Io(e)),
+        Ok(meta) if !meta.file_type().is_file() => return Err(StateFileError::NotRegular),
+        Ok(_) => {}
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    let mut handle = options.open(file).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            StateFileError::Missing
+        } else {
+            StateFileError::Io(e)
+        }
+    })?;
+    let handle_meta = handle.metadata().map_err(StateFileError::Io)?;
+    if handle_meta.file_type().is_symlink() || !handle_meta.is_file() {
+        return Err(StateFileError::NotRegular);
+    }
+    let mut bytes = Vec::new();
+    handle.read_to_end(&mut bytes).map_err(StateFileError::Io)?;
+    Ok(bytes)
+}
+
+/// Parse raw state bytes into the document, reporting the file and cause on failure.
+fn parse_state_bytes(file: &Path, bytes: &[u8]) -> Result<StateData, String> {
+    let text =
+        std::str::from_utf8(bytes).map_err(|_| format!("{} is not valid UTF-8", file.display()))?;
+    parse_state(text).map_err(|reason| format!("{}: {reason}", file.display()))
+}
+
 fn read_state_file(file: &Path) -> StateRead {
-    let bytes = match std::fs::read(file) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return StateRead::Missing,
-        Err(e) => {
-            return StateRead::Corrupt(format!("could not read {}: {e}", file.display()));
+    match read_state_bytes(file) {
+        Ok(bytes) => match parse_state_bytes(file, &bytes) {
+            Ok(data) => StateRead::Valid(data),
+            Err(reason) => StateRead::Corrupt(reason),
+        },
+        Err(StateFileError::Missing) => StateRead::Missing,
+        Err(StateFileError::Io(e)) => {
+            StateRead::Corrupt(format!("could not read {}: {e}", file.display()))
         }
-    };
-    let text = match String::from_utf8(bytes) {
-        Ok(text) => text,
-        Err(_) => {
-            return StateRead::Corrupt(format!("{} is not valid UTF-8", file.display()));
+        Err(StateFileError::NotRegular) => {
+            StateRead::Corrupt(format!("{} is not a regular file", file.display()))
         }
-    };
-    match parse_state(&text) {
-        Ok(data) => StateRead::Valid(data),
-        Err(reason) => StateRead::Corrupt(format!("{}: {reason}", file.display())),
     }
 }
 
@@ -208,6 +261,40 @@ fn refresh(file: &Path, state: &mut StoreState) {
             state.data = StateData::default();
             state.mode = StoreMode::Corrupt(reason);
             state.memoized_default = None;
+        }
+    }
+}
+
+/// Copy corrupt state bytes to a unique sibling `state.json.corrupt-<timestamp>-<pid>-<counter>`,
+/// refusing to overwrite an existing name. The caller already holds the state lock and passes the
+/// exact bytes read under it.
+fn write_corrupt_backup(file: &Path, bytes: &[u8]) -> Result<PathBuf, BookError> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    loop {
+        let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = file.with_file_name(format!(
+            "{name}.corrupt-{timestamp}-{}-{counter}",
+            std::process::id()
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut backup) => {
+                let written = backup.write_all(bytes).and_then(|_| backup.sync_all());
+                if let Err(e) = written {
+                    let _ = std::fs::remove_file(&candidate);
+                    return Err(io_error(&candidate, &e));
+                }
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(io_error(&candidate, &e)),
         }
     }
 }
@@ -365,7 +452,58 @@ impl StateStore {
         }
     }
 
+    /// Atomically switch the configured library root from any state. Reads the state file once
+    /// under the state and cross-process locks: corrupt bytes are backed up from that same
+    /// version before a repaired document (with `libraryRoot` and no `lastBook`) replaces them,
+    /// while a valid document keeps its `lastBook` and a document repaired externally while the
+    /// lock was waited for is treated as valid. Nothing is replaced unless its bytes were backed
+    /// up first.
+    pub(crate) fn switch_library_root(&self, root: &Path) -> Result<(), BookError> {
+        let root_string = path_to_state_string(root, "library root")?;
+        validate_library_root_value(&root_string)
+            .map_err(|reason| BookError::LibraryConfig { reason })?;
+        let mut state = lock_state(&self.inner.state);
+        let _file_lock = self.acquire_file_lock()?;
+        let (mut next, repaired) = match read_state_bytes(&self.inner.file) {
+            Ok(bytes) => match parse_state_bytes(&self.inner.file, &bytes) {
+                Ok(data) => (data, false),
+                Err(_) => {
+                    write_corrupt_backup(&self.inner.file, &bytes)?;
+                    (StateData::default(), true)
+                }
+            },
+            Err(StateFileError::Missing) => (StateData::default(), false),
+            Err(StateFileError::Io(e)) => return Err(io_error(&self.inner.file, &e)),
+            Err(StateFileError::NotRegular) => {
+                return Err(BookError::UnreadableFile {
+                    file: self.inner.file.clone(),
+                    reason: "the state file is not a regular file".into(),
+                });
+            }
+        };
+        if repaired {
+            #[cfg(test)]
+            if self
+                .inner
+                .fail_next_repaired_write
+                .swap(false, Ordering::SeqCst)
+            {
+                return Err(BookError::UnreadableFile {
+                    file: self.inner.file.clone(),
+                    reason: "injected state write failure".into(),
+                });
+            }
+        }
+        next.library_root = Some(root_string);
+        write_state(&self.inner.file, &next)?;
+        state.data = next;
+        state.mode = StoreMode::Writable;
+        state.memoized_default = None;
+        Ok(())
+    }
+
     /// Atomically write a new `libraryRoot`, preserving `lastBook`, on a writable document.
+    #[cfg(test)]
     pub(crate) fn write_library_root_preserving_last_book(
         &self,
         root: &Path,
@@ -389,40 +527,6 @@ impl StateStore {
         Ok(())
     }
 
-    /// Atomically write a new `libraryRoot` after the corrupt document has been backed up.
-    /// When the document is still corrupt, the repaired document has no `lastBook` because the
-    /// old one was unreadable; otherwise any valid `lastBook` currently on disk is preserved.
-    /// The store becomes writable again after the write succeeds.
-    pub(crate) fn write_repaired_library_root(&self, root: &Path) -> Result<(), BookError> {
-        let root_string = path_to_state_string(root, "library root")?;
-        validate_library_root_value(&root_string)
-            .map_err(|reason| BookError::LibraryConfig { reason })?;
-        let mut state = lock_state(&self.inner.state);
-        let _file_lock = self.acquire_file_lock()?;
-        refresh(&self.inner.file, &mut state);
-        let mut next = match &state.mode {
-            StoreMode::Corrupt(_) => StateData::default(),
-            StoreMode::Writable => state.data.clone(),
-        };
-        next.library_root = Some(root_string);
-        #[cfg(test)]
-        if self
-            .inner
-            .fail_next_repaired_write
-            .swap(false, Ordering::SeqCst)
-        {
-            return Err(BookError::UnreadableFile {
-                file: self.inner.file.clone(),
-                reason: "injected state write failure".into(),
-            });
-        }
-        write_state(&self.inner.file, &next)?;
-        state.data = next;
-        state.mode = StoreMode::Writable;
-        state.memoized_default = None;
-        Ok(())
-    }
-
     /// Test seam: make the next repaired-root write fail after any corrupt backup.
     #[cfg(test)]
     pub(crate) fn fail_next_repaired_write(&self) {
@@ -431,47 +535,31 @@ impl StateStore {
             .store(true, Ordering::SeqCst);
     }
 
-    /// Copy the original state file bytes to a unique sibling
-    /// `state.json.corrupt-<unix-timestamp>-<pid>-<counter>`. Refuses to overwrite an existing
-    /// name and returns an error without modifying the original if the backup cannot be
-    /// written.
+    /// Copy the original state file bytes to a unique sibling backup. Refuses non-regular
+    /// files and never overwrites an existing backup; returns an error without modifying the
+    /// original if the backup cannot be written. Test-only now that `switch_library_root`
+    /// performs backup and repair under one lock.
+    #[cfg(test)]
     pub(crate) fn backup_corrupt(&self) -> Result<PathBuf, BookError> {
         let _state = lock_state(&self.inner.state);
         let _file_lock = self.acquire_file_lock()?;
-        let bytes = std::fs::read(&self.inner.file).map_err(|e| io_error(&self.inner.file, &e))?;
-        static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let name = self
-            .inner
-            .file
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy();
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        loop {
-            let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let candidate = self.inner.file.with_file_name(format!(
-                "{name}.corrupt-{timestamp}-{}-{counter}",
-                std::process::id()
-            ));
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&candidate)
-            {
-                Ok(mut file) => {
-                    let written = file.write_all(&bytes).and_then(|_| file.sync_all());
-                    if let Err(e) = written {
-                        let _ = std::fs::remove_file(&candidate);
-                        return Err(io_error(&candidate, &e));
-                    }
-                    return Ok(candidate);
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(io_error(&candidate, &e)),
+        let bytes = match read_state_bytes(&self.inner.file) {
+            Ok(bytes) => bytes,
+            Err(StateFileError::Missing) => {
+                return Err(BookError::UnreadableFile {
+                    file: self.inner.file.clone(),
+                    reason: "the state file is missing".into(),
+                });
             }
-        }
+            Err(StateFileError::Io(e)) => return Err(io_error(&self.inner.file, &e)),
+            Err(StateFileError::NotRegular) => {
+                return Err(BookError::UnreadableFile {
+                    file: self.inner.file.clone(),
+                    reason: "the state file is not a regular file".into(),
+                });
+            }
+        };
+        write_corrupt_backup(&self.inner.file, &bytes)
     }
 }
 

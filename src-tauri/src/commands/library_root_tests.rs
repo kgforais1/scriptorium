@@ -107,6 +107,26 @@ fn missing_or_unusable_documents_falls_back_to_app_data_books() {
 }
 
 #[test]
+fn unresolved_parent_components_are_kept_in_the_reported_root() {
+    let t = Tmp::new("unresolved-dotdot");
+    let docs = t.dir("Documents");
+    let app_data = t.dir("app-data");
+    let state_file = app_data.join("state.json");
+    let configured = t.path("missing").join("..").join("nowhere");
+    write_root_state(&state_file, configured.to_str().unwrap());
+    let store = StateStore::new(state_file);
+    let roots = make_roots(store, Some(docs), app_data);
+    match roots.resolve_now() {
+        RootResolution::Unavailable { root, .. } => {
+            let expected = canon(&t.0).join("missing").join("..").join("nowhere");
+            assert_eq!(root, expected);
+            assert_ne!(root, canon(&t.0).join("missing").join("nowhere"));
+        }
+        other => panic!("expected Unavailable, got {other:?}"),
+    }
+}
+
+#[test]
 fn both_default_candidates_unavailable_is_reported_without_panicking() {
     let t = Tmp::new("both-unavailable");
     let docs_file = t.path("Documents");

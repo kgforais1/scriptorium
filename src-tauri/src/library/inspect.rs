@@ -69,13 +69,13 @@ pub fn inspect_folder(path: &Path, library: Option<&Path>) -> Result<FolderInfo,
             pages: book.meta.pages.len(),
         });
     }
-    let inputs = ordered_inputs(path)?;
-    let (opened, estimated_bytes) = inspect_all(&inputs)?;
-    let name = folder_name(path);
     let library = library.ok_or_else(|| BookError::LibraryUnavailable {
         root: PathBuf::new(),
         reason: "no library folder is available for a new book".into(),
     })?;
+    let inputs = ordered_inputs(path)?;
+    let (opened, estimated_bytes) = inspect_all(&inputs)?;
+    let name = folder_name(path);
     Ok(FolderInfo::Scans {
         files: opened.len(),
         frames: total_frames(&opened)?,
@@ -191,6 +191,14 @@ mod tests {
         let t = Tmp::new("inspect-scans-no-root");
         let info = inspect_folder(&mixed_folder(&t), None);
         assert!(matches!(info, Err(BookError::LibraryUnavailable { .. })));
+        // A folder whose scans would fail inspection still reports the missing root first:
+        // the guard must run before any scan file is opened.
+        let text_only = t.dir("text-only");
+        std::fs::write(text_only.join("a.txt"), "x").unwrap();
+        assert!(matches!(
+            inspect_folder(&text_only, None),
+            Err(BookError::LibraryUnavailable { .. })
+        ));
     }
 
     #[test]
