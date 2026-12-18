@@ -20,6 +20,10 @@ the asset scope.
 
 The app copies each new book into its library folder. The folder name is the book id.
 
+The `dev.scriptorium.app` in these paths is the app's **bundle identifier**
+(`identifier` in `src-tauri/tauri.conf.json`) — not the product name, so nothing named "Scriptorium"
+appears in these folders.
+
 | OS | Library folder |
 |---|---|
 | macOS | `~/Library/Application Support/dev.scriptorium.app/books/` |

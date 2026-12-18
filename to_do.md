@@ -71,11 +71,13 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   ([`docs/book-format.md`](docs/book-format.md) for the package layout, including `ocr/`) but
   never stated for users. Add: (a) a short help block on the **Open book** page when no book is
   loaded — every book is a folder under the app data directory (`~/Library/Application
-  Support/<bundle-id>/books/`, `%APPDATA%\<bundle-id>\books\`, `~/.local/share/<bundle-id>/books/`),
-  the recognised text is stored inside that folder under `ocr/`, so it travels with the book's
-  exported `.n` package and needs no re-run; (b) a sentence or two in the repo README pointing at
-  [`docs/book-format.md`](docs/book-format.md). Do not let the in-app text drift from the
-  developer doc.
+  Support/dev.scriptorium.app/books/`, `%APPDATA%\dev.scriptorium.app\books\`,
+  `~/.local/share/dev.scriptorium.app/books/`), the recognised text is stored inside that folder
+  under `ocr/`, so it travels with the book's exported `.n` package and needs no re-run; (b) a
+  sentence or two in the repo README pointing at [`docs/book-format.md`](docs/book-format.md).
+  Spell the identifier out — the owner could not find the folder because nothing there is named
+  "Scriptorium", and "bundle identifier" means nothing to a user. Do not let the in-app text drift
+  from the developer doc.
 - **Let the user choose the save folder** (asked by the owner 2026-12-18, alongside the item
   above) — the library root is fixed at `app_data_dir()/books` (`src-tauri/src/commands/mod.rs`,
   `Paths::library`), so a user cannot put books where they want, nor find them in the Finder.
