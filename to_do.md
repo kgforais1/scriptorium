@@ -98,6 +98,14 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Less intrusive reader controls** — make UI elements such as the bottom slider bar less
   intrusive. Consider hiding them when the mouse is still or away from them, possibly as a user
   setting.
+- **Dockable reader panes (text and notes)** — asked by the owner 2026-12-19. Today the text
+  and notes panels are fixed right-side overlays (`reader__panel`, right 14px, ~384px wide) and
+  are mutually exclusive (opening one closes the other in `useReaderPanels`). Let the user dock
+  the text pane at the bottom, left, or right, with the main reader resize to fit the remaining
+  space instead of being covered. The notes pane should behave the same way, and it must be
+  possible to have the notes window and the text window open at the same time. **Later
+  (deferred):** splitters to resize the docked panes. Zoom (magnifier/pinch) is already noted
+  under Reader interaction polish (M7).
 
 ## Icebox
 
