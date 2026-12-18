@@ -2,7 +2,7 @@
 // computed once per fragment in the page-surface branch of the fragment shader (shaders.ts
 // `fsLit`), and this module is the only place the curve lives, so the turning leaf and the
 // static page blocks can never drift apart again. See
-// plans/2026-12-16-page-shading-release-fix.md.
+// plans/archive/completed/2026-12-16-page-shading-release-fix.md.
 //
 // **Invariant:** every draw path shares *one* curve of *one* distance: the fold-relative
 // material distance along the page (the shader builds it from `uFoldSide`; see the comment on

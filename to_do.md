@@ -1,14 +1,13 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-16
+Last reviewed: 2026-12-18
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 
 ## Next Up (keep 3–5; pointers only — not full checklists)
 
-- [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks; the 2026-12-13 page-shading fix now has its own plan below
-- [Page-shading release fix](plans/2026-12-16-page-shading-release-fix.md) — the reader's lit-page shading must not step when a held drag releases; also slightly less prominent with a smoother fade (2026-12-13 feedback)
+- [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 
@@ -17,8 +16,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | Plan | Status | Note |
 |---|---|---|
 | [Product roadmap](plans/2026-08-23-product-roadmap.md) | living | M0–M8 horizon; not a task queue |
-| [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 plus the 2026-12-13 page-shading fix |
-| [Page-shading release fix](plans/2026-12-16-page-shading-release-fix.md) | in-progress | Reader's lit-page gutter shading steps when a held drag releases; also softer with a wider fade (2026-12-13 feedback); code and gates done, the manual visual pass remains |
+| [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 
@@ -39,8 +37,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   `_template_fields`.
 - **Reader interaction polish (M7)** — hide the scrubber when idle (spacebar or a faint button
   reveals it), mouse-wheel paging, clickable page numbers, and a magnifier/pinch zoom. See the
-  [2026-12-13 feedback assessment](assessments/2026-12-13-reader-feedback.md). The page-shading
-  release fix is its own plan: [page-shading release fix](plans/2026-12-16-page-shading-release-fix.md).
+  [2026-12-13 feedback assessment](assessments/2026-12-13-reader-feedback.md).
 - **Library home and public mode (M5)** — open on the bookshelf instead of the last book; a
   public mode that never remembers the last place; a spine-style bookshelf. Startup scan,
   inventory, and remove are already in M5. See the assessment.
@@ -68,6 +65,32 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Grey+alpha JPEG 2000 fixture** — the transparency refusal test depends on macOS `sips`
   writing two components. Generate a two-component JP2 in-test (or check in a tiny fixture)
   so it runs on every OS. From CodeRabbit on PR #65.
+- **Document where books (and their OCR text) are kept** — asked by the owner 2026-12-18: "do books get saved with
+  their OCR text? where?", and the answer has no user-facing home. It is developer-documented
+  ([`docs/book-format.md`](docs/book-format.md) for the package layout, including `ocr/`) but
+  never stated for users. Add: (a) a short help block on the **Open book** page when no book is
+  loaded — the app *copies* each new book into a folder under the app data directory
+  (`~/Library/Application Support/dev.scriptorium.app/books/`,
+  `%APPDATA%\dev.scriptorium.app\books\`, `~/.local/share/dev.scriptorium.app/books/`), and the
+  folder keeps everything, the recognised text under `ocr/` included, so it survives the app being
+  reinstalled and needs no OCR re-run. Moving a book between machines as a single file is the
+  planned `.scriptorium` package (a zip of that folder; see
+  [`docs/book-format.md`](docs/book-format.md)) — **planned, not built**: today copying the folder
+  is the way. Say which is which, so the help does not promise an export that does not exist yet;
+  the roadmap item lives under M5. (b) A sentence or two in the repo README pointing at
+  [`docs/book-format.md`](docs/book-format.md). Spell the identifier out — the owner could not
+  find the folder because nothing there is named "Scriptorium", and "bundle identifier" means
+  nothing to a user. Do not let the in-app text drift from the developer doc.
+- **Let the user choose the save folder** (asked by the owner 2026-12-18, alongside the item
+  above) — the library root is fixed at `app_data_dir()/books` (`src-tauri/src/commands/mod.rs`,
+  `Paths::library`), so a user cannot put books where they want, nor find them in the Finder.
+  Add a picker that (a) defaults to a subfolder of the user's Documents folder — say
+  `~/Documents/Scriptorium/` — on first run, (b) lets an existing user point at a folder and
+  migrate the books already in the default location, and (c) remembers the choice and re-uses it
+  across launches rather than re-defaulting on every start. The remembered path belongs beside
+  the app state (`app_data_dir()state.json`, which already holds last-read pages), and the
+  resolved library root must stay a single source of truth the commands and the OCR worker both
+  read, so a changed root cannot strand a book that still points at the old one.
 
 - **Better in-app menu** — replace the current menu with a clearer, fuller in-app menu.
 - **Book home screen** — when a book is open, its home screen should look better, for example a

@@ -16,6 +16,31 @@ const heldDrag: Drag = { id: 1, sx: 0, sy: 0, x0: 0.9, lx: 0.9, lt: 0, vx: 0, mo
 // a GPU the tests do not have.
 const host: TurnHost = { stacks: () => {}, rest: () => {}, changed: () => {}, settled: () => {}, fade: () => {} };
 
+// The shader's own contact-shadow coefficients, read out of the generated GLSL. The test prices
+// the shadow with these rather than hand-copied numbers, so a retune that forgets the test (or
+// vice versa) fails here instead of silently drifting apart.
+function shaderShadowTerms(): {
+  lo: number; hi: number; peak: number; trough: number; scale: number;
+} {
+  // `float str=smoothstep(0.,.045,h)*mix(.64,.42,clamp(h/.9,0.,1.))` in the generated GLSL.
+  // The shader spells its numbers GLSL-style (`.045`, `0.`), and `Number` reads those as-is.
+  const term =
+    /float str=smoothstep\(([.0-9]+),([.0-9]+),h\)\*mix\(([.0-9]+),([.0-9]+),clamp\(h\/([.0-9]+),0\.,1\.\)\)/.exec(
+      fsLit(g),
+    );
+  // A renamed variable, moved whitespace, or a recomposed term throws here rather than silently
+  // parsing nothing and passing.
+  if (!term) throw new Error("the shader's contact-shadow strength term was not found");
+  const [lo, hi, peak, trough, scale] = term.slice(1, 6).map(Number);
+  return { lo, hi, peak, trough, scale };
+}
+
+/** The multiplier the shader's `leafShadow` term would apply at height `h` above the desk. */
+function shaderShadowStrength(h: number): number {
+  const { lo, hi, peak, trough, scale } = shaderShadowTerms();
+  return smooth(lo, hi, h) * (peak - (peak - trough) * Math.min(1, h / scale));
+}
+
 describe("shadowStrength", () => {
   it("keeps the shadow at full strength while the pointer holds the leaf", () => {
     // A drag and a hover peek run no settle, so `anim` is null: the leaf is under the pointer and
@@ -112,10 +137,30 @@ describe("shadowStrength", () => {
     expect(shadowStrength({ anim: null })).toBe(1);
   });
 
+  it("compiles the shadow coefficients this plan tuned", () => {
+    // Every constant is asserted exactly, so none of them can drift without this failing: the
+    // peak `.64` and the spill falloff `1.6` were tuned down from `.72`/`1.4` in PR #125.
+    expect(shaderShadowTerms()).toEqual({ lo: 0, hi: 0.045, peak: 0.64, trough: 0.42, scale: 0.9 });
+  });
+
+  it("prices the shadow with the coefficients the shader actually compiles", () => {
+    // The behavioural side of the same pin, so the curve reads as the shader computes it rather
+    // than as a second opinion about the constants: nothing at the fold, saturated just past the
+    // smoothstep edge, the trough at the scale height, and the midpoint halfway there.
+    const { hi, peak, trough, scale } = shaderShadowTerms();
+    expect(shaderShadowStrength(0)).toBe(0);
+    expect(shaderShadowStrength(hi / 2)).toBeLessThan(shaderShadowStrength(hi));
+    expect(shaderShadowStrength(hi)).toBeGreaterThan(0.6);
+    expect(shaderShadowStrength(scale / 2)).toBeCloseTo((peak + trough) / 2, 5);
+    expect(shaderShadowStrength(scale)).toBeCloseTo(trough, 5);
+    expect(shaderShadowStrength(scale * 2)).toBe(trough);
+  });
+
   it("cuts the release-time step to a fraction of the shadow the flat leaf still casts", () => {
     // The end-to-end version of the fix, measured against the real leaf: drive a held release at
     // 60 fps, read the landing pose's `foot` on the last held frame, and price the shadow the
-    // shader would darken by (`smoothstep(0,.045,h)*mix(.72,.48,h/.9)`). The hard cut this replaces
+    // shader would darken by (`smoothstep(0,.045,h)*mix(.64,.42,h/.9)`, read from the generated
+    // GLSL by `shaderShadowStrength` above, not hand-copied). The hard cut this replaces
     // left the whole of it; the fade leaves the last frame's share.
     for (const nLeaf of [12, 40, 101]) {
       const b = makeBook(1.4, nLeaf);
@@ -134,10 +179,7 @@ describe("shadowStrength", () => {
         strength = shadowStrength(now);
         updateLeaf(b, now, V, foot);
       }
-      for (let j = 0; j < NV; j++) {
-        const h = foot[j * 4 + 2];
-        worst = Math.max(worst, smooth(0, 0.045, h) * (0.72 - 0.24 * Math.min(1, h / 0.9)));
-      }
+      for (let j = 0; j < NV; j++) worst = Math.max(worst, shaderShadowStrength(foot[j * 4 + 2]));
       // The fixture matters: a thick book's flat leaf really does cast this much, so the bound
       // below is not satisfied by a book that casts nothing.
       expect(worst).toBeGreaterThan(0.05);

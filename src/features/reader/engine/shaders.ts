@@ -52,7 +52,7 @@ float leafShadow(vec3 p){if(uShadow<=0.)return 1.;
  float fy=clamp((${f(g.H / 2)}-p.y)/${f(g.H)},0.,1.)*${(g.NV - 1).toFixed(1)};int i0=int(floor(fy));int i1=min(i0+1,${g.NV - 1});
  vec4 ft=mix(uFoot[i0],uFoot[i1],fy-float(i0));float h=ft.z;float mn=ft.x+.04*h,mx=ft.y+.22*h;
  float d=p.x>mx?(p.x-mx)/(.02+.42*h):(p.x<mn?(mn-p.x)/(.01+.06*h):0.);
- float s=exp(-d*1.4);float str=smoothstep(0.,.045,h)*mix(.72,.48,clamp(h/.9,0.,1.));return 1.-str*s*uShadow;}
+ float s=exp(-d*1.6);float str=smoothstep(0.,.045,h)*mix(.64,.42,clamp(h/.9,0.,1.));return 1.-str*s*uShadow;}
 void main(){
  vec3 N=normalize(vN);vec3 V=normalize(uCam-vW);vec3 L;float att;
  if(uLightType==0){vec3 Lv=uLightPos-vW;float ld2=dot(Lv,Lv);L=Lv*inversesqrt(ld2);att=2.75/(1.+.1*ld2)*lampPool(vW.xy);}

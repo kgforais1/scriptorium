@@ -34,6 +34,7 @@ Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/compl
 [`archive/completed/2026-12-09-m2a-phase4-calibration-remediation.md`](archive/completed/2026-12-09-m2a-phase4-calibration-remediation.md),
 [`archive/completed/2026-11-23-m2a-phase4-ocr-job.md`](archive/completed/2026-11-23-m2a-phase4-ocr-job.md),
 [`archive/completed/2026-12-13-m2c-highlighting-and-correction.md`](archive/completed/2026-12-13-m2c-highlighting-and-correction.md),
+[`archive/completed/2026-12-16-page-shading-release-fix.md`](archive/completed/2026-12-16-page-shading-release-fix.md),
 [`archive/completed/2026-08-23-pre-m1-flipbook-spike.md`](archive/completed/2026-08-23-pre-m1-flipbook-spike.md) ([ADR-0001](../docs/adr/0001-flipbook-engine.md)).
 Superseded: [`archive/superseded/2026-08-23-mvp-scaffold.md`](archive/superseded/2026-08-23-mvp-scaffold.md).
 Backlog index: [`to_do.md`](../to_do.md) — **Next Up** (3–5 pointers) → **Active plans** → **Icebox**.
