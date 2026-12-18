@@ -139,6 +139,9 @@ describe("shadowStrength", () => {
     // Past the smoothstep edge the term is flat: it rises from 0 to its peak and stays there.
     expect(shaderShadowStrength(0.05)).toBeGreaterThan(0);
     expect(shaderShadowStrength(1)).toBe(shaderShadowStrength(troughH));
+    // The trough takes over at the scale height and not before it, which pins a scale that
+    // drifted downward (a taller one already fails the trough assertion above).
+    expect(shaderShadowStrength(0.45)).toBeGreaterThan(shaderShadowStrength(troughH));
   });
 
   it("cuts the release-time step to a fraction of the shadow the flat leaf still casts", () => {

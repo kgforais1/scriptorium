@@ -484,16 +484,16 @@ Every step below ran in the PR that closed the plan, in order, never in a follow
    looks good" after the contact-shadow tune recorded in Chunk 3.
 2. **Set `Status: complete`.** Done — this header.
 3. **Move to `plans/archive/completed/`, repoint every inbound link.** Done in PR #125; the
-   inbound links from `CHANGELOG.md`, `to_do.md`, the assessment's routing table, and
-   `pageShade.ts` all point here.
+   inbound links from `CHANGELOG.md`, `pageShade.ts`, and `to_do.md` all point here (the
+   assessment's routing table routes through the M1 item rather than at this file directly).
 4. **Remove the plan's row from `to_do.md`** (**Next Up** and **Active plans**). Done in PR #125;
-   the Icebox cross-reference now points at this archived file.
+   the cross-reference under **Unplanned / small** now points at this archived file.
 5. **Tick the page-shading item in [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md)**
    in that same PR. Done in PR #125, with the merge (#124), the acceptance, and this archive
    recorded in the item's note.
 6. **Log the user-visible fix once in `CHANGELOG.md`** (Fixed entry under `[Unreleased]`, no
    version bump). Done in PR #124; the shadow-tune sentence was added in PR #125.
-7. **Move the **Deferred** easing item** to a durable home. Done 2026-12-16: it lives as a
+7. **Move the plan's "Deferred" easing item** to a durable home. Done 2026-12-16: it lives as a
    follow-up bullet in the "Reader feedback (2026-12-13)" section of
    [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md).
 
