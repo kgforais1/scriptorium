@@ -68,7 +68,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   so it runs on every OS. From CodeRabbit on PR #65.
 - **Document where books (and their OCR text) are kept** — asked by the owner 2026-12-18: "do books get saved with
   their OCR text? where?", and the answer has no user-facing home. It is developer-documented
-  (`[docs/book-format.md`](docs/book-format.md) for the package layout, including `ocr/`) but
+  ([`docs/book-format.md`](docs/book-format.md) for the package layout, including `ocr/`) but
   never stated for users. Add: (a) a short help block on the **Open book** page when no book is
   loaded — every book is a folder under the app data directory (`~/Library/Application
   Support/<bundle-id>/books/`, `%APPDATA%\<bundle-id>\books\`, `~/.local/share/<bundle-id>/books/`),
@@ -76,6 +76,16 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   exported `.n` package and needs no re-run; (b) a sentence or two in the repo README pointing at
   [`docs/book-format.md`](docs/book-format.md). Do not let the in-app text drift from the
   developer doc.
+- **Let the user choose the save folder** (asked by the owner 2026-12-18, alongside the item
+  above) — the library root is fixed at `app_data_dir()/books` (`src-tauri/src/commands/mod.rs`,
+  `Paths::library`), so a user cannot put books where they want, nor find them in the Finder.
+  Add a picker that (a) defaults to a subfolder of the user's Documents folder — say
+  `~/Documents/Scriptorium/` — on first run, (b) lets an existing user point at a folder and
+  migrate the books already in the default location, and (c) remembers the choice and re-uses it
+  across launches rather than re-defaulting on every start. The remembered path belongs beside
+  the app state (`app_data_dir()state.json`, which already holds last-read pages), and the
+  resolved library root must stay a single source of truth the commands and the OCR worker both
+  read, so a changed root cannot strand a book that still points at the old one.
 
 - **Better in-app menu** — replace the current menu with a clearer, fuller in-app menu.
 - **Book home screen** — when a book is open, its home screen should look better, for example a
