@@ -117,14 +117,14 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
     }
   }
 
-  const failure =
-    info === null
-      ? loadError === null
-        ? null
-        : { heading: errorHeading(loadError.kind), message: loadError.message }
-      : info.status === "ready"
-        ? null
-        : { heading: errorHeading(failureKind(info)), message: info.message };
+  let failure: { heading: string; message: string } | null = null;
+  if (info === null) {
+    if (loadError !== null) {
+      failure = { heading: errorHeading(loadError.kind), message: loadError.message };
+    }
+  } else if (info.status !== "ready") {
+    failure = { heading: errorHeading(failureKind(info)), message: info.message };
+  }
 
   return (
     <section className="library-settings" aria-label="Library folder">
@@ -163,9 +163,9 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
             New books are saved in <span className="library-settings-folder">{info.root}</span>
           </p>
           {info.message !== "" && (
-            <p className="library-settings-message library-settings-warning" role="status">
+            <output className="library-settings-message library-settings-warning">
               {info.message}
-            </p>
+            </output>
           )}
           <button
             type="button"

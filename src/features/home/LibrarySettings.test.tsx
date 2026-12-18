@@ -104,7 +104,7 @@ describe("LibrarySettings", () => {
     await flush();
     expect(container.textContent).toContain("New books are saved in /books");
     expect(container.textContent).toContain(warning);
-    expect(container.querySelector('[role="status"]')?.textContent).toBe(warning);
+    expect(container.querySelector("output")?.textContent).toBe(warning);
     expect(queryButton("Change…")).not.toBeNull();
     expect(queryButton("Retry")).toBeNull();
   });
