@@ -7,7 +7,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 
 ## Next Up (keep 3–5; pointers only — not full checklists)
 
-- [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0 (the 2026-12-13 page-shading fix is done and archived)
+- [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 
@@ -16,7 +16,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | Plan | Status | Note |
 |---|---|---|
 | [Product roadmap](plans/2026-08-23-product-roadmap.md) | living | M0–M8 horizon; not a task queue |
-| [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0; the 2026-12-13 page-shading fix is done and archived |
+| [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 
@@ -37,8 +37,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   `_template_fields`.
 - **Reader interaction polish (M7)** — hide the scrubber when idle (spacebar or a faint button
   reveals it), mouse-wheel paging, clickable page numbers, and a magnifier/pinch zoom. See the
-  [2026-12-13 feedback assessment](assessments/2026-12-13-reader-feedback.md). The page-shading
-  release fix shipped and was accepted: [archived plan](plans/archive/completed/2026-12-16-page-shading-release-fix.md).
+  [2026-12-13 feedback assessment](assessments/2026-12-13-reader-feedback.md).
 - **Library home and public mode (M5)** — open on the bookshelf instead of the last book; a
   public mode that never remembers the last place; a spine-style bookshelf. Startup scan,
   inventory, and remove are already in M5. See the assessment.
@@ -70,14 +69,18 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   their OCR text? where?", and the answer has no user-facing home. It is developer-documented
   ([`docs/book-format.md`](docs/book-format.md) for the package layout, including `ocr/`) but
   never stated for users. Add: (a) a short help block on the **Open book** page when no book is
-  loaded — every book is a folder under the app data directory (`~/Library/Application
-  Support/dev.scriptorium.app/books/`, `%APPDATA%\dev.scriptorium.app\books\`,
-  `~/.local/share/dev.scriptorium.app/books/`), the recognised text is stored inside that folder
-  under `ocr/`, so it travels with the book's exported `.n` package and needs no re-run; (b) a
-  sentence or two in the repo README pointing at [`docs/book-format.md`](docs/book-format.md).
-  Spell the identifier out — the owner could not find the folder because nothing there is named
-  "Scriptorium", and "bundle identifier" means nothing to a user. Do not let the in-app text drift
-  from the developer doc.
+  loaded — the app *copies* each new book into a folder under the app data directory
+  (`~/Library/Application Support/dev.scriptorium.app/books/`,
+  `%APPDATA%\dev.scriptorium.app\books\`, `~/.local/share/dev.scriptorium.app/books/`), and the
+  folder keeps everything, the recognised text under `ocr/` included, so it survives the app being
+  reinstalled and needs no OCR re-run. Moving a book between machines as a single file is the
+  planned `.scriptorium` package (a zip of that folder; see
+  [`docs/book-format.md`](docs/book-format.md)) — **planned, not built**: today copying the folder
+  is the way. Say which is which, so the help does not promise an export that does not exist yet;
+  the roadmap item lands under M5. (b) A sentence or two in the repo README pointing at
+  [`docs/book-format.md`](docs/book-format.md). Spell the identifier out — the owner could not
+  find the folder because nothing there is named "Scriptorium", and "bundle identifier" means
+  nothing to a user. Do not let the in-app text drift from the developer doc.
 - **Let the user choose the save folder** (asked by the owner 2026-12-18, alongside the item
   above) — the library root is fixed at `app_data_dir()/books` (`src-tauri/src/commands/mod.rs`,
   `Paths::library`), so a user cannot put books where they want, nor find them in the Finder.
