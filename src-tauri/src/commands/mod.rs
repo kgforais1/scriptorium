@@ -81,7 +81,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let roots = LibraryRoots::new(store.clone(), dirs);
     let resolved = roots.resolve_now();
     let swept = match resolved {
-        RootResolution::Ready { root } => Some(root),
+        RootResolution::Ready { root, .. } => Some(root),
         _ => None,
     };
     app.manage(store);

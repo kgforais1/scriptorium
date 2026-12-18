@@ -150,7 +150,10 @@ fn valid_state_without_library_root_is_not_corrupt() {
         let store = StateStore::new(file.clone());
         assert_eq!(
             store.snapshot(),
-            StateSnapshot::Valid { library_root: None },
+            StateSnapshot::Valid {
+                library_root: None,
+                memoized: false
+            },
             "{text}"
         );
     }

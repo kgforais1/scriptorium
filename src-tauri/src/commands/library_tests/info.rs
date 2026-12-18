@@ -2,6 +2,8 @@
 
 use super::{canon, roots_with, write_state, Tmp};
 use crate::commands::library_cmd::{library_info_in, LibraryStatus, SetLibraryRootResult};
+use crate::commands::library_root::{DocumentDirs, LibraryRoots};
+use crate::commands::state_file::StateStore;
 
 #[test]
 fn library_info_serializes_the_wire_shape_for_every_status() {
@@ -102,6 +104,60 @@ fn non_utf8_configured_root_is_config_error_not_reported_lossily() {
         roots.resolve_now(),
         RootResolution::ConfigError { .. }
     ));
+}
+
+#[cfg(unix)]
+#[test]
+fn ready_library_info_carries_the_first_run_persist_warning() {
+    use std::os::unix::fs::PermissionsExt;
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let t = Tmp::new("persist-warning");
+    let docs = t.dir("Documents");
+    let app_data = t.dir("app-data");
+    let state_file = app_data.join("state.json");
+    let store = StateStore::new(state_file.clone());
+    let roots = LibraryRoots::new(
+        store,
+        DocumentDirs {
+            documents: Some(docs.clone()),
+            app_data: app_data.clone(),
+        },
+    );
+    std::fs::set_permissions(&app_data, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let info = library_info_in(&roots);
+    std::fs::set_permissions(&app_data, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(info.status, LibraryStatus::Ready);
+    assert_eq!(
+        info.root,
+        Some(
+            canon(&docs)
+                .join("Scriptorium")
+                .to_str()
+                .unwrap()
+                .to_owned()
+        )
+    );
+    assert!(
+        info.message.contains("state.json"),
+        "ready info must carry the persistence warning: {:?}",
+        info.message
+    );
+    let json = serde_json::to_value(&info).unwrap();
+    assert_eq!(json["status"], "ready");
+    assert_eq!(json["message"], info.message);
+    assert_eq!(json["bookCount"], 0);
+    assert!(!state_file.exists());
+
+    // The memoized root still reports the warning on the next resolution.
+    let again = library_info_in(&roots);
+    assert_eq!(again.status, LibraryStatus::Ready);
+    assert!(
+        again.message.contains("state.json"),
+        "memoized warning must stay visible: {:?}",
+        again.message
+    );
 }
 
 #[test]

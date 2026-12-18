@@ -40,6 +40,8 @@ pub(crate) enum StateSnapshot {
     Valid {
         /// The configured or memoized library root, structurally validated.
         library_root: Option<PathBuf>,
+        /// True when `library_root` is the memoized default from a failed first-run write.
+        memoized: bool,
     },
     /// The document is unreadable or malformed; nothing may be written until repaired.
     Corrupt {
@@ -53,8 +55,10 @@ pub(crate) enum StateSnapshot {
 pub(crate) enum RootWrite {
     /// The default root was written into `state.json`.
     Written,
-    /// The document already held a root (or a memoized default); nothing was written.
+    /// The document already held a root; nothing was written.
     AlreadyConfigured(PathBuf),
+    /// A memoized default from a failed first-run write is reused without retrying the write.
+    Memoized(PathBuf),
 }
 
 enum StoreMode {
@@ -228,7 +232,11 @@ impl StateStore {
             },
             StoreMode::Writable => {
                 let root_raw = state.data.library_root.clone();
+                let is_memoized = root_raw.is_none() && state.memoized_default.is_some();
                 let library_root = match root_raw {
+                    // Second guard: `parse_state` already validates `libraryRoot` on read, but
+                    // snapshots can also come from in-memory writes, so never expose an invalid
+                    // root even if an internal path skipped validation.
                     Some(raw) => match validate_library_root_value(&raw) {
                         Ok(path) => Some(path),
                         Err(reason) => {
@@ -241,7 +249,10 @@ impl StateStore {
                     },
                     None => state.memoized_default.clone(),
                 };
-                StateSnapshot::Valid { library_root }
+                StateSnapshot::Valid {
+                    library_root,
+                    memoized: is_memoized,
+                }
             }
         }
     }
@@ -298,7 +309,7 @@ impl StateStore {
             return Ok(RootWrite::AlreadyConfigured(path));
         }
         if let Some(existing) = &state.memoized_default {
-            return Ok(RootWrite::AlreadyConfigured(existing.clone()));
+            return Ok(RootWrite::Memoized(existing.clone()));
         }
         let mut next = state.data.clone();
         next.library_root = Some(root_string);

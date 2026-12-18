@@ -33,7 +33,10 @@ export interface LibraryInfo {
   status: "ready" | "unavailable" | "configError";
   /** The remembered folder for ready and unavailable, or null for configError. */
   root: string | null;
-  /** Empty when ready; the unavailable or configuration reason otherwise. */
+  /**
+   * Empty when ready without a warning; a first-run save warning when ready, or the
+   * unavailable or configuration reason otherwise.
+   */
   message: string;
   /** Book packages in a ready folder. */
   bookCount: number;

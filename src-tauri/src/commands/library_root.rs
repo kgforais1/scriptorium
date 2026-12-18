@@ -28,6 +28,9 @@ pub(crate) enum RootResolution {
     Ready {
         /// Canonical (and on Windows simplified) root path.
         root: PathBuf,
+        /// Non-empty when the root is active in memory but could not be persisted to
+        /// `state.json` (first-run write failure); resolved again on the next launch.
+        warning: Option<String>,
     },
     /// A well-formed absolute root that cannot currently be used (missing, not a directory,
     /// or unreadable/unwritable). The path is preserved and never recreated or re-defaulted.
@@ -46,8 +49,9 @@ pub(crate) enum RootResolution {
 }
 
 /// Managed state owning the resolved library root. The mutex is separate from the
-/// `StateStore` mutex; `StateStore` never calls back into `LibraryRoots`, and the resolution
-/// guard is only held for the short read/validate/update critical section.
+/// `StateStore` mutex; `StateStore` never calls back into `LibraryRoots`, so nesting is
+/// one-way (resolution → state store) and acyclic. The resolution guard is only held for the
+/// short read/validate/update critical section.
 pub(crate) struct LibraryRoots {
     store: StateStore,
     dirs: DocumentDirs,
@@ -97,7 +101,7 @@ impl LibraryRoots {
     /// A cloned canonical library-root snapshot when the resolution is `Ready`.
     pub(crate) fn ready_snapshot(&self) -> Option<PathBuf> {
         match self.current() {
-            RootResolution::Ready { root } => Some(root),
+            RootResolution::Ready { root, .. } => Some(root),
             _ => None,
         }
     }
@@ -126,6 +130,7 @@ impl LibraryRoots {
         }
         *guard = RootResolution::Ready {
             root: canonical.to_path_buf(),
+            warning: None,
         };
         self.resolved.store(true, Ordering::Release);
         Ok(())
@@ -136,8 +141,24 @@ impl LibraryRoots {
             StateSnapshot::Corrupt { reason } => RootResolution::ConfigError { reason },
             StateSnapshot::Valid {
                 library_root: Some(root),
-            } => resolve_configured(&root),
-            StateSnapshot::Valid { library_root: None } => self.resolve_default(),
+                memoized,
+            } => {
+                let resolved = resolve_configured(&root);
+                if memoized {
+                    match resolved {
+                        RootResolution::Ready { root, .. } => RootResolution::Ready {
+                            warning: Some(persist_failure_warning(&root, None)),
+                            root,
+                        },
+                        other => other,
+                    }
+                } else {
+                    resolved
+                }
+            }
+            StateSnapshot::Valid {
+                library_root: None, ..
+            } => self.resolve_default(),
         }
     }
 
@@ -180,20 +201,45 @@ impl LibraryRoots {
 
     fn persist_default(&self, root: PathBuf) -> RootResolution {
         match self.store.persist_default_root(&root) {
-            Ok(RootWrite::Written) => RootResolution::Ready { root },
+            Ok(RootWrite::Written) => RootResolution::Ready {
+                root,
+                warning: None,
+            },
             Ok(RootWrite::AlreadyConfigured(existing)) => resolve_configured(&existing),
+            Ok(RootWrite::Memoized(existing)) => {
+                let warning = persist_failure_warning(&existing, None);
+                RootResolution::Ready {
+                    root: existing,
+                    warning: Some(warning),
+                }
+            }
             Err(BookError::LibraryConfig { reason }) => RootResolution::ConfigError { reason },
             Err(error) => {
                 eprintln!("could not save the library root to state.json: {error}");
-                RootResolution::Ready { root }
+                let warning = persist_failure_warning(&root, Some(&error));
+                RootResolution::Ready {
+                    root,
+                    warning: Some(warning),
+                }
             }
         }
     }
 }
 
+fn persist_failure_warning(root: &Path, error: Option<&BookError>) -> String {
+    let detail = match error {
+        Some(error) => format!(" ({error})"),
+        None => String::new(),
+    };
+    format!(
+        "Could not save the library folder setting to state.json{detail}. New books are saved in {} for this run; the setting is resolved again next launch.",
+        root.display()
+    )
+}
+
 fn ready_resolution(resolution: RootResolution) -> Result<PathBuf, BookError> {
     match resolution {
-        RootResolution::Ready { root } => Ok(root),
+        RootResolution::Ready { root, .. } => Ok(root),
         RootResolution::Unavailable { root, reason } => {
             Err(BookError::LibraryUnavailable { root, reason })
         }
@@ -232,7 +278,10 @@ fn classify_canonical_root(canonical: PathBuf) -> RootResolution {
         return non_utf8_config_error(&canonical);
     }
     match verify_usable_dir(&canonical) {
-        Ok(()) => RootResolution::Ready { root: canonical },
+        Ok(()) => RootResolution::Ready {
+            root: canonical,
+            warning: None,
+        },
         Err(reason) => RootResolution::Unavailable {
             root: canonical,
             reason,

@@ -36,7 +36,8 @@ fn switch_from_ready_changes_only_root_and_preserves_last_book_and_files() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: old_root.clone()
+            root: old_root.clone(),
+            warning: None
         }
     );
     let meta_before = std::fs::read(old_book.join("meta.json")).unwrap();
@@ -55,7 +56,8 @@ fn switch_from_ready_changes_only_root_and_preserves_last_book_and_files() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: new_root.clone()
+            root: new_root.clone(),
+            warning: None
         }
     );
     assert_eq!(library_info_in(&roots).book_count, 0);
@@ -88,7 +90,10 @@ fn repair_from_unavailable_replaces_the_configured_path() {
     assert_eq!(json["lastBook"], "/abs/old/book");
     assert_eq!(
         roots.resolve_now(),
-        RootResolution::Ready { root: new_root }
+        RootResolution::Ready {
+            root: new_root,
+            warning: None
+        }
     );
 }
 
@@ -206,7 +211,8 @@ fn atomic_write_failure_leaves_root_and_open_session_state_untouched() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: old_root.clone()
+            root: old_root.clone(),
+            warning: None
         }
     );
     assert_eq!(
@@ -305,7 +311,7 @@ fn concurrent_library_info_and_switch_observe_a_complete_resolution() {
                 );
                 assert!(matches!(
                     roots.current(),
-                    RootResolution::Ready { ref root }
+                    RootResolution::Ready { ref root, .. }
                         if root == &old_root || root == &new_root
                 ));
             }
@@ -324,13 +330,17 @@ fn concurrent_library_info_and_switch_observe_a_complete_resolution() {
     assert_eq!(
         roots.current(),
         RootResolution::Ready {
-            root: new_root.clone()
+            root: new_root.clone(),
+            warning: None
         },
         "a concurrent resolve_now must not leave a stale cached resolution"
     );
     assert_eq!(
         roots.resolve_now(),
-        RootResolution::Ready { root: new_root }
+        RootResolution::Ready {
+            root: new_root,
+            warning: None
+        }
     );
     assert_eq!(std::fs::read(&state_file).unwrap(), new_bytes);
 }
@@ -360,7 +370,8 @@ fn target_that_is_or_is_inside_a_book_package_is_rejected() {
         assert_eq!(
             roots.resolve_now(),
             RootResolution::Ready {
-                root: old_root.clone()
+                root: old_root.clone(),
+                warning: None
             }
         );
     }
@@ -374,6 +385,51 @@ fn target_that_is_or_is_inside_a_book_package_is_rejected() {
     let dir_meta = canon(&t.dir("dir-meta"));
     std::fs::create_dir_all(dir_meta.join("meta.json")).unwrap();
     assert_eq!(set_library_root_in(&roots, &dir_meta).unwrap(), dir_meta);
+}
+
+#[test]
+fn relative_switch_target_is_rejected_before_canonicalizing() {
+    let t = Tmp::new("relative-target");
+    let app_data = t.dir("app-data");
+    let state_file = app_data.join("state.json");
+    let old_root = canon(&t.dir("old-root"));
+    write_state(
+        &state_file,
+        serde_json::json!({
+            "lastBook": "/abs/old/book",
+            "libraryRoot": old_root.to_str().unwrap()
+        }),
+    );
+    let state_before = std::fs::read(&state_file).unwrap();
+    let (_store, roots) = roots_with(&state_file, &app_data);
+    assert_eq!(
+        roots.resolve_now(),
+        RootResolution::Ready {
+            root: old_root.clone(),
+            warning: None
+        }
+    );
+    // "." and "relative/sub" would canonicalize against the process CWD if checked too late.
+    for target in [
+        std::path::Path::new("."),
+        std::path::Path::new("relative/sub"),
+    ] {
+        let err = set_library_root_in(&roots, target).unwrap_err();
+        match err {
+            BookError::LibraryUnavailable { reason, .. } => {
+                assert!(reason.contains("absolute"), "{reason}");
+            }
+            other => panic!("expected LibraryUnavailable, got {other:?}"),
+        }
+        assert_eq!(std::fs::read(&state_file).unwrap(), state_before);
+        assert_eq!(
+            roots.resolve_now(),
+            RootResolution::Ready {
+                root: old_root.clone(),
+                warning: None
+            }
+        );
+    }
 }
 
 #[cfg(unix)]
@@ -421,7 +477,10 @@ fn target_missing_not_directory_or_not_writable_is_rejected() {
     assert_eq!(std::fs::read(&state_file).unwrap(), state_before);
     assert_eq!(
         roots.resolve_now(),
-        RootResolution::Ready { root: old_root }
+        RootResolution::Ready {
+            root: old_root,
+            warning: None
+        }
     );
 }
 

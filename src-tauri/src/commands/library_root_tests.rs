@@ -72,7 +72,8 @@ fn first_run_creates_persists_and_reresolves_the_default_root() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: expected.clone()
+            root: expected.clone(),
+            warning: None
         }
     );
     assert!(expected.is_dir());
@@ -84,7 +85,8 @@ fn first_run_creates_persists_and_reresolves_the_default_root() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: expected.clone()
+            root: expected.clone(),
+            warning: None
         }
     );
     assert_eq!(std::fs::read(&state_file).unwrap(), bytes);
@@ -107,7 +109,8 @@ fn missing_or_unusable_documents_falls_back_to_app_data_books() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: expected.clone()
+            root: expected.clone(),
+            warning: None
         }
     );
     assert!(expected.is_dir());
@@ -127,7 +130,8 @@ fn missing_or_unusable_documents_falls_back_to_app_data_books() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: expected.clone()
+            root: expected.clone(),
+            warning: None
         }
     );
     assert!(
@@ -182,7 +186,8 @@ fn upgrade_from_legacy_state_persists_default_and_preserves_last_book() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: expected.clone()
+            root: expected.clone(),
+            warning: None
         }
     );
     let json = read_json(&state_file);
@@ -219,7 +224,8 @@ fn configured_root_is_reused_and_never_re_defaulted() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: chosen_canon.clone()
+            root: chosen_canon.clone(),
+            warning: None
         }
     );
     assert!(!docs.join("Scriptorium").exists());
@@ -244,7 +250,10 @@ fn configured_root_is_reused_and_never_re_defaulted() {
     std::fs::create_dir_all(&chosen).unwrap();
     assert_eq!(
         roots.resolve_now(),
-        RootResolution::Ready { root: chosen_canon }
+        RootResolution::Ready {
+            root: chosen_canon,
+            warning: None
+        }
     );
     assert!(!docs.join("Scriptorium").exists());
 }
@@ -394,26 +403,36 @@ fn state_write_failure_keeps_the_in_memory_resolution_and_memoizes_it() {
     let roots = make_roots(store.clone(), Some(docs.clone()), app_data.clone());
     let expected = canon(&docs).join("Scriptorium");
     std::fs::set_permissions(&app_data, std::fs::Permissions::from_mode(0o555)).unwrap();
-    assert_eq!(
-        roots.resolve_now(),
-        RootResolution::Ready {
-            root: expected.clone()
-        }
-    );
+    let first = roots.resolve_now();
+    let RootResolution::Ready {
+        root: first_root,
+        warning,
+    } = first
+    else {
+        panic!("expected Ready, got {first:?}");
+    };
+    assert_eq!(first_root, expected);
+    assert!(warning.is_some_and(|w| w.contains("state.json")));
     assert!(!state_file.exists());
     std::fs::set_permissions(&app_data, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // The memoized default is reused without retrying the failed state write.
-    assert_eq!(
-        roots.resolve_now(),
-        RootResolution::Ready {
-            root: expected.clone()
-        }
-    );
+    // The memoized default is reused without retrying the failed state write, and the
+    // warning stays visible for this run.
+    let second = roots.resolve_now();
+    let RootResolution::Ready {
+        root: second_root,
+        warning,
+    } = second
+    else {
+        panic!("expected Ready, got {second:?}");
+    };
+    assert_eq!(second_root, expected);
+    assert!(warning.is_some_and(|w| w.contains("state.json")));
     assert!(!state_file.exists());
     assert_eq!(
         store.snapshot(),
         StateSnapshot::Valid {
-            library_root: Some(expected)
+            library_root: Some(expected),
+            memoized: true
         }
     );
 }
@@ -433,7 +452,10 @@ fn symlinked_configured_root_resolves_to_canonical_target() {
     let roots = make_roots(store, None, app_data);
     assert_eq!(
         roots.resolve_now(),
-        RootResolution::Ready { root: canon(&real) }
+        RootResolution::Ready {
+            root: canon(&real),
+            warning: None
+        }
     );
     assert_eq!(
         read_json(&state_file)["libraryRoot"],
@@ -506,7 +528,8 @@ fn first_run_creates_a_missing_state_parent_and_persists_root() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: expected.clone()
+            root: expected.clone(),
+            warning: None
         }
     );
     assert!(
@@ -536,7 +559,8 @@ fn unwritable_documents_falls_back_to_app_data_books() {
     assert_eq!(
         roots.resolve_now(),
         RootResolution::Ready {
-            root: expected.clone()
+            root: expected.clone(),
+            warning: None
         }
     );
     assert_eq!(
@@ -559,7 +583,10 @@ fn fresh_ready_root_refuses_deleted_configured_root_without_recreating_it() {
     let roots = make_roots(store, Some(docs), app_data);
     assert_eq!(
         roots.resolve_now(),
-        RootResolution::Ready { root: chosen_canon }
+        RootResolution::Ready {
+            root: chosen_canon,
+            warning: None
+        }
     );
     std::fs::remove_dir_all(&chosen).unwrap();
     assert!(matches!(

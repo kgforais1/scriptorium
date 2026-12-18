@@ -32,7 +32,8 @@ pub struct LibraryInfo {
     pub status: LibraryStatus,
     /// The remembered path for `Ready` and `Unavailable`; `null` for `ConfigError`.
     pub root: Option<String>,
-    /// Empty when ready; the unavailable/configuration reason otherwise.
+    /// Empty when ready with no warning; a first-run persistence warning when ready, or the
+    /// unavailable/configuration reason otherwise.
     pub message: String,
     /// Immediate package directories in the ready root that contain a `meta.json`.
     pub book_count: usize,
@@ -72,10 +73,10 @@ pub async fn set_library_root(
 /// Resolve the state into the wire shape. The pure body of `library_info`.
 pub(crate) fn library_info_in(roots: &LibraryRoots) -> LibraryInfo {
     match roots.resolve_now() {
-        RootResolution::Ready { root } => LibraryInfo {
+        RootResolution::Ready { root, warning } => LibraryInfo {
             status: LibraryStatus::Ready,
             root: Some(path_string(&root)),
-            message: String::new(),
+            message: warning.unwrap_or_default(),
             book_count: count_books(&root),
         },
         RootResolution::Unavailable { root, reason } => LibraryInfo {
@@ -126,6 +127,15 @@ fn count_books(root: &Path) -> usize {
 }
 
 fn validate_switch_target(folder: &Path) -> Result<PathBuf, BookError> {
+    if !folder.is_absolute() {
+        return Err(BookError::LibraryUnavailable {
+            root: folder.to_path_buf(),
+            reason: format!(
+                "library folder must be an absolute path: {}",
+                folder.display()
+            ),
+        });
+    }
     let canonical = folder
         .canonicalize()
         .map_err(|e| BookError::LibraryUnavailable {

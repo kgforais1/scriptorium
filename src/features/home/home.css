@@ -85,6 +85,10 @@
   overflow-wrap: anywhere;
 }
 
+.library-settings-warning {
+  font-weight: 600;
+}
+
 .library-settings-actions {
   display: flex;
   flex-wrap: wrap;

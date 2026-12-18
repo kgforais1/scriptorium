@@ -96,6 +96,19 @@ describe("LibrarySettings", () => {
     expect(container.textContent).not.toMatch(/move|migrate/i);
   });
 
+  it("shows the first-run persistence warning in the ready state", async () => {
+    const warning =
+      "Could not save the library folder setting to state.json. New books are saved in /books for this run.";
+    api.libraryInfo.mockResolvedValue({ ...READY, message: warning });
+    mount();
+    await flush();
+    expect(container.textContent).toContain("New books are saved in /books");
+    expect(container.textContent).toContain(warning);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(warning);
+    expect(queryButton("Change…")).not.toBeNull();
+    expect(queryButton("Retry")).toBeNull();
+  });
+
   it.each(FAILURES)(
     "shows the %s heading, message, Retry, and Choose folder",
     async (_name, info, kind) => {
@@ -119,6 +132,43 @@ describe("LibrarySettings", () => {
     await flush();
     expect(api.libraryInfo).toHaveBeenCalledTimes(2);
     expect(container.textContent).toContain("New books are saved in /books");
+  });
+
+  it("shows Retry and recovers when the initial library info rejects", async () => {
+    const failure = { kind: "Internal", message: "could not read library info" };
+    api.libraryInfo.mockRejectedValueOnce(failure).mockResolvedValueOnce(READY);
+    mount();
+    await flush();
+    expect(onError).toHaveBeenCalledWith(failure);
+    expect(container.textContent).toContain(errorHeading(failure.kind));
+    expect(container.textContent).toContain(failure.message);
+    expect(container.textContent).not.toContain("Checking library folder…");
+    expect(queryButton("Retry")).not.toBeNull();
+    expect(queryButton("Choose folder")).not.toBeNull();
+    expect(queryButton("Change…")).toBeNull();
+    act(() => button("Retry").click());
+    await flush();
+    expect(api.libraryInfo).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("New books are saved in /books");
+    expect(queryButton("Retry")).toBeNull();
+  });
+
+  it("keeps the confirmed root when the follow-up refresh rejects", async () => {
+    const failure = { kind: "Internal", message: "refresh failed" };
+    api.libraryInfo.mockResolvedValueOnce(READY).mockRejectedValueOnce(failure);
+    api.pickFolder.mockResolvedValue("/new");
+    api.setLibraryRoot.mockResolvedValue({ root: "/new" });
+    mount();
+    await flush();
+    act(() => button("Change…").click());
+    await flush();
+    act(() => button("Use this folder").click());
+    await flush();
+    expect(api.setLibraryRoot).toHaveBeenCalledWith("/new");
+    expect(onError).toHaveBeenCalledWith(failure);
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(container.textContent).toContain("New books are saved in /new");
+    expect(container.textContent).not.toContain("/books");
   });
 
   it("does nothing when the folder picker is cancelled", async () => {

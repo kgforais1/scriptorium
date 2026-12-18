@@ -20,6 +20,7 @@ function failureKind(info: LibraryInfo): string {
  */
 export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
   const [info, setInfo] = useState<LibraryInfo | null>(null);
+  const [loadError, setLoadError] = useState<CommandError | null>(null);
   const [busy, setBusy] = useState(false);
   const [pendingFolder, setPendingFolder] = useState<string | null>(null);
 
@@ -29,11 +30,14 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
       .then((next) => {
         if (active) {
           setInfo(next);
+          setLoadError(null);
         }
       })
       .catch((err: unknown) => {
         if (active) {
-          onError(toCommandError(err));
+          const failure = toCommandError(err);
+          setLoadError(failure);
+          onError(failure);
         }
       });
     return () => {
@@ -43,9 +47,13 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
 
   async function refresh() {
     try {
-      setInfo(await libraryInfo());
+      const next = await libraryInfo();
+      setInfo(next);
+      setLoadError(null);
     } catch (err) {
-      onError(toCommandError(err));
+      const failure = toCommandError(err);
+      setLoadError(failure);
+      onError(failure);
     }
   }
 
@@ -84,8 +92,17 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
     }
     setBusy(true);
     try {
-      await setLibraryRoot(pendingFolder);
+      const result = await setLibraryRoot(pendingFolder);
       setPendingFolder(null);
+      // Apply the confirmed root immediately so a failed refresh cannot leave the old path
+      // on screen; the refresh below only updates derived data such as the book count.
+      setInfo({
+        status: "ready",
+        root: result.root,
+        message: "",
+        bookCount: info?.bookCount ?? 0,
+      });
+      setLoadError(null);
       await refresh();
     } catch (err) {
       onError(toCommandError(err));
@@ -100,35 +117,22 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
     }
   }
 
-  if (info === null) {
-    return (
-      <section className="library-settings" aria-label="Library folder">
-        <p className="library-settings-status">Checking library folder…</p>
-      </section>
-    );
-  }
+  const failure =
+    info === null
+      ? loadError === null
+        ? null
+        : { heading: errorHeading(loadError.kind), message: loadError.message }
+      : info.status === "ready"
+        ? null
+        : { heading: errorHeading(failureKind(info)), message: info.message };
 
   return (
     <section className="library-settings" aria-label="Library folder">
-      {info.status === "ready" ? (
+      {failure !== null && (
         <>
-          <p className="library-settings-path">
-            New books are saved in <span className="library-settings-folder">{info.root}</span>
-          </p>
-          <button
-            type="button"
-            className="button"
-            onClick={() => void chooseFolder()}
-            disabled={busy}
-          >
-            Change…
-          </button>
-        </>
-      ) : (
-        <>
-          <h2 className="library-settings-heading">{errorHeading(failureKind(info))}</h2>
+          <h2 className="library-settings-heading">{failure.heading}</h2>
           <p className="library-settings-message" role="alert">
-            {info.message}
+            {failure.message}
           </p>
           <div className="library-settings-actions">
             <button
@@ -148,6 +152,29 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
               Choose folder
             </button>
           </div>
+        </>
+      )}
+      {failure === null && info === null && (
+        <p className="library-settings-status">Checking library folder…</p>
+      )}
+      {failure === null && info !== null && info.status === "ready" && (
+        <>
+          <p className="library-settings-path">
+            New books are saved in <span className="library-settings-folder">{info.root}</span>
+          </p>
+          {info.message !== "" && (
+            <p className="library-settings-message library-settings-warning" role="status">
+              {info.message}
+            </p>
+          )}
+          <button
+            type="button"
+            className="button"
+            onClick={() => void chooseFolder()}
+            disabled={busy}
+          >
+            Change…
+          </button>
         </>
       )}
       {pendingFolder !== null && (

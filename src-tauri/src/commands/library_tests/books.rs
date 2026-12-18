@@ -24,7 +24,10 @@ fn old_root_book_still_opens_and_saves_after_switch_keeping_last_book() {
     let (store, roots) = roots_with(&state_file, &app_data);
     assert_eq!(
         roots.resolve_now(),
-        RootResolution::Ready { root: old_root }
+        RootResolution::Ready {
+            root: old_root,
+            warning: None
+        }
     );
     set_library_root_in(&roots, &new_root).unwrap();
     assert_eq!(store.read_last_book(), Some(old_book.clone()));

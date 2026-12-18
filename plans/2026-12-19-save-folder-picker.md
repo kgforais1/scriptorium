@@ -76,13 +76,15 @@ A later release can add a "move my books" action.
 
 Replace `Paths.library` with a managed `LibraryRoots` state (new
 `src-tauri/src/commands/library_root.rs`). It owns a `Mutex<RootResolution>` — a **separate**
-mutex from the `StateStore`'s `Mutex<StateData>` described below; never hold both at once.
+mutex from the `StateStore`'s `Mutex<StateData>` described below; the locks nest one-way
+(resolution → state store) and acyclic, and `StateStore` never calls back into `LibraryRoots`.
 `resolve_now()`'s read → validate → update is a single critical section on that mutex: a
 concurrent `library_info` cannot observe a half-committed switch or overwrite a just-committed
 resolution. It holds:
 
-- `Ready { root: PathBuf }` — root canonicalized and verified to exist as a writable
-  directory.
+- `Ready { root: PathBuf, warning: Option<String> }` — root canonicalized and verified to
+  exist as a writable directory; `warning` carries a visible message when the first-run
+  state write failed and the root is only in memory for this run.
 - `Unavailable { root: PathBuf, reason: String }` — a well-formed configured root that cannot
   currently be used: missing (for example an unmounted drive or deleted folder), not a
   directory, or unreadable/unwritable. The configured path is preserved; the app never
@@ -411,7 +413,7 @@ covered by a regression test that reads the persisted root back.
 
 ### Chunk 4: Docs, changelog, and acceptance
 
-**Done 2026-12-19** (uncommitted working-tree change on `feat/save-folder-picker`): updated
+**Done 2026-12-19** (committed as `12f7744` on `feat/save-folder-picker`): updated
 `docs/book-format.md`, `docs/user/getting-started.md`, `docs/manual-test-m1.md`, `CHANGELOG.md`,
 `to_do.md` (stale backlog path wording; plan stays listed until archive), and this plan. All
 automated gates below passed; the manual matrix was not walked in the non-interactive session
@@ -483,7 +485,8 @@ Manual checks (record OS/version in the plan/PR):
 - [ ] **Cross-platform paths:** Windows drive path and UNC target switch works, symlinked
       Documents/folder canonicalizes consistently, and non-UTF-8 path surfaces an error.
 - [ ] **Upgrade from the trial build:** a `state.json` with only `lastBook` gains the persisted
-      `<Documents>/Scriptorium` root on first run, `lastBook` is preserved byte-for-byte, the old
+      `<Documents>/Scriptorium` root on first run, the `lastBook` value is preserved (the file is
+      re-serialized), the old
       app-data book still opens, and new imports land under Documents (no book moves).
 - [ ] **Choose folder while `Unavailable`:** with a configured root unmounted/deleted, Choose
       folder from the error state succeeds and the app opens new books in the new root.
