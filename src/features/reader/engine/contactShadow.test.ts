@@ -16,6 +16,31 @@ const heldDrag: Drag = { id: 1, sx: 0, sy: 0, x0: 0.9, lx: 0.9, lt: 0, vx: 0, mo
 // a GPU the tests do not have.
 const host: TurnHost = { stacks: () => {}, rest: () => {}, changed: () => {}, settled: () => {}, fade: () => {} };
 
+// The shader's own contact-shadow coefficients, read out of the generated GLSL. The test prices
+// the shadow with these rather than hand-copied numbers, so a retune that forgets the test (or
+// vice versa) fails here instead of silently drifting apart.
+function shaderShadowTerms(): {
+  lo: number; hi: number; peak: number; trough: number; scale: number;
+} {
+  // `float str=smoothstep(0.,.045,h)*mix(.64,.42,clamp(h/.9,0.,1.))` in the generated GLSL.
+  // The shader spells its numbers GLSL-style (`.045`, `0.`), and `Number` reads those as-is.
+  const term =
+    /float str=smoothstep\(([.0-9]+),([.0-9]+),h\)\*mix\(([.0-9]+),([.0-9]+),clamp\(h\/([.0-9]+),0\.,1\.\)\)/.exec(
+      fsLit(g),
+    );
+  // A renamed variable, moved whitespace, or a recomposed term throws here rather than silently
+  // parsing nothing and passing.
+  if (!term) throw new Error("the shader's contact-shadow strength term was not found");
+  const [lo, hi, peak, trough, scale] = term.slice(1, 6).map(Number);
+  return { lo, hi, peak, trough, scale };
+}
+
+/** The multiplier the shader's `leafShadow` term would apply at height `h` above the desk. */
+function shaderShadowStrength(h: number): number {
+  const { lo, hi, peak, trough, scale } = shaderShadowTerms();
+  return smooth(lo, hi, h) * (peak - (peak - trough) * Math.min(1, h / scale));
+}
+
 describe("shadowStrength", () => {
   it("keeps the shadow at full strength while the pointer holds the leaf", () => {
     // A drag and a hover peek run no settle, so `anim` is null: the leaf is under the pointer and
@@ -111,29 +136,6 @@ describe("shadowStrength", () => {
     expect(shadowStrength(T)).toBeLessThan(0.2);
     expect(shadowStrength({ anim: null })).toBe(1);
   });
-
-  // The shader's own contact-shadow coefficients, read out of the generated GLSL. The test prices
-  // the shadow with these rather than hand-copied numbers, so a retune that forgets the test (or
-  // vice versa) fails here instead of silently drifting apart.
-  function shaderShadowTerms(): {
-    lo: number; hi: number; peak: number; trough: number; scale: number;
-  } {
-    // `float str=smoothstep(0.,.045,h)*mix(.64,.42,clamp(h/.9,0.,1.))` in the generated GLSL.
-    // The shader spells its numbers GLSL-style (`.045`, `0.`), and `Number` reads those as-is.
-    const term = fsLit(g).match(
-      /float str=smoothstep\(([.0-9]+),([.0-9]+),h\)\*mix\(([.0-9]+),([.0-9]+),clamp\(h\/([.0-9]+),0\.,1\.\)\)/,
-    );
-    // A renamed variable, moved whitespace, or a recomposed term throws here rather than
-    // silently parsing nothing and passing.
-    if (!term) throw new Error("the shader's contact-shadow strength term was not found");
-    const [lo, hi, peak, trough, scale] = term.slice(1, 6).map(Number);
-    return { lo, hi, peak, trough, scale };
-  }
-
-  function shaderShadowStrength(h: number): number {
-    const { lo, hi, peak, trough, scale } = shaderShadowTerms();
-    return smooth(lo, hi, h) * (peak - (peak - trough) * Math.min(1, h / scale));
-  }
 
   it("compiles the shadow coefficients this plan tuned", () => {
     // Every constant is asserted exactly, so none of them can drift without this failing: the
