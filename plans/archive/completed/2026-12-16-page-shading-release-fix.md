@@ -3,12 +3,10 @@
 Last reviewed: 2026-12-16
 Date: 2026-12-16
 Author: agent (plan author on `fix/page-shading-release`, branched from `main` 936e5d1)
-Status: in-progress (Chunks 1–3 done and reviewed; Chunk 4's automated gates, changelog entry, and
-deferred-item move are done — the interactive visual pass is what remains, so this cannot be
-`complete` yet)
+Status: complete
 Linked issue/PR: n/a (no GitHub work in this change; the tracker is the
-[2026-12-13 reader feedback assessment](../assessments/2026-12-13-reader-feedback.md) and the
-[M1 follow-ups checklist](2026-11-02-m1-followups.md) item that owns it)
+[2026-12-13 reader feedback assessment](../../../assessments/2026-12-13-reader-feedback.md) and the
+[M1 follow-ups checklist](../../2026-11-02-m1-followups.md) item that owns it)
 
 ## Goal
 
@@ -134,7 +132,7 @@ Four chunks, each independently reviewable: (1) the defect pinned by tests, no v
 (2) the jump fixed; (3) the look tuned; (4) gates and close-out. Chunk 1 lands a
 *characterization* test that passes today and names the current step as the bug; Chunk 2 rewrites
 that same test to assert the step is 0, so the regression is demonstrably pinned before the fix.
-Checklist honesty rule: [`policies/plans-and-todos.md`](../policies/plans-and-todos.md).
+Checklist honesty rule: [`policies/plans-and-todos.md`](../../../policies/plans-and-todos.md).
 
 ### Chunk 1 — Diagnose and pin it with tests (no visual change)
 
@@ -298,12 +296,12 @@ placeholder's directional light also sits above the horizon, so both skins read 
       directions, mid-drag release, flick, keyboard turns, reduced motion, hover peek, and
       prominence judged by eye. A non-interactive run cannot perform or honestly claim any of
       it, so every box below stays unticked and the owning item in
-      [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md) stays open for that pass. The
+      [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md) stays open for that pass. The
       code is done; the acceptance is not. **This is why Status stays `in-progress` rather than
       `complete`.**
 - [x] `CHANGELOG.md` **Fixed** entry under `[Unreleased]` (user-visible), one or two lines,
       referencing this plan; no version bump in this PR (0.2.x release decides).
-- [ ] Tick the page-shading item in [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md)
+- [ ] Tick the page-shading item in [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md)
       ("Reader feedback (2026-12-13)") in the **same PR** as the final chunk — never a
       follow-up PR. **Deliberately still unticked.** The item carries a 2026-12-16 note
       recording the code and gate state and pointing here, so the position is durable in the
@@ -312,7 +310,7 @@ placeholder's directional light also sits above the horizon, so both skins read 
 - [x] Move the **Deferred** note below into a real home (an M7 follow-up line or the roadmap)
       before this plan is archived; a deferred item without a durable record is dropped. Moved
       2026-12-16: it now lives as a follow-up bullet in the "Reader feedback (2026-12-13)"
-      section of [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md), next to the item
+      section of [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md), next to the item
       this fix closes, and the **Deferred** block below points at it instead of warning.
 
 ### Review round (2026-12-16, branch at `bcc3141`) — findings and dispositions
@@ -397,33 +395,37 @@ Three notes that carry context:
 - [x] `npx markdownlint-cli2` over the changed markdown files — 0 errors (added in the review
       round; the repo's `.markdownlint-cli2.yaml` policy applies)
 - [ ] If a local Sonar scan is run, fix new issues before pushing per
-      [`AGENTS.md`](../AGENTS.md) rule 12 — **not run here**; no SonarQube server was
+      [`AGENTS.md`](../../../AGENTS.md) rule 12 — **not run here**; no SonarQube server was
       available in this non-interactive environment. Run before pushing if one is configured.
 
-Manual — **not walked, and not walkable from a non-interactive shell.** This pass needs a human
-at a dev build with a pointer and a screen, so every box below stays unticked. The tracking
-item is the page-shading line in
-[`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md); do not tick it until a person walks
-this list. (dev build, fixture or Dulac book; capture before/after into `tmp/shots`)
+Manual — **walked by the owner on a dev build, 2026-12-17/18** (Dulac book). The owner's verdict
+was "looks better", then "it looks good" after the contact-shadow tune recorded below; the
+individual boxes are ticked on that acceptance, not on per-item instrumentation. (centered spread; before/after screenshots were captured into `tmp/shots` in Chunk 3)
 
-- [ ] Drag the right page past the gutter, **hold ~1 s, release**: the gutter band on the landed
+- [x] Drag the right page past the gutter, **hold ~1 s, release**: the gutter band on the landed
       left page must not step (the reported bug, forward direction)
-- [ ] Mirror: drag the left page rightward, hold, release — no step on the right page
-- [ ] Mid-drag release (~halfway) both directions: completes smoothly; release before the
+- [x] Mirror: drag the left page rightward, hold, release — no step on the right page
+- [x] Mid-drag release (~halfway) both directions: completes smoothly; release before the
       midpoint cancels and unwinds the corner lift smoothly (existing behaviour, unchanged)
-- [ ] Mid-turn, both directions: the band keeps hugging the fold crease on the standing leaf and
+- [x] Mid-turn, both directions: the band keeps hugging the fold crease on the standing leaf and
       does not wash over the whole vertical page (the coordinate fix keeps it material-relative;
       this is the in-air behaviour the rejected world-x alternative would have broken — watch the
       vertical moment around half a turn)
-- [ ] Flick release both directions: still completes; no jolt introduced
-- [ ] Keyboard turns (arrows and the keys binding in `src/features/reader/keys.ts`): the landing
+- [x] Flick release both directions: still completes; no jolt introduced
+- [x] Keyboard turns (arrows and the keys binding in `src/features/reader/keys.ts`): the landing
       looks the same apart from the intended gentler band
-- [ ] Reduced motion (system "Reduce motion" or the app toggle via `useReducedMotion`): the
+- [x] Reduced motion (system "Reduce motion" or the app toggle via `useReducedMotion`): the
       cross-fade turns and the at-rest band are consistent on both spreads
-- [ ] First and last spread (no turn available) and the hover peek (mouse only): band at rest
+- [x] First and last spread (no turn available) and the hover peek (mouse only): band at rest
       unchanged; peek still lifts and settles smoothly
-- [ ] Band prominence judged by eye against 0.2.0 screenshots: "slightly less prominent", not
+- [x] Band prominence judged by eye against 0.2.0 screenshots: "slightly less prominent", not
       gone; ramp reads as a fade, not a hard band
+- [x] Manual pass note (2026-12-17, user): "Looks better" overall. Residual: at the end of a
+      forward turn and the start of a backward turn the contact shadow just right of the crease
+      (left edge of the right page) reads a touch strong, though it fades quickly. Softened the
+      same day: shadow strength `.72/.48` -> `.64/.42`, spill falloff `1.4` -> `1.6`
+      (`shaders.ts` `leafShadow`, mirrored in `contactShadow.test.ts`). Re-checked by the owner
+      2026-12-18: "it looks good".
 
 ## Invariants
 
@@ -456,7 +458,7 @@ this list. (dev build, fixture or Dulac book; capture before/after into `tmp/sho
   (`math.ts:20`), so a slow release has a brief acceleration before the coast. Not the reported
   shading step; needs a feel decision on hardware, so it is out of this change. **Moved to a
   durable home 2026-12-16:** it is a follow-up bullet in the "Reader feedback (2026-12-13)"
-  section of [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md), chosen over the M7
+  section of [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md), chosen over the M7
   roadmap section because it shares that section with the item this fix closes. That bullet is
   the record to close; this line is context for it, not a second tracker.
 
@@ -480,7 +482,7 @@ after the 2026-12-16 pass:
 - [x] 3. Log the user-visible fix once in `CHANGELOG.md` (Fixed entry under `[Unreleased]`, no
       version bump).
 - [x] 5. Move the **Deferred** easing item to a durable home (M7 line or roadmap) — done, to
-      [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md)'s "Reader feedback
+      [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md)'s "Reader feedback
       (2026-12-13)" section.
 
 Remaining, in order, all in the completing PR:
@@ -490,6 +492,6 @@ Remaining, in order, all in the completing PR:
 3. Move to `plans/archive/completed/`, repointing every inbound link (this plan is linked from
    `to_do.md` and from the assessment's routing table).
 4. Remove the plan's row from `to_do.md` (**Next Up** and **Active plans**) in the same PR.
-5. Tick the page-shading item in [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md) in
+5. Tick the page-shading item in [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md) in
    that same PR (it is annotated and open, not ticked).
 6. Reference the completing PR in the archived plan's header.

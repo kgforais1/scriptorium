@@ -115,7 +115,7 @@ describe("shadowStrength", () => {
   it("cuts the release-time step to a fraction of the shadow the flat leaf still casts", () => {
     // The end-to-end version of the fix, measured against the real leaf: drive a held release at
     // 60 fps, read the landing pose's `foot` on the last held frame, and price the shadow the
-    // shader would darken by (`smoothstep(0,.045,h)*mix(.72,.48,h/.9)`). The hard cut this replaces
+    // shader would darken by (`smoothstep(0,.045,h)*mix(.64,.42,h/.9)`). The hard cut this replaces
     // left the whole of it; the fade leaves the last frame's share.
     for (const nLeaf of [12, 40, 101]) {
       const b = makeBook(1.4, nLeaf);
@@ -136,7 +136,7 @@ describe("shadowStrength", () => {
       }
       for (let j = 0; j < NV; j++) {
         const h = foot[j * 4 + 2];
-        worst = Math.max(worst, smooth(0, 0.045, h) * (0.72 - 0.24 * Math.min(1, h / 0.9)));
+        worst = Math.max(worst, smooth(0, 0.045, h) * (0.64 - 0.22 * Math.min(1, h / 0.9)));
       }
       // The fixture matters: a thick book's flat leaf really does cast this much, so the bound
       // below is not satisfied by a book that casts nothing.

@@ -52,24 +52,22 @@ run on 2026-11-02. These items are the rest. Section links point at the archived
 
 ### Reader feedback (2026-12-13)
 
-- [ ] Fix the page-shading jump when the pointer is released at the end of a drag (and the
+- [x] Fix the page-shading jump when the pointer is released at the end of a drag (and the
       mirrored case on the other side of the spread); make the shading slightly less prominent
       and fade in smoothly. See the
       [feedback assessment](../assessments/2026-12-13-reader-feedback.md). The scrubber, wheel,
       page-number, zoom, library/public-mode, and text-view items are routed to M7, M5, and M2c;
       they are not additions to this plan.
-      **Update 2026-12-16:** the fix is written and its automated gates are green — Chunks 1–3
-      (tests that pin the defect, one shared shading curve, the `0.8`/`0.18` retune) plus
-      lint/typecheck/test/coverage/skin/file-size/doc-link gates are recorded in
-      [2026-12-16-page-shading-release-fix.md](2026-12-16-page-shading-release-fix.md). This
-      item stays **open**: the code is in [PR #124](https://github.com/kgforais1/scriptorium/pull/124)
-      (not merged when this note was written), and the interactive visual pass (hold-and-release both directions, mid-drag release, flick,
-      keyboard, reduced motion, peek, prominence by eye) has not been run. Tick only after a
-      human walks the plan's manual checklist on a dev build.
+      **Done 2026-12-18.** The fix merged in
+      [PR #124](https://github.com/kgforais1/scriptorium/pull/124) (one shared shading curve, one
+      distance coordinate, the `0.8`/`0.18` retune and the landing-shadow fade), and the owner
+      walked the manual visual pass on a dev build: "looks better", then "it looks good" after the
+      contact-shadow tune. Plan archived:
+      [archive/completed/2026-12-16-page-shading-release-fix.md](archive/completed/2026-12-16-page-shading-release-fix.md).
 - [ ] Follow-up (from the same fix, not from the 2026-12-13 feedback list): the release-settle
       easing starts a settle at 3x its average speed, so a slow release has a brief
       acceleration before the coast. A feel decision on hardware; see the deferred note in
-      [2026-12-16-page-shading-release-fix.md](2026-12-16-page-shading-release-fix.md).
+      [archive/completed/2026-12-16-page-shading-release-fix.md](archive/completed/2026-12-16-page-shading-release-fix.md).
 
 ### Hardening ([M0 review follow-ups](archive/completed/2026-08-23-m1-scan-viewer.md#follow-ups-from-m0-senior-reviews-2026-08-25))
 

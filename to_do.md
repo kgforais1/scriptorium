@@ -8,7 +8,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 ## Next Up (keep 3–5; pointers only — not full checklists)
 
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks; the 2026-12-13 page-shading fix now has its own plan below
-- [Page-shading release fix](plans/2026-12-16-page-shading-release-fix.md) — the reader's lit-page shading must not step when a held drag releases; also slightly less prominent with a smoother fade (2026-12-13 feedback)
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 
@@ -18,7 +17,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 |---|---|---|
 | [Product roadmap](plans/2026-08-23-product-roadmap.md) | living | M0–M8 horizon; not a task queue |
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 plus the 2026-12-13 page-shading fix |
-| [Page-shading release fix](plans/2026-12-16-page-shading-release-fix.md) | in-progress | Reader's lit-page gutter shading steps when a held drag releases; also softer with a wider fade (2026-12-13 feedback); code and gates done, the manual visual pass remains |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 
@@ -40,7 +38,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Reader interaction polish (M7)** — hide the scrubber when idle (spacebar or a faint button
   reveals it), mouse-wheel paging, clickable page numbers, and a magnifier/pinch zoom. See the
   [2026-12-13 feedback assessment](assessments/2026-12-13-reader-feedback.md). The page-shading
-  release fix is its own plan: [page-shading release fix](plans/2026-12-16-page-shading-release-fix.md).
+  release fix shipped and was accepted: [archived plan](plans/archive/completed/2026-12-16-page-shading-release-fix.md).
 - **Library home and public mode (M5)** — open on the bookshelf instead of the last book; a
   public mode that never remembers the last place; a spine-style bookshelf. Startup scan,
   inventory, and remove are already in M5. See the assessment.
