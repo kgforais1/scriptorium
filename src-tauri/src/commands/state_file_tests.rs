@@ -264,3 +264,56 @@ fn concurrent_writes_do_not_clobber_fields() {
     assert_eq!(json["libraryRoot"], root.to_str().unwrap());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cross_process_state_lock_serializes_a_switch_and_a_last_book_write() {
+    let dir = tmp("cross-process");
+    let file = dir.join("state.json");
+    let old_root = dir.join("root-old");
+    let new_root = dir.join("root-new");
+    let book = dir.join("book");
+    let store = StateStore::new(file.clone());
+    store.persist_default_root(&old_root).unwrap();
+
+    // Another app instance holds the cross-process lock while it commits a root switch.
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(state_lock_path(&file))
+        .unwrap();
+    held.lock().unwrap();
+
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let writer = store.clone();
+    let book_path = book.clone();
+    let thread = std::thread::spawn(move || {
+        done_tx.send(writer.write_last_book(&book_path)).unwrap();
+    });
+    // The book write must wait for the cross-process lock before reading state.
+    assert!(
+        done_rx
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err(),
+        "write_last_book did not wait for the cross-process lock"
+    );
+
+    // The other instance commits the new root while still holding the lock.
+    let switched = StateData {
+        last_book: None,
+        library_root: Some(new_root.to_str().unwrap().to_owned()),
+    };
+    write_state(&file, &switched).unwrap();
+    drop(held);
+
+    thread.join().unwrap();
+    done_rx
+        .recv()
+        .expect("the blocked write reports its result")
+        .unwrap();
+    let json = parse_json(&file);
+    assert_eq!(json["libraryRoot"], new_root.to_str().unwrap());
+    assert_eq!(json["lastBook"], book.to_str().unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}

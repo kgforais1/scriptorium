@@ -84,8 +84,9 @@ struct StateStoreInner {
     fail_next_repaired_write: std::sync::atomic::AtomicBool,
 }
 
-/// The managed owner of `state.json`: one mutex serializes full-document atomic writes, and
-/// corrupt state suppresses automatic `lastBook` updates.
+/// The managed owner of `state.json`: one process-local mutex and a sibling `state.json.lock`
+/// file (held across each read-modify-write) serialize full-document atomic writes across
+/// windows, and corrupt state suppresses automatic `lastBook` updates.
 #[derive(Clone)]
 pub(crate) struct StateStore {
     inner: Arc<StateStoreInner>,
@@ -109,6 +110,15 @@ pub(crate) fn validate_library_root_value(value: &str) -> Result<PathBuf, String
         return Err(format!("libraryRoot must be an absolute path: {value}"));
     }
     Ok(path)
+}
+
+/// The sibling lock file that serializes state read-modify-write transactions across app
+/// instances. `StateStore`'s mutex only serializes threads within one process; two running
+/// windows can share this file and block each other while switching the root or recording the
+/// last book.
+pub(crate) fn state_lock_path(file: &Path) -> PathBuf {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    file.with_file_name(format!("{name}.lock"))
 }
 
 fn path_to_state_string(path: &Path, what: &str) -> Result<String, BookError> {
@@ -221,6 +231,27 @@ impl StateStore {
         }
     }
 
+    /// Open and exclusively lock the sibling state lock file for one read-modify-write
+    /// transaction. The OS releases the lock if the process exits; the returned file must be
+    /// kept alive until the state write finishes.
+    fn acquire_file_lock(&self) -> Result<std::fs::File, BookError> {
+        let path = state_lock_path(&self.inner.file);
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| io_error(parent, &e))?;
+            }
+        }
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(|e| io_error(&path, &e))?;
+        file.lock().map_err(|e| io_error(&path, &e))?;
+        Ok(file)
+    }
+
     /// Read and classify the state file. Re-reads disk each call so external repairs or
     /// corruption are seen without a restart.
     pub(crate) fn snapshot(&self) -> StateSnapshot {
@@ -268,6 +299,7 @@ impl StateStore {
     /// store is corrupt the update is logged and suppressed, leaving the file byte-identical.
     pub(crate) fn write_last_book(&self, book: &Path) -> Result<(), BookError> {
         let mut state = lock_state(&self.inner.state);
+        let _file_lock = self.acquire_file_lock()?;
         refresh(&self.inner.file, &mut state);
         if let StoreMode::Corrupt(reason) = &state.mode {
             eprintln!(
@@ -297,6 +329,13 @@ impl StateStore {
         validate_library_root_value(&root_string)
             .map_err(|reason| BookError::LibraryConfig { reason })?;
         let mut state = lock_state(&self.inner.state);
+        let _file_lock = match self.acquire_file_lock() {
+            Ok(lock) => lock,
+            Err(error) => {
+                state.memoized_default = Some(root.to_path_buf());
+                return Err(error);
+            }
+        };
         refresh(&self.inner.file, &mut state);
         if let StoreMode::Corrupt(reason) = &state.mode {
             return Err(BookError::LibraryConfig {
@@ -335,6 +374,7 @@ impl StateStore {
         validate_library_root_value(&root_string)
             .map_err(|reason| BookError::LibraryConfig { reason })?;
         let mut state = lock_state(&self.inner.state);
+        let _file_lock = self.acquire_file_lock()?;
         refresh(&self.inner.file, &mut state);
         if let StoreMode::Corrupt(reason) = &state.mode {
             return Err(BookError::LibraryConfig {
@@ -358,6 +398,7 @@ impl StateStore {
         validate_library_root_value(&root_string)
             .map_err(|reason| BookError::LibraryConfig { reason })?;
         let mut state = lock_state(&self.inner.state);
+        let _file_lock = self.acquire_file_lock()?;
         refresh(&self.inner.file, &mut state);
         let mut next = match &state.mode {
             StoreMode::Corrupt(_) => StateData::default(),
@@ -396,6 +437,7 @@ impl StateStore {
     /// written.
     pub(crate) fn backup_corrupt(&self) -> Result<PathBuf, BookError> {
         let _state = lock_state(&self.inner.state);
+        let _file_lock = self.acquire_file_lock()?;
         let bytes = std::fs::read(&self.inner.file).map_err(|e| io_error(&self.inner.file, &e))?;
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let name = self

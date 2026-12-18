@@ -318,6 +318,8 @@ fn canonical_target_or_remembered(configured: &Path) -> PathBuf {
 }
 
 fn prepare_default_dir(candidate: &Path) -> Result<PathBuf, String> {
+    reject_book_package(candidate)?;
+    reject_package_in_existing_ancestor(candidate)?;
     std::fs::create_dir_all(candidate)
         .map_err(|e| format!("could not create {}: {e}", candidate.display()))?;
     let canonical = candidate
@@ -327,8 +329,62 @@ fn prepare_default_dir(candidate: &Path) -> Result<PathBuf, String> {
     if simplified.to_str().is_none() {
         return Err(format!("{} is not valid UTF-8", simplified.display()));
     }
+    reject_book_package(&simplified)?;
     verify_usable_dir(&simplified)?;
     Ok(simplified)
+}
+
+/// Refuse a default root that is itself a book package or lies inside one; creating books
+/// inside an existing package would make moving or backing up that book carry unrelated books.
+fn reject_book_package(candidate: &Path) -> Result<(), String> {
+    match book_package_containing(candidate) {
+        Some(package) => Err(package_error(candidate, &package)),
+        None => Ok(()),
+    }
+}
+
+/// Check the canonicalized deepest existing ancestor before creating anything. This catches a
+/// symlink chain from `candidate` into a subdirectory of a book package, where checking the
+/// lexical candidate would miss the package until after `create_dir_all` made a directory.
+fn reject_package_in_existing_ancestor(candidate: &Path) -> Result<(), String> {
+    let mut cursor = candidate.to_path_buf();
+    while !cursor.exists() {
+        if !cursor.pop() {
+            return Ok(());
+        }
+    }
+    let canonical = cursor
+        .canonicalize()
+        .map_err(|e| format!("could not resolve {}: {e}", cursor.display()))?;
+    let simplified = dunce::simplified(&canonical).to_path_buf();
+    match book_package_containing(&simplified) {
+        Some(package) => Err(package_error(candidate, &package)),
+        None => Ok(()),
+    }
+}
+
+fn package_error(candidate: &Path, package: &Path) -> String {
+    if package == candidate {
+        format!(
+            "{} is a book package; choose a different folder for new books",
+            candidate.display()
+        )
+    } else {
+        format!(
+            "{} is inside the book package {}; choose a different folder for new books",
+            candidate.display(),
+            package.display()
+        )
+    }
+}
+
+/// The nearest directory at or above `path` that holds a `meta.json`, following symlinks.
+/// Shared by the switch target check and the default-folder check so neither accepts a book
+/// package or a folder inside one as the library root.
+pub(crate) fn book_package_containing(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .find(|dir| dir.join("meta.json").is_file())
+        .map(Path::to_path_buf)
 }
 
 pub(crate) fn verify_usable_dir(path: &Path) -> Result<(), String> {

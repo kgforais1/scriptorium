@@ -5,7 +5,9 @@
 //! pure bodies take `&LibraryRoots` so they are testable without a Tauri runtime.
 
 use super::blocking;
-use super::library_root::{verify_usable_dir, LibraryRoots, RootResolution};
+use super::library_root::{
+    book_package_containing, verify_usable_dir, LibraryRoots, RootResolution,
+};
 use crate::library::command_error::CommandError;
 use crate::library::BookError;
 use serde::Serialize;
@@ -182,14 +184,6 @@ fn validate_switch_target(folder: &Path) -> Result<PathBuf, BookError> {
         reason,
     })?;
     Ok(canonical)
-}
-
-/// The nearest directory at or above `canonical` that holds a `meta.json`.
-fn book_package_containing(canonical: &Path) -> Option<PathBuf> {
-    canonical
-        .ancestors()
-        .find(|dir| dir.join("meta.json").is_file())
-        .map(Path::to_path_buf)
 }
 
 #[cfg(test)]

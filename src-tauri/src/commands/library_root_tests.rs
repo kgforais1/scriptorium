@@ -61,44 +61,6 @@ fn make_roots(store: StateStore, documents: Option<PathBuf>, app_data: PathBuf) 
 }
 
 #[test]
-fn first_run_creates_persists_and_reresolves_the_default_root() {
-    let t = Tmp::new("first-run");
-    let docs = t.dir("Documents");
-    let app_data = t.dir("app-data");
-    let state_file = app_data.join("state.json");
-    let store = StateStore::new(state_file.clone());
-    let roots = make_roots(store, Some(docs.clone()), app_data.clone());
-    let expected = canon(&docs).join("Scriptorium");
-    assert_eq!(
-        roots.resolve_now(),
-        RootResolution::Ready {
-            root: expected.clone(),
-            warning: None
-        }
-    );
-    assert!(expected.is_dir());
-    let json = read_json(&state_file);
-    assert_eq!(json["libraryRoot"], expected.to_str().unwrap());
-    assert!(json.get("lastBook").is_none());
-    assert!(!app_data.join("books").exists());
-    let bytes = std::fs::read(&state_file).unwrap();
-    assert_eq!(
-        roots.resolve_now(),
-        RootResolution::Ready {
-            root: expected.clone(),
-            warning: None
-        }
-    );
-    assert_eq!(std::fs::read(&state_file).unwrap(), bytes);
-    assert_eq!(
-        roots.ready_snapshot(),
-        Some(expected.clone()),
-        "snapshot is the canonical ready root"
-    );
-    assert_eq!(ready_resolution(roots.current()), Ok(expected));
-}
-
-#[test]
 fn missing_or_unusable_documents_falls_back_to_app_data_books() {
     let t = Tmp::new("fallback-none");
     let app_data = t.dir("app-data");
@@ -598,3 +560,6 @@ fn fresh_ready_root_refuses_deleted_configured_root_without_recreating_it() {
         "the deleted configured root is not recreated"
     );
 }
+
+#[path = "library_root_tests/default_package.rs"]
+mod default_package;
