@@ -1,6 +1,6 @@
 # Manual test: M1 (create, open, and read a book in the flipbook reader)
 
-Last reviewed: 2026-10-30
+Last reviewed: 2026-12-19
 
 This script checks what the automated tests cannot. Run it once on a reference machine
 before M1 is called done. Tick each box as you go. Record the run in the Results table at
@@ -18,19 +18,28 @@ the asset scope.
 
 ## Where books live
 
-The app copies each new book into its library folder. The folder name is the book id.
+The app copies each new book into its library folder. The folder name is the book id. The
+library folder is user-selectable: on first run it defaults to `Scriptorium` in your Documents
+folder (usually `~/Documents/Scriptorium/` on macOS and Linux; on Windows, `Scriptorium` in
+your Documents folder, which may be redirected by OneDrive), and it falls back to the app-data
+folder below when Documents cannot be used.
+The home screen shows the current folder and a **Change…** button; changing it affects new
+imports only and moves no books.
 
-The `dev.scriptorium.app` in these paths is the app's **bundle identifier**
+The `dev.scriptorium.app` in the fallback paths is the app's **bundle identifier**
 (`identifier` in `src-tauri/tauri.conf.json`) — not the product name, so nothing named "Scriptorium"
 appears in these folders.
 
-| OS | Library folder |
+| OS | Fallback library folder |
 |---|---|
 | macOS | `~/Library/Application Support/dev.scriptorium.app/books/` |
 | Windows | `%APPDATA%\dev.scriptorium.app\books\` |
 | Linux | `~/.local/share/dev.scriptorium.app/books/` |
 
-The last opened book is remembered in `state.json`, one level above `books/`.
+`state.json` lives in the app-data folder (`dev.scriptorium.app`), for example
+`~/Library/Application Support/dev.scriptorium.app/state.json` on macOS, beside the fallback
+`books/` folder when one exists — not next to a chosen library folder. It records the library
+root (`libraryRoot`) and the absolute path of the last opened book (`lastBook`).
 
 ## 1. Setup
 
@@ -44,8 +53,11 @@ The last opened book is remembered in `state.json`, one level above `books/`.
 - [ ] Note which folder you will use as the scans folder. The fixture's own `pages/` folder
   works: `tmp/fixtures/fixture-book/pages`. The `fixture-book` folder itself is a finished
   package, so Open… loads it without a confirm dialog.
-- [ ] Start with an empty library. Move any existing folders out of the `books/` folder shown
-  above, and delete `state.json` next to it. Expected: the first launch shows the home screen.
+- [ ] Start with an empty library. Move any existing folders out of the current library folder
+  (shown on the home screen; by default `~/Documents/Scriptorium/`), and delete `state.json` in
+  the app-data folder shown above. Expected: the first launch shows the home screen and recreates
+  `~/Documents/Scriptorium/` as the library folder (or the fallback when Documents is
+  unavailable).
 
 ## 2. Create a book from scans
 
@@ -272,11 +284,15 @@ the Results table. Compare it with the `csp` block in `tauri.conf.json`.
 ### Moved library (A6)
 
 - [ ] Open a book, go to pages 6–7, and wait 3 seconds. Quit the app.
-- [ ] Move the whole library folder (the one that holds `books/` and `state.json`) to another
-  place, and note where the app expects it. If the app cannot be pointed at the new place, copy
-  one book package to another folder instead.
-- [ ] Open the moved package with **Open…**. Expected: it opens on pages 6–7. Progress is a
-  scan index inside `meta.json`, so it follows the folder.
+- [ ] Move the whole library folder (the folder shown on the home screen) to another place.
+  `state.json` stays in the app-data folder and keeps the old absolute `lastBook` path. Relaunch.
+  Expected: the app starts on the home screen, reports the library folder as unavailable with its
+  remembered path, and does not recreate or re-default it. Restore the original folder and click
+  **Retry**; expected: the library returns to ready. Alternatively use **Change…** to choose the
+  book folder's new place — that switch refreshes the home screen to ready on its own, so **Retry**
+  is only needed on the restore path.
+- [ ] Copy one book package to another folder and open it with **Open…**. Expected: it opens on
+  pages 6–7. Progress is a scan index inside `meta.json`, so it follows the folder.
 
 ### Measurements (A9)
 

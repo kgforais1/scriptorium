@@ -3,8 +3,9 @@
 Last reviewed: 2026-12-19
 Date: 2026-12-19
 Author: opencode (plan author)
-Status: draft
+Status: in-progress (manual acceptance pending owner walk)
 Linked issue/PR: n/a
+Manual acceptance: pending owner walk of the Verification manual matrix below; all functional chunks and automated gates are done.
 
 > Dates use **2026-12-19** throughout, matching the plan filename (America/New_York; the
 > environment clock read 2026-12-18 UTC). `Date` and `Last reviewed` are consistent.
@@ -410,6 +411,13 @@ covered by a regression test that reads the persisted root back.
 
 ### Chunk 4: Docs, changelog, and acceptance
 
+**Done 2026-12-19** (uncommitted working-tree change on `feat/save-folder-picker`): updated
+`docs/book-format.md`, `docs/user/getting-started.md`, `docs/manual-test-m1.md`, `CHANGELOG.md`,
+`to_do.md` (stale backlog path wording; plan stays listed until archive), and this plan. All
+automated gates below passed; the manual matrix was not walked in the non-interactive session
+and remains for the owner. The plan is not archived yet — archiving and removing it from
+`to_do.md` belong in the completing PR after the owner's manual pass.
+
 - **Files:** `docs/book-format.md`, `docs/user/getting-started.md`,
   `docs/manual-test-m1.md`, `CHANGELOG.md`, `to_do.md`,
   `plans/2026-12-19-save-folder-picker.md`.
@@ -430,20 +438,26 @@ covered by a regression test that reads the persisted root back.
 
 Automated (must pass before each chunk is reviewable, and all before completion):
 
-- [ ] `cd src-tauri && cargo fmt --check`
-- [ ] `cd src-tauri && cargo clippy --all-targets -- -D warnings`
-- [ ] `cd src-tauri && cargo test`
-- [ ] `pnpm lint`
-- [ ] `pnpm typecheck`
-- [ ] `pnpm test`
-- [ ] `pnpm skin:check` and `pnpm skin:lint` (mandatory: Chunk 3 changes `home.css`)
-- [ ] `python3 hooks/scripts/check_file_size.py <changed files>`
-- [ ] `python3 ci/scripts/check_doc_links.py`
-- [ ] `python3 hooks/scripts/check_doc_freshness.py <changed markdown>` (or via pre-commit)
-- [ ] `python3 hooks/scripts/check_todo_limits.py to_do.md` and
+- [x] `cd src-tauri && cargo fmt --check`
+- [x] `cd src-tauri && cargo clippy --all-targets -- -D warnings`
+- [x] `cd src-tauri && cargo test`
+- [x] `pnpm lint`
+- [x] `pnpm typecheck`
+- [x] `pnpm test`
+- [x] `pnpm skin:check` and `pnpm skin:lint` (mandatory: Chunk 3 changes `home.css`)
+- [x] `python3 hooks/scripts/check_file_size.py <changed files>`
+- [x] `python3 ci/scripts/check_doc_links.py` (run with `--internal-only --strict` on the changed markdown and on all tracked markdown; the unscoped run also flags pre-existing broken links in gitignored `.context/`, `tmp/`, `src-tauri/target/`, and `.venv/`)
+- [x] `python3 hooks/scripts/check_doc_freshness.py <changed markdown>` (or via pre-commit)
+- [x] `python3 hooks/scripts/check_todo_limits.py to_do.md` and
       `python3 hooks/scripts/check_todo_plan_sync.py to_do.md` (Next Up 3–5, Active linked)
 
 Manual checks (record OS/version in the plan/PR):
+
+> **Pending owner acceptance.** None of the manual checks below have been run or ticked. They
+> need a real GUI/hardware session (including macOS, Windows, and Linux where available), which
+> this non-interactive implementation session cannot perform. They are tracked here in this
+> plan; the owner must walk them before the completing PR archives the plan and removes it from
+> `to_do.md`.
 
 - [ ] **Fresh install, first run, each OS (macOS, Windows, Linux if available):** with
       `state.json` absent, app starts with root `<Documents>/Scriptorium`, creates it, imports

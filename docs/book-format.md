@@ -1,6 +1,6 @@
 # Scriptorium book package format
 
-Last reviewed: 2026-12-14
+Last reviewed: 2026-12-19
 
 Normative spec for a Scriptorium **book package** (formatVersion 2; formatVersion 1 is still read). A package is a
 self-contained directory that the app can open, verify, and re-locate on disk without
@@ -102,6 +102,15 @@ path). Page `file` values MUST be package-relative, use forward slashes only, an
 contain `.` or `..` path segments or null bytes (enforced in the schema and in Rust
 `BookMeta::validate`). A package directory can be moved or copied to another machine and
 still load.
+
+**Library root and remembered state:** the library root used for new imports is
+user-selectable. On first run the app resolves `<Documents>/Scriptorium`, falling back to
+`<app-data>/books` when Documents cannot be used. The chosen canonical root is stored as the
+absolute `libraryRoot` in `state.json` under the app-data directory, beside the absolute
+package path of the last opened book (`lastBook`). Changing the root moves no files: packages
+already on disk stay at their absolute paths and keep opening and saving there; the new root
+applies only to the next import. Neither `libraryRoot` nor `lastBook` belongs inside a
+package.
 
 ## meta.json fields (formatVersion 2)
 
@@ -238,9 +247,10 @@ Windows-reserved device-name segments and case-insensitive collisions across pag
 
 ## Ingest rules
 
-Each ingest copies source page images into a new package under the library root
-(`<app-data>/books/`). The rules below are load-bearing; the error names are what the
-ingest pipeline returns on failure.
+Each ingest copies source page images into a new package under the current library root — a
+user-selectable folder that defaults to `<Documents>/Scriptorium` and falls back to
+`<app-data>/books` when Documents cannot be used. The rules below are load-bearing; the error
+names are what the ingest pipeline returns on failure.
 
 | Rule | Behavior on violation | Error |
 |---|---|---|

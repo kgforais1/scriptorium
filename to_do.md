@@ -10,7 +10,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
-- [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root with migration (draft)
+- [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
 
 ## Active plans
 
@@ -20,7 +20,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
-| [Save folder picker](plans/2026-12-19-save-folder-picker.md) | draft | user-selectable library root (Documents default, migration, remembered in `state.json`) |
+| [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 
 ## Unplanned / small
 
@@ -71,8 +71,9 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   their OCR text? where?", and the answer has no user-facing home. It is developer-documented
   ([`docs/book-format.md`](docs/book-format.md) for the package layout, including `ocr/`) but
   never stated for users. Add: (a) a short help block on the **Open book** page when no book is
-  loaded — the app *copies* each new book into a folder under the app data directory
-  (`~/Library/Application Support/dev.scriptorium.app/books/`,
+  loaded — the app *copies* each new book into a folder under the user-selectable library root
+  (by default `<Documents>/Scriptorium`; falling back to the app data directory's `books/`:
+  `~/Library/Application Support/dev.scriptorium.app/books/`,
   `%APPDATA%\dev.scriptorium.app\books\`, `~/.local/share/dev.scriptorium.app/books/`), and the
   folder keeps everything, the recognised text under `ocr/` included, so it survives the app being
   reinstalled and needs no OCR re-run. Moving a book between machines as a single file is the
