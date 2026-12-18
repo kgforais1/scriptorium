@@ -66,6 +66,16 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Grey+alpha JPEG 2000 fixture** — the transparency refusal test depends on macOS `sips`
   writing two components. Generate a two-component JP2 in-test (or check in a tiny fixture)
   so it runs on every OS. From CodeRabbit on PR #65.
+- **Document where books (and their OCR text) are kept** — asked by the owner 2026-12-18: "do books get saved with
+  their OCR text? where?", and the answer has no user-facing home. It is developer-documented
+  (`[docs/book-format.md`](docs/book-format.md) for the package layout, including `ocr/`) but
+  never stated for users. Add: (a) a short help block on the **Open book** page when no book is
+  loaded — every book is a folder under the app data directory (`~/Library/Application
+  Support/<bundle-id>/books/`, `%APPDATA%\<bundle-id>\books\`, `~/.local/share/<bundle-id>/books/`),
+  the recognised text is stored inside that folder under `ocr/`, so it travels with the book's
+  exported `.n` package and needs no re-run; (b) a sentence or two in the repo README pointing at
+  [`docs/book-format.md`](docs/book-format.md). Do not let the in-app text drift from the
+  developer doc.
 
 - **Better in-app menu** — replace the current menu with a clearer, fuller in-app menu.
 - **Book home screen** — when a book is open, its home screen should look better, for example a
