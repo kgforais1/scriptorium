@@ -7,7 +7,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 
 ## Next Up (keep 3–5; pointers only — not full checklists)
 
-- [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks; the 2026-12-13 page-shading fix now has its own plan below
+- [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0 (the 2026-12-13 page-shading fix is done and archived)
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 

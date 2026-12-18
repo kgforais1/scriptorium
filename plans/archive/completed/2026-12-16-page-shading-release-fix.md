@@ -290,23 +290,19 @@ placeholder's directional light also sits above the horizon, so both skins read 
 - [x] Automated gates (below) green on the implementation branch; file-size hook run over the
       changed files. Run 2026-12-16 at `0cb9b6f` and re-run in the working tree after the review
       round's code changes; every gate is green — see **Gate results** in Verification.
-- [ ] Manual visual checklist (below) walked on the packaged-app-equivalent build (dev build is
-      fine; CSP and asset scope are unaffected). **NOT RUN — this is what is left.** The
-      checklist needs a human with a pointer on a dev build: hold-and-release in both
-      directions, mid-drag release, flick, keyboard turns, reduced motion, hover peek, and
-      prominence judged by eye. A non-interactive run cannot perform or honestly claim any of
-      it, so every box below stays unticked and the owning item in
-      [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md) stays open for that pass. The
-      code is done; the acceptance is not. **This is why Status stays `in-progress` rather than
-      `complete`.**
+- [x] Manual visual checklist (below) walked on the packaged-app-equivalent build (dev build is
+      fine; CSP and asset scope are unaffected). **Run by the owner 2026-12-17/18** on a dev
+      build (Dulac book): the shaded-crease residual found in the first pass ("looks better") was
+      tuned out and the pass was accepted with "it looks good" — see the manual-pass note below
+      and PR #125. Until then this box was honestly left unticked, because a non-interactive run
+      cannot perform or claim the acceptance; that is the record of how it closed, not the
+      position it still needs to hold.
 - [x] `CHANGELOG.md` **Fixed** entry under `[Unreleased]` (user-visible), one or two lines,
       referencing this plan; no version bump in this PR (0.2.x release decides).
-- [ ] Tick the page-shading item in [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md)
+- [x] Tick the page-shading item in [`2026-11-02-m1-followups.md`](../../2026-11-02-m1-followups.md)
       ("Reader feedback (2026-12-13)") in the **same PR** as the final chunk — never a
-      follow-up PR. **Deliberately still unticked.** The item carries a 2026-12-16 note
-      recording the code and gate state and pointing here, so the position is durable in the
-      tracker; it flips to `[x]` in the PR that walks the manual checklist, not before. Ticking
-      it here would report an acceptance pass nobody has performed.
+      follow-up PR. Ticked in PR #125, the PR that walked the manual checklist and closed the plan;
+      the item's note records the merge (#124), the acceptance, and the archive.
 - [x] Move the **Deferred** note below into a real home (an M7 follow-up line or the roadmap)
       before this plan is archived; a deferred item without a durable record is dropped. Moved
       2026-12-16: it now lives as a follow-up bullet in the "Reader feedback (2026-12-13)"
@@ -398,9 +394,10 @@ Three notes that carry context:
       [`AGENTS.md`](../../../AGENTS.md) rule 12 — **not run here**; no SonarQube server was
       available in this non-interactive environment. Run before pushing if one is configured.
 
-Manual — **walked by the owner on a dev build, 2026-12-17/18** (Dulac book). The owner's verdict
-was "looks better", then "it looks good" after the contact-shadow tune recorded below; the
-individual boxes are ticked on that acceptance, not on per-item instrumentation. (centered spread; before/after screenshots were captured into `tmp/shots` in Chunk 3)
+Manual — **walked by the owner on a dev build, 2026-12-17/18** (Dulac book), and closed the plan:
+the verdict was "looks better", then "it looks good" after the contact-shadow tune recorded
+below (both quoted verbatim in the note). The individual boxes are ticked on that acceptance,
+not on per-item instrumentation; the intermediate "looks better" pass is what produced the tune. (centered spread; before/after screenshots were captured into `tmp/shots` in Chunk 3)
 
 - [x] Drag the right page past the gutter, **hold ~1 s, release**: the gutter band on the landed
       left page must not step (the reported bug, forward direction)

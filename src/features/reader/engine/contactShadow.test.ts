@@ -112,10 +112,32 @@ describe("shadowStrength", () => {
     expect(shadowStrength({ anim: null })).toBe(1);
   });
 
+// The shader's own contact-shadow coefficients, read out of the generated GLSL. The test prices
+// the shadow with these rather than a hand-copied `.64`/`.42`, so a retune that forgets the test
+// (or vice versa) fails here instead of silently drifting apart.
+function shaderShadowStrength(h: number): number {
+  // `float str=smoothstep(0.,.045,h)*mix(.64,.42,clamp(h/.9,0.,1.))` in the generated GLSL.
+  const term = fsLit(g).match(
+    /float str=smoothstep\([^)]*\)\*mix\(([0-9.]+),([0-9.]+),clamp\(h\/([0-9.]+),0\.,1\.\)\)/,
+  );
+  if (!term) throw new Error("the shader's contact-shadow strength term was not found");
+  const [peak, trough, scale] = [Number(term[1]), Number(term[2]), Number(term[3])];
+  return smooth(0, 0.045, h) * (peak - (peak - trough) * Math.min(1, h / scale));
+}
+
+  it("prices the shadow with the coefficients the shader actually compiles", () => {
+    // Tuned from `.72/.48` in PR #125; a retune that misses this test fails here.
+    expect(shaderShadowStrength(0.045)).toBeLessThan(0.65);
+    expect(shaderShadowStrength(0.045)).toBeGreaterThan(0.55);
+    expect(shaderShadowStrength(0)).toBe(0);
+    expect(shaderShadowStrength(1)).toBeLessThan(shaderShadowStrength(0.05));
+  });
+
   it("cuts the release-time step to a fraction of the shadow the flat leaf still casts", () => {
     // The end-to-end version of the fix, measured against the real leaf: drive a held release at
     // 60 fps, read the landing pose's `foot` on the last held frame, and price the shadow the
-    // shader would darken by (`smoothstep(0,.045,h)*mix(.64,.42,h/.9)`). The hard cut this replaces
+    // shader would darken by (`smoothstep(0,.045,h)*mix(.64,.42,h/.9)`, read from the generated
+    // GLSL by `shaderShadowStrength` above, not hand-copied). The hard cut this replaces
     // left the whole of it; the fade leaves the last frame's share.
     for (const nLeaf of [12, 40, 101]) {
       const b = makeBook(1.4, nLeaf);
@@ -134,10 +156,7 @@ describe("shadowStrength", () => {
         strength = shadowStrength(now);
         updateLeaf(b, now, V, foot);
       }
-      for (let j = 0; j < NV; j++) {
-        const h = foot[j * 4 + 2];
-        worst = Math.max(worst, smooth(0, 0.045, h) * (0.64 - 0.22 * Math.min(1, h / 0.9)));
-      }
+      for (let j = 0; j < NV; j++) worst = Math.max(worst, shaderShadowStrength(foot[j * 4 + 2]));
       // The fixture matters: a thick book's flat leaf really does cast this much, so the bound
       // below is not satisfied by a book that casts nothing.
       expect(worst).toBeGreaterThan(0.05);
