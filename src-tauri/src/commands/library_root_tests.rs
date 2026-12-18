@@ -93,7 +93,7 @@ fn first_run_creates_persists_and_reresolves_the_default_root() {
         Some(expected.clone()),
         "snapshot is the canonical ready root"
     );
-    assert_eq!(roots.ready_root(), Ok(expected));
+    assert_eq!(ready_resolution(roots.current()), Ok(expected));
 }
 
 #[test]
@@ -441,6 +441,18 @@ fn symlinked_configured_root_resolves_to_canonical_target() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn non_utf8_canonical_root_is_config_error() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+    let bad = PathBuf::from(OsString::from_vec(b"/tmp/bad-\xff-root".to_vec()));
+    match classify_canonical_root(bad) {
+        RootResolution::ConfigError { reason } => assert!(reason.contains("UTF-8"), "{reason}"),
+        other => panic!("expected ConfigError, got {other:?}"),
+    }
+}
+
 #[test]
 fn ready_accessor_maps_unavailable_and_config_errors() {
     let t = Tmp::new("accessor-errors");
@@ -451,7 +463,7 @@ fn ready_accessor_maps_unavailable_and_config_errors() {
     let store = StateStore::new(state_file.clone());
     let roots = make_roots(store, Some(docs), app_data.clone());
     assert!(matches!(
-        roots.ready_root(),
+        ready_resolution(roots.current()),
         Err(crate::library::BookError::LibraryConfig { .. })
     ));
     assert_eq!(roots.ready_snapshot(), None);
@@ -461,7 +473,7 @@ fn ready_accessor_maps_unavailable_and_config_errors() {
     let store = StateStore::new(state_file);
     let roots = make_roots(store, None, app_data);
     assert!(matches!(
-        roots.ready_root(),
+        ready_resolution(roots.current()),
         Err(crate::library::BookError::LibraryUnavailable { .. })
     ));
     assert_eq!(roots.ready_snapshot(), None);

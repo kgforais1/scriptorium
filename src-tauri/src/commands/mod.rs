@@ -5,6 +5,7 @@
 //! (progress events) and [`view`] (what the webview receives). Each command runs its file
 //! work in `spawn_blocking`, and the session lock is never held across an `.await`.
 
+pub(crate) mod library_cmd;
 pub(crate) mod library_root;
 pub(crate) mod ocr;
 pub(crate) mod session;
@@ -441,18 +442,28 @@ fn save_in(
     }
 }
 
+/// Reopen the best book for `store` with `open`, returning `None` when there is no record or
+/// the recorded book no longer opens. The home screen is the fallback, but the reason is
+/// logged. The opener is a closure so the fallback is testable without a Tauri runtime.
+fn reopen_last_book<T>(
+    store: &StateStore,
+    open: impl FnOnce(&Path) -> Result<T, CommandError>,
+) -> Option<T> {
+    let root = store.read_last_book()?;
+    open(&root)
+        .inspect_err(|e| eprintln!("could not reopen {}: {}", root.display(), e.message))
+        .ok()
+}
+
 /// Reopen the book recorded in `state.json`. Returns `None`, never an error, when there is
 /// no such record or the book no longer loads.
 #[tauri::command]
 pub async fn last_book(app: AppHandle) -> Result<Option<BookView>, CommandError> {
     blocking(move || {
-        let Some(root) = app.state::<StateStore>().read_last_book() else {
-            return Ok(None);
-        };
-        // The home screen is the fallback, but say why the book did not reopen.
-        Ok(open_and_register(&app, &root)
-            .inspect_err(|e| eprintln!("could not reopen {}: {}", root.display(), e.message))
-            .ok())
+        let store = app.state::<StateStore>();
+        Ok(reopen_last_book(&store, |root| {
+            open_and_register(&app, root)
+        }))
     })
     .await
 }

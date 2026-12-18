@@ -75,6 +75,9 @@ struct StoreState {
 struct StateStoreInner {
     file: PathBuf,
     state: Mutex<StoreState>,
+    /// Test seam: make the next corrupt-state repair fail after its backup.
+    #[cfg(test)]
+    fail_next_repaired_write: std::sync::atomic::AtomicBool,
 }
 
 /// The managed owner of `state.json`: one mutex serializes full-document atomic writes, and
@@ -208,6 +211,8 @@ impl StateStore {
             inner: Arc::new(StateStoreInner {
                 file,
                 state: Mutex::new(state),
+                #[cfg(test)]
+                fail_next_repaired_write: std::sync::atomic::AtomicBool::new(false),
             }),
         }
     }
@@ -311,7 +316,6 @@ impl StateStore {
     }
 
     /// Atomically write a new `libraryRoot`, preserving `lastBook`, on a writable document.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn write_library_root_preserving_last_book(
         &self,
         root: &Path,
@@ -334,11 +338,51 @@ impl StateStore {
         Ok(())
     }
 
+    /// Atomically write a new `libraryRoot` after the corrupt document has been backed up.
+    /// When the document is still corrupt, the repaired document has no `lastBook` because the
+    /// old one was unreadable; otherwise any valid `lastBook` currently on disk is preserved.
+    /// The store becomes writable again after the write succeeds.
+    pub(crate) fn write_repaired_library_root(&self, root: &Path) -> Result<(), BookError> {
+        let root_string = path_to_state_string(root, "library root")?;
+        validate_library_root_value(&root_string)
+            .map_err(|reason| BookError::LibraryConfig { reason })?;
+        let mut state = lock_state(&self.inner.state);
+        refresh(&self.inner.file, &mut state);
+        let mut next = match &state.mode {
+            StoreMode::Corrupt(_) => StateData::default(),
+            StoreMode::Writable => state.data.clone(),
+        };
+        next.library_root = Some(root_string);
+        #[cfg(test)]
+        if self
+            .inner
+            .fail_next_repaired_write
+            .swap(false, Ordering::SeqCst)
+        {
+            return Err(BookError::UnreadableFile {
+                file: self.inner.file.clone(),
+                reason: "injected state write failure".into(),
+            });
+        }
+        write_state(&self.inner.file, &next)?;
+        state.data = next;
+        state.mode = StoreMode::Writable;
+        state.memoized_default = None;
+        Ok(())
+    }
+
+    /// Test seam: make the next repaired-root write fail after any corrupt backup.
+    #[cfg(test)]
+    pub(crate) fn fail_next_repaired_write(&self) {
+        self.inner
+            .fail_next_repaired_write
+            .store(true, Ordering::SeqCst);
+    }
+
     /// Copy the original state file bytes to a unique sibling
     /// `state.json.corrupt-<unix-timestamp>-<pid>-<counter>`. Refuses to overwrite an existing
     /// name and returns an error without modifying the original if the backup cannot be
     /// written.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn backup_corrupt(&self) -> Result<PathBuf, BookError> {
         let _state = lock_state(&self.inner.state);
         let bytes = std::fs::read(&self.inner.file).map_err(|e| io_error(&self.inner.file, &e))?;

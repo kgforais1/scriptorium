@@ -102,16 +102,33 @@ impl LibraryRoots {
         }
     }
 
-    /// The ready root snapshot, or the matching `LibraryUnavailable`/`LibraryConfig` error.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn ready_root(&self) -> Result<PathBuf, BookError> {
-        ready_resolution(self.current())
-    }
-
     /// Re-resolve the root and return a ready snapshot, refusing a configured root that has
     /// disappeared instead of using a stale startup resolution.
     pub(crate) fn resolve_ready_root(&self) -> Result<PathBuf, BookError> {
         ready_resolution(self.resolve_now())
+    }
+
+    /// Atomically switch the configured library root from any resolution state (backing up a
+    /// corrupt state file first). Holds the resolution mutex across the backup, the state write
+    /// and the in-memory update so a concurrent `resolve_now` cannot observe or overwrite a
+    /// half-committed switch. On any failure the previous resolution is left untouched.
+    pub(crate) fn switch_root(&self, canonical: &Path) -> Result<(), BookError> {
+        let mut guard = lock_resolution(&self.resolution);
+        match self.store.snapshot() {
+            StateSnapshot::Corrupt { .. } => {
+                self.store.backup_corrupt()?;
+                self.store.write_repaired_library_root(canonical)?;
+            }
+            StateSnapshot::Valid { .. } => {
+                self.store
+                    .write_library_root_preserving_last_book(canonical)?;
+            }
+        }
+        *guard = RootResolution::Ready {
+            root: canonical.to_path_buf(),
+        };
+        self.resolved.store(true, Ordering::Release);
+        Ok(())
     }
 
     fn resolve_locked(&self) -> RootResolution {
@@ -146,8 +163,12 @@ impl LibraryRoots {
                     "the app-data books folder ({}) could not be used: {reason}",
                     fallback.display()
                 ));
+                let root = canonical_target_or_remembered(&fallback);
+                if root.to_str().is_none() {
+                    return non_utf8_config_error(&root);
+                }
                 RootResolution::Unavailable {
-                    root: canonical_target_or_remembered(&fallback),
+                    root,
                     reason: format!(
                         "could not create a default library folder: {}",
                         failures.join("; ")
@@ -180,17 +201,36 @@ fn ready_resolution(resolution: RootResolution) -> Result<PathBuf, BookError> {
     }
 }
 
+fn non_utf8_config_error(path: &Path) -> RootResolution {
+    RootResolution::ConfigError {
+        reason: format!(
+            "the configured library root resolves to a path that is not valid UTF-8: {}",
+            path.display()
+        ),
+    }
+}
+
 fn resolve_configured(configured: &Path) -> RootResolution {
     let canonical = match configured.canonicalize() {
         Ok(path) => dunce::simplified(&path).to_path_buf(),
         Err(e) => {
             let root = canonical_target_or_remembered(configured);
+            if root.to_str().is_none() {
+                return non_utf8_config_error(&root);
+            }
             return RootResolution::Unavailable {
                 root: root.clone(),
                 reason: format!("could not resolve {}: {e}", root.display()),
             };
         }
     };
+    classify_canonical_root(canonical)
+}
+
+fn classify_canonical_root(canonical: PathBuf) -> RootResolution {
+    if canonical.to_str().is_none() {
+        return non_utf8_config_error(&canonical);
+    }
     match verify_usable_dir(&canonical) {
         Ok(()) => RootResolution::Ready { root: canonical },
         Err(reason) => RootResolution::Unavailable {
@@ -242,7 +282,7 @@ fn prepare_default_dir(candidate: &Path) -> Result<PathBuf, String> {
     Ok(simplified)
 }
 
-fn verify_usable_dir(path: &Path) -> Result<(), String> {
+pub(crate) fn verify_usable_dir(path: &Path) -> Result<(), String> {
     let metadata =
         std::fs::metadata(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
     if !metadata.is_dir() {
