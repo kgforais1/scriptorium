@@ -23,6 +23,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 | [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) | draft | dock text and notes panes bottom/left/right with the reader resizing to the remaining space; both open at once; splitters deferred |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
+| [M2b search and text layer](plans/2026-12-19-m2b-search-text-layer.md) | draft | full-text search with jump/highlight plus the hidden selectable text layer; reads published text (`curator` > `ocr` > `pdf`) |
 
 ## Unplanned / small
 
