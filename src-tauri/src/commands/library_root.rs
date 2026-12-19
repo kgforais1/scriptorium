@@ -5,7 +5,9 @@
 //! resolution in one critical section; callers receive cloned canonical `PathBuf` snapshots
 //! and never hold the resolution guard across ingest or other blocking work.
 
-use super::state_file::{RootWrite, StateSnapshot, StateStore};
+use super::state_file::{
+    RootPersistError, RootWrite, StateSnapshot, StateStore, StateWriteOutcome,
+};
 use crate::library::BookError;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -28,8 +30,8 @@ pub(crate) enum RootResolution {
     Ready {
         /// Canonical (and on Windows simplified) root path.
         root: PathBuf,
-        /// Non-empty when the root is active in memory but could not be persisted to
-        /// `state.json` (first-run write failure); resolved again on the next launch.
+        /// Non-empty for a first-run persistence warning, contention, or a durability
+        /// warning when a state write committed but syncing its directory failed.
         warning: Option<String>,
     },
     /// A well-formed absolute root that cannot currently be used (missing, not a directory,
@@ -44,6 +46,12 @@ pub(crate) enum RootResolution {
     /// chosen and nothing is created or overwritten.
     ConfigError {
         /// Why the configuration is invalid, including the state path when relevant.
+        reason: String,
+    },
+    /// The state path is not a regular file; automatic writes are suppressed and the user must
+    /// move it aside or restore a regular `state.json` before retrying.
+    StateNotRegular {
+        /// Why the path is not usable as a state file, including the path.
         reason: String,
     },
 }
@@ -91,6 +99,7 @@ impl LibraryRoots {
     }
 
     /// The stored resolution, resolving first when this is the first access.
+    #[cfg(test)]
     pub(crate) fn current(&self) -> RootResolution {
         if !self.resolved.load(Ordering::Acquire) {
             return self.resolve_now();
@@ -99,6 +108,7 @@ impl LibraryRoots {
     }
 
     /// A cloned canonical library-root snapshot when the resolution is `Ready`.
+    #[cfg(test)]
     pub(crate) fn ready_snapshot(&self) -> Option<PathBuf> {
         match self.current() {
             RootResolution::Ready { root, .. } => Some(root),
@@ -115,22 +125,36 @@ impl LibraryRoots {
     /// Atomically switch the configured library root from any resolution state (backing up a
     /// corrupt state file first, from the same bytes it replaces). Holds the resolution mutex
     /// across the state transaction and the in-memory update so a concurrent `resolve_now`
-    /// cannot observe or overwrite a half-committed switch. On any failure the previous
-    /// resolution is left untouched.
-    pub(crate) fn switch_root(&self, canonical: &Path) -> Result<(), BookError> {
+    /// cannot observe or overwrite a half-committed switch. `validate` runs while the
+    /// resolution and state locks are held; it must not call back into `LibraryRoots` or
+    /// `StateStore`. On any failure the previous resolution is left untouched.
+    pub(crate) fn switch_root(
+        &self,
+        canonical: &Path,
+        validate: impl FnOnce() -> Result<(), BookError>,
+    ) -> Result<Option<String>, BookError> {
         let mut guard = lock_resolution(&self.resolution);
-        self.store.switch_library_root(canonical)?;
+        let outcome = self.store.switch_library_root(canonical, validate)?;
+        let warning = match outcome {
+            StateWriteOutcome::Durable => None,
+            StateWriteOutcome::DurabilityWarning(error) => Some(durability_warning(&error)),
+        };
         *guard = RootResolution::Ready {
             root: canonical.to_path_buf(),
-            warning: None,
+            warning: warning.clone(),
         };
         self.resolved.store(true, Ordering::Release);
-        Ok(())
+        Ok(warning)
     }
 
     fn resolve_locked(&self) -> RootResolution {
         match self.store.snapshot() {
             StateSnapshot::Corrupt { reason } => RootResolution::ConfigError { reason },
+            StateSnapshot::NotRegular { reason } => RootResolution::StateNotRegular {
+                reason: format!(
+                    "{reason}. Move it aside or restore a regular state.json, then reopen Scriptorium."
+                ),
+            },
             StateSnapshot::Valid {
                 library_root: Some(root),
                 memoized,
@@ -197,6 +221,10 @@ impl LibraryRoots {
                 root,
                 warning: None,
             },
+            Ok(RootWrite::WrittenWithWarning(error)) => RootResolution::Ready {
+                root,
+                warning: Some(durability_warning(&error)),
+            },
             Ok(RootWrite::AlreadyConfigured(existing)) => resolve_configured(&existing),
             Ok(RootWrite::Memoized(existing)) => {
                 let warning = persist_failure_warning(&existing, None);
@@ -205,8 +233,10 @@ impl LibraryRoots {
                     warning: Some(warning),
                 }
             }
-            Err(BookError::LibraryConfig { reason }) => RootResolution::ConfigError { reason },
-            Err(error) => {
+            Err(RootPersistError::Failed(BookError::LibraryConfig { reason })) => {
+                RootResolution::ConfigError { reason }
+            }
+            Err(RootPersistError::Failed(error)) => {
                 eprintln!("could not save the library root to state.json: {error}");
                 let warning = persist_failure_warning(&root, Some(&error));
                 RootResolution::Ready {
@@ -214,8 +244,29 @@ impl LibraryRoots {
                     warning: Some(warning),
                 }
             }
+            Err(RootPersistError::Contention(error)) => {
+                eprintln!("another window is holding the state lock: {error}");
+                let warning = contention_warning(&root, &error);
+                RootResolution::Ready {
+                    root,
+                    warning: Some(warning),
+                }
+            }
         }
     }
+}
+
+fn durability_warning(error: &BookError) -> String {
+    format!(
+        "The library folder was saved, but the change may not survive a crash or power loss: {error}"
+    )
+}
+
+fn contention_warning(root: &Path, error: &BookError) -> String {
+    format!(
+        "Another window was saving the library setting ({error}). New books are saved in {} for this run; the setting will be saved on the next check.",
+        root.display()
+    )
 }
 
 fn persist_failure_warning(root: &Path, error: Option<&BookError>) -> String {
@@ -236,6 +287,7 @@ fn ready_resolution(resolution: RootResolution) -> Result<PathBuf, BookError> {
             Err(BookError::LibraryUnavailable { root, reason })
         }
         RootResolution::ConfigError { reason } => Err(BookError::LibraryConfig { reason }),
+        RootResolution::StateNotRegular { reason } => Err(BookError::LibraryConfig { reason }),
     }
 }
 

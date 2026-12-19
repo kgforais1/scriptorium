@@ -30,8 +30,8 @@ export type FolderInfo = BookFolderInfo | ScansFolderInfo;
 /** What `library_info` reports about the remembered library folder. */
 export interface LibraryInfo {
   /** Current resolution status. */
-  status: "ready" | "unavailable" | "configError";
-  /** The remembered folder for ready and unavailable, or null for configError. */
+  status: "ready" | "unavailable" | "configError" | "stateNotRegular";
+  /** The remembered folder for ready and unavailable, or null for configError/stateNotRegular. */
   root: string | null;
   /**
    * Empty when ready without a warning; a first-run save warning when ready, or the
@@ -46,6 +46,8 @@ export interface LibraryInfo {
 export interface SetLibraryRootResult {
   /** The canonical folder now used for new imports. */
   root: string;
+  /** Present when the switch committed but syncing the state directory failed. */
+  warning?: string;
 }
 
 /** One page of an open book. */

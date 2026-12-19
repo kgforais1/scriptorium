@@ -69,9 +69,35 @@ fn library_info_serializes_the_wire_shape_for_every_status() {
             "bookCount": 0
         })
     );
+
     assert_eq!(
-        serde_json::to_value(SetLibraryRootResult { root: "/r".into() }).unwrap(),
+        serde_json::to_value(SetLibraryRootResult {
+            root: "/r".into(),
+            warning: None,
+        })
+        .unwrap(),
         serde_json::json!({ "root": "/r" })
+    );
+}
+
+#[test]
+fn library_info_reports_a_non_regular_state_path() {
+    let t = Tmp::new("shape-state");
+    let app_data = t.dir("app-data");
+    let state_file = app_data.join("state.json");
+    std::fs::create_dir(&state_file).unwrap();
+    let (_store, roots) = roots_with(&state_file, &app_data);
+    let info = library_info_in(&roots);
+    assert_eq!(info.status, LibraryStatus::StateNotRegular);
+    assert!(info.message.contains("Move it aside"), "{}", info.message);
+    assert_eq!(
+        serde_json::to_value(&info).unwrap(),
+        serde_json::json!({
+            "status": "stateNotRegular",
+            "root": null,
+            "message": info.message,
+            "bookCount": 0
+        })
     );
 }
 

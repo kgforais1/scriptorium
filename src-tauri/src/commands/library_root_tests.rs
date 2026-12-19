@@ -586,3 +586,6 @@ fn fresh_ready_root_refuses_deleted_configured_root_without_recreating_it() {
 
 #[path = "library_root_tests/default_package.rs"]
 mod default_package;
+
+#[path = "library_root_tests/state_cases.rs"]
+mod state_cases;

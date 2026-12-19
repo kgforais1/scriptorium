@@ -2,6 +2,7 @@
 //! backup, and field-preserving concurrent writes.
 
 use super::*;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn tmp(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -329,7 +330,7 @@ fn switch_library_root_preserves_last_book_when_repaired_externally_before_switc
     // Another instance or a user repaired the file to a valid document while this instance
     // still showed ConfigError; the switch must read the current bytes and keep its lastBook.
     std::fs::write(&file, r#"{"lastBook":"/abs/book"}"#).unwrap();
-    store.switch_library_root(&root).unwrap();
+    store.switch_library_root(&root, || Ok(())).unwrap();
     let json = parse_json(&file);
     assert_eq!(json["libraryRoot"], root.to_str().unwrap());
     assert_eq!(json["lastBook"], "/abs/book");
@@ -363,10 +364,12 @@ fn fifo_state_file_is_rejected_without_hanging_or_backing_up() {
     let file = dir.join("state.json");
     make_state_fifo(&file);
     let store = StateStore::new(file.clone());
-    assert!(matches!(store.snapshot(), StateSnapshot::Corrupt { .. }));
+    assert!(matches!(store.snapshot(), StateSnapshot::NotRegular { .. }));
     assert_eq!(store.read_last_book(), None);
     assert!(store.backup_corrupt().is_err());
-    assert!(store.switch_library_root(&dir.join("new-root")).is_err());
+    assert!(store
+        .switch_library_root(&dir.join("new-root"), || Ok(()))
+        .is_err());
     assert!(file.symlink_metadata().is_ok(), "the FIFO is untouched");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -380,7 +383,7 @@ fn symlinked_state_file_is_not_followed() {
     std::fs::write(&target, r#"{"lastBook":"/abs/book"}"#).unwrap();
     std::os::unix::fs::symlink(&target, &file).unwrap();
     let store = StateStore::new(file.clone());
-    assert!(matches!(store.snapshot(), StateSnapshot::Corrupt { .. }));
+    assert!(matches!(store.snapshot(), StateSnapshot::NotRegular { .. }));
     assert_eq!(store.read_last_book(), None);
     store.write_last_book(Path::new("/abs/other")).unwrap();
     assert!(store.backup_corrupt().is_err());
@@ -388,5 +391,107 @@ fn symlinked_state_file_is_not_followed() {
         std::fs::read_to_string(&target).unwrap(),
         r#"{"lastBook":"/abs/book"}"#
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn write_last_book_reports_lock_timeout_and_succeeds_after_release() {
+    let dir = tmp("lock-timeout");
+    let file = dir.join("state.json");
+    let store = StateStore::new(file.clone());
+    store.persist_default_root(&dir.join("root")).unwrap();
+
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(state_lock_path(&file))
+        .unwrap();
+    held.lock().unwrap();
+    let err = store.write_last_book(Path::new("/abs/book")).unwrap_err();
+    assert!(
+        matches!(err, BookError::UnreadableFile { .. }),
+        "timeout must be a write error so open still returns the book: {err:?}"
+    );
+    drop(held);
+    store.write_last_book(Path::new("/abs/book")).unwrap();
+    assert_eq!(read_last_book(&file), Some(PathBuf::from("/abs/book")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn switch_library_root_revalidation_failure_leaves_state_unchanged() {
+    let dir = tmp("revalidate");
+    let file = dir.join("state.json");
+    let old_root = dir.join("old-root");
+    let new_root = dir.join("new-root");
+    let store = StateStore::new(file.clone());
+    store.persist_default_root(&old_root).unwrap();
+    let before = std::fs::read(&file).unwrap();
+
+    let err = store
+        .switch_library_root(&new_root, || {
+            Err(BookError::LibraryUnavailable {
+                root: new_root.clone(),
+                reason: "the selected folder became unusable".into(),
+            })
+        })
+        .unwrap_err();
+    assert!(matches!(err, BookError::LibraryUnavailable { .. }));
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        before,
+        "state must be unchanged"
+    );
+    assert_eq!(read_last_book(&file), None);
+    assert_eq!(parse_json(&file)["libraryRoot"], old_root.to_str().unwrap());
+
+    store.switch_library_root(&new_root, || Ok(())).unwrap();
+    assert_eq!(parse_json(&file)["libraryRoot"], new_root.to_str().unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn switch_library_root_waits_for_the_lock_before_revalidating() {
+    let dir = tmp("revalidate-lock-order");
+    let file = dir.join("state.json");
+    let old_root = dir.join("old-root");
+    let new_root = dir.join("new-root");
+    let store = StateStore::new(file.clone());
+    store.persist_default_root(&old_root).unwrap();
+
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(state_lock_path(&file))
+        .unwrap();
+    held.lock().unwrap();
+    let (called_tx, called_rx) = std::sync::mpsc::channel();
+    let worker = store.clone();
+    let root = new_root.clone();
+    let thread = std::thread::spawn(move || {
+        worker.switch_library_root(&root, || {
+            called_tx.send(()).unwrap();
+            Ok(())
+        })
+    });
+    assert!(
+        called_rx
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err(),
+        "validation must not run before the state lock is acquired"
+    );
+    drop(held);
+    thread.join().unwrap().unwrap();
+    assert!(
+        called_rx
+            .recv_timeout(std::time::Duration::from_millis(100))
+            .is_ok(),
+        "validation runs once the lock is held"
+    );
+    assert_eq!(parse_json(&file)["libraryRoot"], new_root.to_str().unwrap());
     let _ = std::fs::remove_dir_all(&dir);
 }

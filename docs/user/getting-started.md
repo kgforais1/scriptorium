@@ -200,8 +200,10 @@ available, Scriptorium falls back to its app-data folder:
 Scriptorium keeps its own records in `state.json` in the app-data folder
 (`dev.scriptorium.app`), not next to your library folder. It stores the chosen library folder
 (`libraryRoot`) and the absolute path of the last opened book (`lastBook`). If the saved
-library folder is missing or `state.json` cannot be read, the home screen says so and offers
-**Retry** and **Choose folder**.
+library folder is missing or `state.json` is corrupt, the home screen says so and offers
+**Retry** and **Choose folder**. If the `state.json` path is instead a directory, symlink, or
+other non-regular file, the home screen tells you to move it aside or restore a regular
+`state.json`, and hides those buttons because neither can fix that path.
 
 Each book folder holds a `meta.json` file and the page images. To move or back up a book, copy
 its folder. To open a copy, click **Open…** and choose that folder.

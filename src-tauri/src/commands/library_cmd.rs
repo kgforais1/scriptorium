@@ -24,6 +24,8 @@ pub enum LibraryStatus {
     Unavailable,
     /// `state.json` is corrupt/unreadable or its root value is malformed.
     ConfigError,
+    /// The state path is not a regular file; it must be moved aside or restored before retrying.
+    StateNotRegular,
 }
 
 /// What `library_info` reports: the re-resolved state, path, explanation, and book count.
@@ -32,7 +34,8 @@ pub enum LibraryStatus {
 pub struct LibraryInfo {
     /// Current resolution status.
     pub status: LibraryStatus,
-    /// The remembered path for `Ready` and `Unavailable`; `null` for `ConfigError`.
+    /// The remembered path for `Ready` and `Unavailable`; `null` for `ConfigError` and
+    /// `StateNotRegular`.
     pub root: Option<String>,
     /// Empty when ready with no warning; a first-run persistence warning when ready, or the
     /// unavailable/configuration reason otherwise.
@@ -46,6 +49,10 @@ pub struct LibraryInfo {
 pub struct SetLibraryRootResult {
     /// The canonical folder that is now the library root for new imports.
     pub root: String,
+    /// Present when the switch committed but the directory sync failed; the setting may not
+    /// survive a crash.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// Report the current library root. Always re-resolves the state and folder so an external
@@ -64,9 +71,10 @@ pub async fn set_library_root(
 ) -> Result<SetLibraryRootResult, CommandError> {
     blocking(move || {
         let roots = app.state::<LibraryRoots>();
-        let root = set_library_root_in(&roots, Path::new(&folder))?;
+        let (root, warning) = set_library_root_with_warning_in(&roots, Path::new(&folder))?;
         Ok(SetLibraryRootResult {
             root: path_string(&root),
+            warning,
         })
     })
     .await
@@ -93,19 +101,44 @@ pub(crate) fn library_info_in(roots: &LibraryRoots) -> LibraryInfo {
             message: reason,
             book_count: 0,
         },
+        RootResolution::StateNotRegular { reason } => LibraryInfo {
+            status: LibraryStatus::StateNotRegular,
+            root: None,
+            message: reason,
+            book_count: 0,
+        },
     }
 }
 
 /// Validate `folder`, write it into `state.json` atomically (backing up a corrupt state first),
 /// and update the resolution only after the write succeeds. The pure body of
 /// `set_library_root`.
+#[cfg(test)]
 pub(crate) fn set_library_root_in(
     roots: &LibraryRoots,
     folder: &Path,
 ) -> Result<PathBuf, BookError> {
+    set_library_root_with_warning_in(roots, folder).map(|(root, _)| root)
+}
+
+/// Like [`set_library_root_in`], also returning a durability warning if the rename committed
+/// but syncing the state directory failed.
+pub(crate) fn set_library_root_with_warning_in(
+    roots: &LibraryRoots,
+    folder: &Path,
+) -> Result<(PathBuf, Option<String>), BookError> {
     let canonical = validate_switch_target(folder)?;
-    roots.switch_root(&canonical)?;
-    Ok(canonical)
+    let warning = roots.switch_root(&canonical, || {
+        let checked = validate_switch_target(folder)?;
+        if checked != canonical {
+            return Err(BookError::LibraryUnavailable {
+                root: canonical.clone(),
+                reason: "the selected folder changed while the switch was being prepared".into(),
+            });
+        }
+        Ok(())
+    })?;
+    Ok((canonical, warning))
 }
 
 fn path_string(path: &Path) -> String {

@@ -301,9 +301,28 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), BookError> {
     write_atomic_io(path, bytes).map_err(|(p, e)| io_error(&p, &e))
 }
 
-/// Write `bytes` atomically, returning the raw OS error and the path it concerns, for callers
-/// that map it to their own error kind.
-pub(crate) fn write_atomic_io(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
+/// Outcome of an atomic replacement: the file is now in place, but a failure after the rename
+/// only affects durability, not the new contents.
+#[derive(Debug)]
+pub(crate) enum AtomicWriteOutcome {
+    /// The file was replaced and its directory synced.
+    Durable,
+    /// The file was replaced, but syncing its parent directory failed. The new contents are
+    /// visible now but may not survive a crash.
+    Unsynced {
+        /// The directory that could not be synced.
+        dir: PathBuf,
+        /// The underlying OS error.
+        error: std::io::Error,
+    },
+}
+
+/// Replace `path` atomically while distinguishing failures before the rename from a directory
+/// sync failure after the rename has already committed.
+pub(crate) fn write_atomic_outcome(
+    path: &Path,
+    bytes: &[u8],
+) -> Result<AtomicWriteOutcome, (PathBuf, std::io::Error)> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
     // A unique name keeps two overlapping saves (a page turn and the close flush) from
@@ -329,14 +348,27 @@ pub(crate) fn write_atomic_io(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf,
         let _ = std::fs::remove_file(&tmp);
         (path.to_path_buf(), e)
     })?;
-    // Sync the directory too, so the rename itself survives a crash.
+    // Sync the directory too, so the rename itself survives a crash. The rename has already
+    // committed, so report a durability warning rather than a failed write.
     #[cfg(unix)]
     if let Some(dir) = path.parent() {
-        if let Err(e) = sync_dir(dir) {
-            return Err((dir.to_path_buf(), e));
+        if let Err(error) = sync_dir(dir) {
+            return Ok(AtomicWriteOutcome::Unsynced {
+                dir: dir.to_path_buf(),
+                error,
+            });
         }
     }
-    Ok(())
+    Ok(AtomicWriteOutcome::Durable)
+}
+
+/// Write `bytes` atomically, returning the raw OS error and the path it concerns, for callers
+/// that map it to their own error kind.
+pub(crate) fn write_atomic_io(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
+    match write_atomic_outcome(path, bytes)? {
+        AtomicWriteOutcome::Durable => Ok(()),
+        AtomicWriteOutcome::Unsynced { dir, error } => Err((dir, error)),
+    }
 }
 
 #[cfg(all(test, unix))]

@@ -18,7 +18,7 @@ mod view;
 mod tests;
 
 use crate::library::command_error::CommandError;
-use crate::library::create::{create_book_from_folder_with, CreateOptions};
+use crate::library::create::{create_book_from_folder_in_existing_root_with, CreateOptions};
 use crate::library::inspect::{self, FolderInfo};
 use crate::library::load::{load_book, LoadedBook};
 use crate::library::progress::save_last_read_page;
@@ -207,11 +207,9 @@ fn register_in_session(
 #[tauri::command]
 pub async fn inspect_folder(app: AppHandle, path: String) -> Result<FolderInfo, CommandError> {
     blocking(move || {
-        let library = app.state::<LibraryRoots>().ready_snapshot();
-        Ok(inspect::inspect_folder(
-            Path::new(&path),
-            library.as_deref(),
-        )?)
+        Ok(inspect::inspect_folder_with(Path::new(&path), || {
+            app.state::<LibraryRoots>().resolve_ready_root()
+        })?)
     })
     .await
 }
@@ -250,17 +248,18 @@ fn create_and_open(
     // Snapshot the ready root once for the whole import; a concurrent root switch lets this
     // import finish in the root it captured and the next import uses the new root.
     let library = app.state::<LibraryRoots>().resolve_ready_root()?;
-    let dest = create_book_from_folder_with(folder, &library, opts, |done, total| {
-        if throttle.should_emit(done, total, Instant::now()) {
-            // A webview that went away is not an ingest failure.
-            let tick = IngestProgress {
-                import_id: import_id.to_owned(),
-                done,
-                total,
-            };
-            let _ = app.emit("ingest-progress", tick);
-        }
-    })?;
+    let dest =
+        create_book_from_folder_in_existing_root_with(folder, &library, opts, |done, total| {
+            if throttle.should_emit(done, total, Instant::now()) {
+                // A webview that went away is not an ingest failure.
+                let tick = IngestProgress {
+                    import_id: import_id.to_owned(),
+                    done,
+                    total,
+                };
+                let _ = app.emit("ingest-progress", tick);
+            }
+        })?;
     // A book that was built but cannot be opened would block a retry with the same id, so
     // remove it before reporting the error.
     let view = open_and_register(app, &dest).inspect_err(|_| {

@@ -11,7 +11,24 @@ interface LibrarySettingsProps {
 }
 
 function failureKind(info: LibraryInfo): string {
-  return info.status === "configError" ? "LibraryConfig" : "LibraryUnavailable";
+  return info.status === "configError" || info.status === "stateNotRegular"
+    ? "LibraryConfig"
+    : "LibraryUnavailable";
+}
+
+function failureView(
+  info: LibraryInfo | null,
+  loadError: CommandError | null,
+): { heading: string; message: string } | null {
+  if (info === null) {
+    return loadError === null
+      ? null
+      : { heading: errorHeading(loadError.kind), message: loadError.message };
+  }
+  if (info.status === "ready") {
+    return null;
+  }
+  return { heading: errorHeading(failureKind(info)), message: info.message };
 }
 
 /**
@@ -94,16 +111,25 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
     try {
       const result = await setLibraryRoot(pendingFolder);
       setPendingFolder(null);
+      const warning = result.warning ?? "";
       // Apply the confirmed root immediately so a failed refresh cannot leave the old path
       // on screen; the refresh below only updates derived data such as the book count.
       setInfo({
         status: "ready",
         root: result.root,
-        message: "",
+        message: warning,
         bookCount: info?.bookCount ?? 0,
       });
       setLoadError(null);
       await refresh();
+      if (warning !== "") {
+        // The refresh re-resolves and has no way to remember this one-time durability warning.
+        setInfo((previous) =>
+          previous !== null && previous.status === "ready"
+            ? { ...previous, message: warning }
+            : previous,
+        );
+      }
     } catch (err) {
       onError(toCommandError(err));
     } finally {
@@ -117,14 +143,8 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
     }
   }
 
-  let failure: { heading: string; message: string } | null = null;
-  if (info === null) {
-    if (loadError !== null) {
-      failure = { heading: errorHeading(loadError.kind), message: loadError.message };
-    }
-  } else if (info.status !== "ready") {
-    failure = { heading: errorHeading(failureKind(info)), message: info.message };
-  }
+  const failure = failureView(info, loadError);
+  const manualRecovery = info?.status === "stateNotRegular";
 
   return (
     <section className="library-settings" aria-label="Library folder">
@@ -134,24 +154,26 @@ export function LibrarySettings({ onError }: Readonly<LibrarySettingsProps>) {
           <p className="library-settings-message" role="alert">
             {failure.message}
           </p>
-          <div className="library-settings-actions">
-            <button
-              type="button"
-              className="button"
-              onClick={() => void retry()}
-              disabled={busy}
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              className="button"
-              onClick={() => void chooseFolder()}
-              disabled={busy}
-            >
-              Choose folder
-            </button>
-          </div>
+          {!manualRecovery && (
+            <div className="library-settings-actions">
+              <button
+                type="button"
+                className="button"
+                onClick={() => void retry()}
+                disabled={busy}
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => void chooseFolder()}
+                disabled={busy}
+              >
+                Choose folder
+              </button>
+            </div>
+          )}
         </>
       )}
       {failure === null && info === null && (

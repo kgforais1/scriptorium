@@ -53,6 +53,26 @@ fn folder_name(path: &Path) -> String {
 /// listed exactly as create lists it, and `library` is used to pick a free id; a finished
 /// book can be inspected without a ready library root.
 pub fn inspect_folder(path: &Path, library: Option<&Path>) -> Result<FolderInfo, BookError> {
+    inspect_folder_with(path, || {
+        library
+            .map(Path::to_path_buf)
+            .ok_or_else(|| BookError::LibraryUnavailable {
+                root: PathBuf::new(),
+                reason: "no library folder is available for a new book".into(),
+            })
+    })
+}
+
+/// Like [`inspect_folder`], but `resolve_library` is called only when inspection reaches the
+/// scans branch that needs a library root. Finished books return before it runs, so inspecting
+/// an existing book never triggers library-root resolution.
+pub(crate) fn inspect_folder_with<F>(
+    path: &Path,
+    resolve_library: F,
+) -> Result<FolderInfo, BookError>
+where
+    F: FnOnce() -> Result<PathBuf, BookError>,
+{
     // `symlink_metadata`, so a dangling or symlinked `meta.json` still goes to `load_book`.
     // Only a missing `meta.json` means scans; any other probe failure is reported.
     let meta = path.join("meta.json");
@@ -69,10 +89,7 @@ pub fn inspect_folder(path: &Path, library: Option<&Path>) -> Result<FolderInfo,
             pages: book.meta.pages.len(),
         });
     }
-    let library = library.ok_or_else(|| BookError::LibraryUnavailable {
-        root: PathBuf::new(),
-        reason: "no library folder is available for a new book".into(),
-    })?;
+    let library = resolve_library()?;
     let inputs = ordered_inputs(path)?;
     let (opened, estimated_bytes) = inspect_all(&inputs)?;
     let name = folder_name(path);
@@ -80,7 +97,7 @@ pub fn inspect_folder(path: &Path, library: Option<&Path>) -> Result<FolderInfo,
         files: opened.len(),
         frames: total_frames(&opened)?,
         estimated_bytes,
-        suggested_id: suggest_book_id(&name, library)?,
+        suggested_id: suggest_book_id(&name, &library)?,
         suggested_title: name,
     })
 }
@@ -168,6 +185,30 @@ mod tests {
             serde_json::to_value(&info).unwrap(),
             serde_json::json!({ "kind": "book", "id": "bk", "title": "Test Book", "pages": 6 })
         );
+    }
+
+    #[test]
+    fn book_inspection_never_calls_the_library_resolver() {
+        let t = Tmp::new("inspect-book-lazy");
+        let lib = t.dir("lib");
+        let book = create_book_from_folder(&mixed_folder(&t), &lib, &opts("bk")).unwrap();
+        let info =
+            inspect_folder_with(&book, || panic!("book inspection must not resolve")).unwrap();
+        assert!(matches!(info, FolderInfo::Book { id, .. } if id == "bk"));
+    }
+
+    #[test]
+    fn scans_inspection_calls_the_library_resolver_once() {
+        let t = Tmp::new("inspect-scans-lazy");
+        let lib = t.dir("lib");
+        let mut calls = 0;
+        let info = inspect_folder_with(&mixed_folder(&t), || {
+            calls += 1;
+            Ok(lib.clone())
+        })
+        .unwrap();
+        assert_eq!(calls, 1);
+        assert!(matches!(info, FolderInfo::Scans { .. }));
     }
 
     #[test]

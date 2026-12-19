@@ -27,6 +27,13 @@ const CONFIG_ERROR: LibraryInfo = {
   message: "The library configuration is invalid: corrupt state.json.",
   bookCount: 0,
 };
+const STATE_NOT_REGULAR: LibraryInfo = {
+  status: "stateNotRegular",
+  root: null,
+  message:
+    "/books/state.json is not a regular file. Move it aside or restore a regular state.json, then retry.",
+  bookCount: 0,
+};
 const FAILURES: [string, LibraryInfo, string][] = [
   ["unavailable", UNAVAILABLE, "LibraryUnavailable"],
   ["configError", CONFIG_ERROR, "LibraryConfig"],
@@ -122,6 +129,30 @@ describe("LibrarySettings", () => {
       expect(queryButton("Change…")).toBeNull();
     },
   );
+
+  it("asks for manual state-file recovery without offering dead actions", async () => {
+    api.libraryInfo.mockResolvedValue(STATE_NOT_REGULAR);
+    mount();
+    await flush();
+    expect(container.textContent).toContain(errorHeading("LibraryConfig"));
+    expect(container.textContent).toContain(STATE_NOT_REGULAR.message);
+    expect(queryButton("Retry")).toBeNull();
+    expect(queryButton("Choose folder")).toBeNull();
+    expect(queryButton("Change…")).toBeNull();
+  });
+
+  it("shows a durability warning returned by a successful switch", async () => {
+    api.libraryInfo.mockResolvedValueOnce(READY).mockResolvedValueOnce(READY);
+    api.pickFolder.mockResolvedValue("/new");
+    api.setLibraryRoot.mockResolvedValue({ root: "/new", warning: "saved but not synced" });
+    mount();
+    await flush();
+    act(() => button("Change…").click());
+    await flush();
+    act(() => button("Use this folder").click());
+    await flush();
+    expect(container.querySelector("output")?.textContent).toBe("saved but not synced");
+  });
 
   it("re-fetches on Retry and shows the repaired ready state", async () => {
     api.libraryInfo.mockResolvedValueOnce(CONFIG_ERROR).mockResolvedValueOnce(READY);
