@@ -106,6 +106,9 @@ fn missing_or_unusable_documents_falls_back_to_app_data_books() {
     );
 }
 
+// Windows normalizes `missing\..` away before lookup even when `missing` does not exist, so an
+// unresolved parent component in a configured path is a Unix path case.
+#[cfg(unix)]
 #[test]
 fn unresolved_parent_components_are_kept_in_the_reported_root() {
     let t = Tmp::new("unresolved-dotdot");
