@@ -308,7 +308,8 @@ pub(crate) enum AtomicWriteOutcome {
     /// The file was replaced and its directory synced.
     Durable,
     /// The file was replaced, but syncing its parent directory failed. The new contents are
-    /// visible now but may not survive a crash.
+    /// visible now but may not survive a crash. Unix only: other platforms have no directory sync.
+    #[cfg_attr(not(unix), allow(dead_code))]
     Unsynced {
         /// The directory that could not be synced.
         dir: PathBuf,

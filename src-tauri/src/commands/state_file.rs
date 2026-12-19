@@ -59,6 +59,7 @@ pub(crate) enum RootWrite {
     Written,
     /// The default root was written into `state.json`, but syncing its directory failed; the
     /// setting is active but may not survive a crash.
+    #[cfg_attr(not(unix), allow(dead_code))]
     WrittenWithWarning(BookError),
     /// The document already held a root; nothing was written.
     AlreadyConfigured(PathBuf),

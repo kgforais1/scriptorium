@@ -26,6 +26,7 @@ pub(crate) enum StateWriteOutcome {
     Durable,
     /// The file was replaced, but syncing its directory failed; the new contents are visible
     /// now but may not survive a crash.
+    #[cfg_attr(not(unix), allow(dead_code))]
     DurabilityWarning(BookError),
 }
 

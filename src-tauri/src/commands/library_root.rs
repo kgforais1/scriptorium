@@ -256,6 +256,7 @@ impl LibraryRoots {
     }
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 fn durability_warning(error: &BookError) -> String {
     format!(
         "The library folder was saved, but the change may not survive a crash or power loss: {error}"
