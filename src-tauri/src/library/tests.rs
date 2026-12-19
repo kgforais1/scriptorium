@@ -26,8 +26,11 @@ impl Tmp {
         std::fs::create_dir_all(&p).unwrap();
         Self(p.canonicalize().unwrap())
     }
+    pub(super) fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
     pub(super) fn dir(&self, name: &str) -> PathBuf {
-        let p = self.0.join(name);
+        let p = self.path(name);
         std::fs::create_dir_all(&p).unwrap();
         p
     }

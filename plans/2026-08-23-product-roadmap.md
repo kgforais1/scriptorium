@@ -151,7 +151,7 @@ and M2d page export with embedded text.
 
 - [ ] Bookshelf (library home): an inventory of every book built on this machine, as a grid or
       list with cover thumbnail, title, page count, and reading progress. It scans the library
-      root (`<app-data>/books/`) and reads each `meta.json`; a cached index speeds startup but the
+      root (the remembered library folder, by default `<Documents>/Scriptorium`) and reads each `meta.json`; a cached index speeds startup but the
       folders stay the source of truth, so a book copied in by hand still appears. Full
       `load_book` re-hashes every file, so the shelf reads and validates `meta.json` only. A
       book whose `meta.json` is missing or invalid is listed as damaged with its `BookError`
@@ -159,7 +159,8 @@ and M2d page export with embedded text.
       `meta.json`'s size and mtime plus the book directory's mtime (files added or removed)
 - [ ] Library home is the default and public mode: open on the bookshelf instead of the last
       book; a public mode that never writes or restores `lastReadPage`; optional spine-style
-      book presentation. The 2026-12-13 feedback asks for this; see the
+      book presentation. The shelf looks like a real bookshelf: each book in the library
+      folder stands face-on with its title shown, lit and wood-grained like the reading view. The 2026-12-13 feedback asks for this; see the
       [assessment](../assessments/2026-12-13-reader-feedback.md).
 - [ ] Create / import / remove books; remove asks first and moves the package to the OS trash
 - [ ] Export a built book as a single `.scriptorium` file: a zip of the package folder, stored

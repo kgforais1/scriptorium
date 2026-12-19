@@ -18,6 +18,8 @@ const HEADINGS: [string, string][] = [
   ["PdfiumUnavailable", "PDF import is unavailable"],
   ["OcrUnavailable", "Text recognition is unavailable"],
   ["OcrStorage", "Could not save OCR text"],
+  ["LibraryUnavailable", "Library folder is unavailable"],
+  ["LibraryConfig", "Library configuration is invalid"],
   ["Internal", "Scriptorium hit a problem"],
 ];
 

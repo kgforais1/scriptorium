@@ -3,6 +3,7 @@ import { inspectFolder, openBook, pickFolder } from "../../lib/api";
 import type { BookView, CommandError, ScansFolderInfo } from "../../lib/bookTypes";
 import { toCommandError } from "../../lib/errors";
 import { ConfirmIngest } from "./ConfirmIngest";
+import { LibrarySettings } from "./LibrarySettings";
 import "./home.css";
 
 interface HomeProps {
@@ -54,6 +55,7 @@ export function Home({ onOpen, onError }: Readonly<HomeProps>) {
       <button ref={openRef} type="button" className="button primary" onClick={() => void choose()} disabled={busy}>
         Open…
       </button>
+      <LibrarySettings onError={onError} />
       {pending && (
         <ConfirmIngest
           folder={pending.folder}

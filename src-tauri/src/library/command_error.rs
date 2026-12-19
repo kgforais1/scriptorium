@@ -33,6 +33,8 @@ fn variant_name(err: &BookError) -> &'static str {
         BookError::PdfiumUnavailable { .. } => "PdfiumUnavailable",
         BookError::OcrUnavailable { .. } => "OcrUnavailable",
         BookError::OcrStorage { .. } => "OcrStorage",
+        BookError::LibraryUnavailable { .. } => "LibraryUnavailable",
+        BookError::LibraryConfig { .. } => "LibraryConfig",
     }
 }
 
@@ -102,6 +104,13 @@ mod tests {
                 path: p.clone(),
                 error: "disk full".into(),
             },
+            BookError::LibraryUnavailable {
+                root: p.clone(),
+                reason: "missing".into(),
+            },
+            BookError::LibraryConfig {
+                reason: "invalid state.json".into(),
+            },
             BookError::EncryptedPdf { file: p },
             BookError::PdfiumUnavailable {
                 reason: "missing".into(),
@@ -147,7 +156,7 @@ mod tests {
             assert_eq!(mapped.message, err.to_string());
             assert!(seen.insert(mapped.kind), "duplicate kind");
         }
-        assert_eq!(seen.len(), 15);
+        assert_eq!(seen.len(), 17);
     }
 
     #[test]

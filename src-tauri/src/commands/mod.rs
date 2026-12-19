@@ -5,9 +5,11 @@
 //! (progress events) and [`view`] (what the webview receives). Each command runs its file
 //! work in `spawn_blocking`, and the session lock is never held across an `.await`.
 
+pub(crate) mod library_cmd;
+pub(crate) mod library_root;
 pub(crate) mod ocr;
 pub(crate) mod session;
-mod state_file;
+pub(crate) mod state_file;
 pub(crate) mod text;
 pub(crate) mod throttle;
 mod view;
@@ -16,30 +18,23 @@ mod view;
 mod tests;
 
 use crate::library::command_error::CommandError;
-use crate::library::create::{create_book_from_folder_with, CreateOptions};
+use crate::library::create::{create_book_from_folder_in_existing_root_with, CreateOptions};
 use crate::library::inspect::{self, FolderInfo};
 use crate::library::load::{load_book, LoadedBook};
 use crate::library::progress::save_last_read_page;
 use crate::library::sweep::{sweep_orphans, ORPHAN_AGE};
 use crate::library::BookError;
 use crate::ocr::run_dir::{sweep_stale, RUN_ORPHAN_AGE};
+use library_root::{DocumentDirs, LibraryRoots, RootResolution};
 use serde::Serialize;
 use session::{canonical_key, Session, WorkerStep, SAVE_INTERVAL};
-use state_file::{read_last_book, write_last_book};
+use state_file::StateStore;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use throttle::{EmitThrottle, EMIT_INTERVAL};
 use view::{book_view, BookView};
-
-/// Where the app keeps its files, resolved once in [`setup`].
-struct Paths {
-    /// `app_data_dir()/books`: one folder per book.
-    library: PathBuf,
-    /// `app_data_dir()/state.json`.
-    state_file: PathBuf,
-}
 
 /// Payload of the `ingest-progress` event.
 #[derive(Debug, Clone, Serialize)]
@@ -71,17 +66,26 @@ impl ProgressSaved {
     }
 }
 
-/// Resolve the library folder, create it, register the app state, and sweep stale ingest and
-/// OCR run temp files once on a background thread.
+/// Resolve the library root, register the state store and resolution, and sweep stale ingest
+/// and OCR run temp files once on a background thread. A missing/corrupt state or unavailable
+/// root is represented in managed state rather than failing startup, and the book orphan
+/// sweep only runs when the root is `Ready`.
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
-    let library = data_dir.join("books");
-    std::fs::create_dir_all(&library)?;
-    let swept = library.clone();
-    app.manage(Paths {
-        library,
-        state_file: data_dir.join("state.json"),
-    });
+    std::fs::create_dir_all(&data_dir)?;
+    let dirs = DocumentDirs {
+        documents: app.path().document_dir().ok(),
+        app_data: data_dir.clone(),
+    };
+    let store = StateStore::new(data_dir.join("state.json"));
+    let roots = LibraryRoots::new(store.clone(), dirs);
+    let resolved = roots.resolve_now();
+    let swept = match resolved {
+        RootResolution::Ready { root, .. } => Some(root),
+        _ => None,
+    };
+    app.manage(store);
+    app.manage(roots);
     app.manage(Mutex::new(Session::new(SAVE_INTERVAL)));
     let resource_dir = app.path().resource_dir().ok();
     let handle = app.handle().clone();
@@ -101,7 +105,9 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(crate::ocr::job::OcrJobs::new(factory, sink));
     // Never a zero age: another instance may be between making its temp dir and locking it.
     std::thread::spawn(move || {
-        sweep_orphans(&swept, ORPHAN_AGE);
+        if let Some(swept) = swept {
+            sweep_orphans(&swept, ORPHAN_AGE);
+        }
         sweep_stale(&std::env::temp_dir(), RUN_ORPHAN_AGE);
     });
     Ok(())
@@ -174,8 +180,9 @@ fn open_and_register(app: &AppHandle, root: &Path) -> Result<BookView, CommandEr
         &mut view,
         Instant::now(),
     );
-    // Failing to remember the book must not fail the open.
-    if let Err(e) = write_last_book(&app.state::<Paths>().state_file, &book.root) {
+    // Failing to remember the book must not fail the open. A corrupt state suppresses this
+    // automatic write so an ordinary open never overwrites the file.
+    if let Err(e) = app.state::<StateStore>().write_last_book(&book.root) {
         eprintln!("could not write state.json: {e}");
     }
     Ok(view)
@@ -200,8 +207,9 @@ fn register_in_session(
 #[tauri::command]
 pub async fn inspect_folder(app: AppHandle, path: String) -> Result<FolderInfo, CommandError> {
     blocking(move || {
-        let library = &app.state::<Paths>().library;
-        Ok(inspect::inspect_folder(Path::new(&path), library)?)
+        Ok(inspect::inspect_folder_with(Path::new(&path), || {
+            app.state::<LibraryRoots>().resolve_ready_root()
+        })?)
     })
     .await
 }
@@ -237,18 +245,21 @@ fn create_and_open(
     import_id: &str,
 ) -> Result<BookView, CommandError> {
     let mut throttle = EmitThrottle::new(EMIT_INTERVAL);
-    let library = app.state::<Paths>().library.clone();
-    let dest = create_book_from_folder_with(folder, &library, opts, |done, total| {
-        if throttle.should_emit(done, total, Instant::now()) {
-            // A webview that went away is not an ingest failure.
-            let tick = IngestProgress {
-                import_id: import_id.to_owned(),
-                done,
-                total,
-            };
-            let _ = app.emit("ingest-progress", tick);
-        }
-    })?;
+    // Snapshot the ready root once for the whole import; a concurrent root switch lets this
+    // import finish in the root it captured and the next import uses the new root.
+    let library = app.state::<LibraryRoots>().resolve_ready_root()?;
+    let dest =
+        create_book_from_folder_in_existing_root_with(folder, &library, opts, |done, total| {
+            if throttle.should_emit(done, total, Instant::now()) {
+                // A webview that went away is not an ingest failure.
+                let tick = IngestProgress {
+                    import_id: import_id.to_owned(),
+                    done,
+                    total,
+                };
+                let _ = app.emit("ingest-progress", tick);
+            }
+        })?;
     // A book that was built but cannot be opened would block a retry with the same id, so
     // remove it before reporting the error.
     let view = open_and_register(app, &dest).inspect_err(|_| {
@@ -430,18 +441,28 @@ fn save_in(
     }
 }
 
+/// Reopen the best book for `store` with `open`, returning `None` when there is no record or
+/// the recorded book no longer opens. The home screen is the fallback, but the reason is
+/// logged. The opener is a closure so the fallback is testable without a Tauri runtime.
+fn reopen_last_book<T>(
+    store: &StateStore,
+    open: impl FnOnce(&Path) -> Result<T, CommandError>,
+) -> Option<T> {
+    let root = store.read_last_book()?;
+    open(&root)
+        .inspect_err(|e| eprintln!("could not reopen {}: {}", root.display(), e.message))
+        .ok()
+}
+
 /// Reopen the book recorded in `state.json`. Returns `None`, never an error, when there is
 /// no such record or the book no longer loads.
 #[tauri::command]
 pub async fn last_book(app: AppHandle) -> Result<Option<BookView>, CommandError> {
     blocking(move || {
-        let Some(root) = read_last_book(&app.state::<Paths>().state_file) else {
-            return Ok(None);
-        };
-        // The home screen is the fallback, but say why the book did not reopen.
-        Ok(open_and_register(&app, &root)
-            .inspect_err(|e| eprintln!("could not reopen {}: {}", root.display(), e.message))
-            .ok())
+        let store = app.state::<StateStore>();
+        Ok(reopen_last_book(&store, |root| {
+            open_and_register(&app, root)
+        }))
     })
     .await
 }

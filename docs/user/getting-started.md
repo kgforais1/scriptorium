@@ -1,6 +1,6 @@
 # Getting started with Scriptorium
 
-Last reviewed: 2026-12-14
+Last reviewed: 2026-12-19
 
 Scriptorium turns a folder of scanned pages into a virtual book. You open the book on a
 wooden desk and turn its pages like a real one. This guide is for curators who make books and
@@ -184,12 +184,26 @@ becomes pending for the next run.
 ## Where your books live
 
 Scriptorium copies each new book into its library folder. The folder name is the book id.
+The library folder is selectable: the home screen shows where new books are saved and offers
+a **Change…** button. Changing it affects only new imports. Existing books stay in the folder
+they were copied into and keep opening and saving there.
 
-| System | Library folder |
-|---|---|
-| macOS | `~/Library/Application Support/dev.scriptorium.app/books/` |
-| Windows | `%APPDATA%\dev.scriptorium.app\books\` |
-| Linux | `$XDG_DATA_HOME/dev.scriptorium.app/books/`, which is `~/.local/share/dev.scriptorium.app/books/` when `XDG_DATA_HOME` is not set |
+By default new books go in `Scriptorium` inside your Documents folder. If Documents is not
+available, Scriptorium falls back to its app-data folder:
+
+| System | Default library folder | Fallback library folder |
+|---|---|---|
+| macOS | `~/Documents/Scriptorium/` | `~/Library/Application Support/dev.scriptorium.app/books/` |
+| Windows | `Scriptorium` in your Documents folder (usually `%USERPROFILE%\Documents`) | `%APPDATA%\dev.scriptorium.app\books\` |
+| Linux | `~/Documents/Scriptorium/` (the system Documents folder) | `$XDG_DATA_HOME/dev.scriptorium.app/books/`, which is `~/.local/share/dev.scriptorium.app/books/` when `XDG_DATA_HOME` is not set |
+
+Scriptorium keeps its own records in `state.json` in the app-data folder
+(`dev.scriptorium.app`), not next to your library folder. It stores the chosen library folder
+(`libraryRoot`) and the absolute path of the last opened book (`lastBook`). If the saved
+library folder is missing or `state.json` is corrupt, the home screen says so and offers
+**Retry** and **Choose folder**. If the `state.json` path is instead a directory, symlink, or
+other non-regular file, the home screen tells you to move it aside or restore a regular
+`state.json`, and hides those buttons because neither can fix that path.
 
 Each book folder holds a `meta.json` file and the page images. To move or back up a book, copy
 its folder. To open a copy, click **Open…** and choose that folder.
@@ -198,8 +212,9 @@ its folder. To open a copy, click **Open…** and choose that folder.
 
 Scriptorium saves the page you are on while you read. It writes at most once a second, and it
 writes once more when you close the book or the window. The next time you start the app, it
-opens the last book at that page. If you move the book's folder away, the app starts at the
-home screen instead.
+opens the last book at that page. It remembers the book by its absolute folder path in
+`state.json` (`lastBook`), so changing the library folder for new books does not move it or
+forget it. If you move the book's folder away, the app starts at the home screen instead.
 
 If the bar shows "Your place could not be saved.", Scriptorium could not write to the book's
 folder. The folder may be read-only, or the disk may be full. The book keeps working. The app

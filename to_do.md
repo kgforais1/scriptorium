@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-18
+Last reviewed: 2026-12-19
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -10,6 +10,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
+- [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
 
 ## Active plans
 
@@ -19,6 +20,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
+| [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 
 ## Unplanned / small
 
@@ -39,8 +41,10 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   reveals it), mouse-wheel paging, clickable page numbers, and a magnifier/pinch zoom. See the
   [2026-12-13 feedback assessment](assessments/2026-12-13-reader-feedback.md).
 - **Library home and public mode (M5)** — open on the bookshelf instead of the last book; a
-  public mode that never remembers the last place; a spine-style bookshelf. Startup scan,
-  inventory, and remove are already in M5. See the assessment.
+  public mode that never remembers the last place; a spine-style bookshelf. The shelf should
+  look like a real bookshelf: books in the library folder stand face-on with their titles
+  shown, under the same woodgrain and lighting as the reading view. Startup scan, inventory,
+  and remove are already in M5. See the assessment.
 - **OCR second-signal evaluation** — the lexicon/OOV check was measured (2026-12-12) and does
   not earn a place: it is redundant with confidence and adds false positives (see
   [docs/ocr.md](docs/ocr.md#second-signals)). Next: line-level confidence and a second method —
@@ -69,8 +73,9 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   their OCR text? where?", and the answer has no user-facing home. It is developer-documented
   ([`docs/book-format.md`](docs/book-format.md) for the package layout, including `ocr/`) but
   never stated for users. Add: (a) a short help block on the **Open book** page when no book is
-  loaded — the app *copies* each new book into a folder under the app data directory
-  (`~/Library/Application Support/dev.scriptorium.app/books/`,
+  loaded — the app *copies* each new book into a folder under the user-selectable library root
+  (by default `<Documents>/Scriptorium`; falling back to the app data directory's `books/`:
+  `~/Library/Application Support/dev.scriptorium.app/books/`,
   `%APPDATA%\dev.scriptorium.app\books\`, `~/.local/share/dev.scriptorium.app/books/`), and the
   folder keeps everything, the recognised text under `ocr/` included, so it survives the app being
   reinstalled and needs no OCR re-run. Moving a book between machines as a single file is the
@@ -81,17 +86,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   [`docs/book-format.md`](docs/book-format.md). Spell the identifier out — the owner could not
   find the folder because nothing there is named "Scriptorium", and "bundle identifier" means
   nothing to a user. Do not let the in-app text drift from the developer doc.
-- **Let the user choose the save folder** (asked by the owner 2026-12-18, alongside the item
-  above) — the library root is fixed at `app_data_dir()/books` (`src-tauri/src/commands/mod.rs`,
-  `Paths::library`), so a user cannot put books where they want, nor find them in the Finder.
-  Add a picker that (a) defaults to a subfolder of the user's Documents folder — say
-  `~/Documents/Scriptorium/` — on first run, (b) lets an existing user point at a folder and
-  migrate the books already in the default location, and (c) remembers the choice and re-uses it
-  across launches rather than re-defaulting on every start. The remembered path belongs beside
-  the app state (`app_data_dir()state.json`, which already holds last-read pages), and the
-  resolved library root must stay a single source of truth the commands and the OCR worker both
-  read, so a changed root cannot strand a book that still points at the old one.
-
 - **Better in-app menu** — replace the current menu with a clearer, fuller in-app menu.
 - **Book home screen** — when a book is open, its home screen should look better, for example a
   closed book with an on-screen menu.

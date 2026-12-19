@@ -304,7 +304,10 @@ impl Builder {
             .to_ascii_lowercase();
         let rel = format!("originals/{n}.{ext}");
         let dest = self.tmp.join(&rel);
-        std::fs::create_dir_all(self.tmp.join("originals")).map_err(|e| io_error(&dest, &e))?;
+        let originals = self.tmp.join("originals");
+        if !originals.is_dir() {
+            std::fs::create_dir(&originals).map_err(|e| io_error(&originals, &e))?;
+        }
         std::fs::write(&dest, source.bytes()).map_err(|e| io_error(&dest, &e))?;
         let (sha256, byte_size) = (sha256_bytes(source.bytes()), source.bytes().len() as u64);
         let id = format!("src-{n}");
@@ -459,12 +462,53 @@ pub fn create_book_from_folder_with(
     folder: &Path,
     library: &Path,
     opts: &CreateOptions,
+    on_frame: impl FnMut(u32, u32),
+) -> Result<PathBuf, BookError> {
+    create_book_from_folder_inner(folder, library, opts, on_frame, true)
+}
+
+/// Like [`create_book_from_folder_with`], but requires `library` to already exist as a
+/// directory: a missing root or ancestor is an error, never recreated. Used by the import
+/// command after it resolved a root, so a root that disappears mid-import stays gone.
+pub(crate) fn create_book_from_folder_in_existing_root_with(
+    folder: &Path,
+    library: &Path,
+    opts: &CreateOptions,
+    on_frame: impl FnMut(u32, u32),
+) -> Result<PathBuf, BookError> {
+    create_book_from_folder_inner(folder, library, opts, on_frame, false)
+}
+
+fn create_book_from_folder_inner(
+    folder: &Path,
+    library: &Path,
+    opts: &CreateOptions,
     mut on_frame: impl FnMut(u32, u32),
+    create_library: bool,
 ) -> Result<PathBuf, BookError> {
     validate_book_id(&opts.id).map_err(|e| BookError::InvalidPackage {
         reason: e.to_string(),
     })?;
-    std::fs::create_dir_all(library).map_err(|e| io_error(library, &e))?;
+    if create_library {
+        std::fs::create_dir_all(library).map_err(|e| io_error(library, &e))?;
+    } else {
+        match std::fs::metadata(library) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                return Err(BookError::LibraryUnavailable {
+                    root: library.to_path_buf(),
+                    reason: "the library folder is not a directory".into(),
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(BookError::LibraryUnavailable {
+                    root: library.to_path_buf(),
+                    reason: "the library folder no longer exists".into(),
+                });
+            }
+            Err(e) => return Err(io_error(library, &e)),
+        }
+    }
     sweep::sweep_orphans(library, sweep::ORPHAN_AGE);
     check_destination(library, &opts.id)?;
 
