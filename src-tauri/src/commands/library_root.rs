@@ -65,6 +65,10 @@ pub(crate) struct LibraryRoots {
     dirs: DocumentDirs,
     resolution: Mutex<RootResolution>,
     resolved: AtomicBool,
+    /// A durability warning from the first-run default write, kept until `library_info`
+    /// reports it for the same root, so a resolution triggered by another command first does
+    /// not swallow it. Cleared when a switch supersedes the setting.
+    startup_warning: Mutex<Option<(PathBuf, String)>>,
 }
 
 static PROBE_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -84,6 +88,7 @@ impl LibraryRoots {
                 reason: "the library root has not been resolved yet".into(),
             }),
             resolved: AtomicBool::new(false),
+            startup_warning: Mutex::new(None),
         }
     }
 
@@ -96,6 +101,32 @@ impl LibraryRoots {
         *guard = next.clone();
         self.resolved.store(true, Ordering::Release);
         next
+    }
+
+    /// Like [`Self::resolve_now`], for the Home screen: a pending first-run durability warning
+    /// is attached once to the first ready resolution of the same root and then dropped. A
+    /// ready resolution of a different root supersedes and discards it; a non-ready one
+    /// leaves it pending.
+    pub(crate) fn resolve_for_info(&self) -> RootResolution {
+        let mut guard = lock_resolution(&self.resolution);
+        let mut next = self.resolve_locked();
+        if let RootResolution::Ready { root, warning } = &mut next {
+            let mut pending = lock_startup_warning(&self.startup_warning);
+            if let Some((pending_root, message)) = pending.take() {
+                if pending_root == *root && warning.is_none() {
+                    *warning = Some(message);
+                }
+            }
+        }
+        *guard = next.clone();
+        self.resolved.store(true, Ordering::Release);
+        next
+    }
+
+    /// Test seam: record a pending first-run durability warning for `root`.
+    #[cfg(test)]
+    pub(crate) fn set_startup_warning(&self, root: &Path, message: &str) {
+        *lock_startup_warning(&self.startup_warning) = Some((root.to_path_buf(), message.into()));
     }
 
     /// The stored resolution, resolving first when this is the first access.
@@ -143,6 +174,7 @@ impl LibraryRoots {
             root: canonical.to_path_buf(),
             warning: warning.clone(),
         };
+        *lock_startup_warning(&self.startup_warning) = None;
         self.resolved.store(true, Ordering::Release);
         Ok(warning)
     }
@@ -150,11 +182,7 @@ impl LibraryRoots {
     fn resolve_locked(&self) -> RootResolution {
         match self.store.snapshot() {
             StateSnapshot::Corrupt { reason } => RootResolution::ConfigError { reason },
-            StateSnapshot::NotRegular { reason } => RootResolution::StateNotRegular {
-                reason: format!(
-                    "{reason}. Move it aside or restore a regular state.json, then reopen Scriptorium."
-                ),
-            },
+            StateSnapshot::NotRegular { reason } => not_regular_resolution(&reason),
             StateSnapshot::Valid {
                 library_root: Some(root),
                 memoized,
@@ -221,10 +249,15 @@ impl LibraryRoots {
                 root,
                 warning: None,
             },
-            Ok(RootWrite::WrittenWithWarning(error)) => RootResolution::Ready {
-                root,
-                warning: Some(durability_warning(&error)),
-            },
+            Ok(RootWrite::WrittenWithWarning(error)) => {
+                let warning = durability_warning(&error);
+                *lock_startup_warning(&self.startup_warning) =
+                    Some((root.clone(), warning.clone()));
+                RootResolution::Ready {
+                    root,
+                    warning: Some(warning),
+                }
+            }
             Ok(RootWrite::AlreadyConfigured(existing)) => resolve_configured(&existing),
             Ok(RootWrite::Memoized(existing)) => {
                 let warning = persist_failure_warning(&existing, None);
@@ -233,6 +266,7 @@ impl LibraryRoots {
                     warning: Some(warning),
                 }
             }
+            Err(RootPersistError::NotRegular(reason)) => not_regular_resolution(&reason),
             Err(RootPersistError::Failed(BookError::LibraryConfig { reason })) => {
                 RootResolution::ConfigError { reason }
             }
@@ -253,6 +287,22 @@ impl LibraryRoots {
                 }
             }
         }
+    }
+}
+
+fn lock_startup_warning(
+    pending: &Mutex<Option<(PathBuf, String)>>,
+) -> MutexGuard<'_, Option<(PathBuf, String)>> {
+    pending.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The recovery resolution for a state path that is not a regular file, whether it was seen by
+/// the snapshot or appeared during first-run persistence.
+fn not_regular_resolution(reason: &str) -> RootResolution {
+    RootResolution::StateNotRegular {
+        reason: format!(
+            "{reason}. Move it aside or restore a regular state.json, then reopen Scriptorium."
+        ),
     }
 }
 
@@ -321,6 +371,26 @@ fn resolve_configured(configured: &Path) -> RootResolution {
 fn classify_canonical_root(canonical: PathBuf) -> RootResolution {
     if canonical.to_str().is_none() {
         return non_utf8_config_error(&canonical);
+    }
+    // A configured root edited into (or later turned into) a book package would nest new books
+    // inside that book; refuse it before the write probe so the user can choose another folder.
+    if let Some(package) = book_package_containing(&canonical) {
+        let reason = if package == canonical {
+            format!(
+                "{} is a book package; choose a folder outside any book",
+                canonical.display()
+            )
+        } else {
+            format!(
+                "{} is inside the book package {}; choose a folder outside any book",
+                canonical.display(),
+                package.display()
+            )
+        };
+        return RootResolution::Unavailable {
+            root: canonical,
+            reason,
+        };
     }
     match verify_usable_dir(&canonical) {
         Ok(()) => RootResolution::Ready {

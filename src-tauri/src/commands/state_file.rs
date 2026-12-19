@@ -73,6 +73,9 @@ pub(crate) enum RootPersistError {
     /// Another window held the state lock through the whole acquisition window. Callers may
     /// retry after contention clears, without memoizing the default as a failed write.
     Contention(BookError),
+    /// The state path became a non-regular file; the caller reports the manual-recovery state
+    /// rather than a malformed-configuration error.
+    NotRegular(String),
     /// Any other failure; the default root is memoized for this run.
     Failed(BookError),
 }
@@ -226,13 +229,19 @@ impl StateStore {
             .map_err(|e| LockError::Io(io_error(&path, &e)))?;
         let deadline = Instant::now() + STATE_LOCK_TIMEOUT;
         loop {
+            // The first attempt is immediate; every retry happens strictly before the deadline,
+            // so a lock freed after the deadline is never taken.
             match file.try_lock() {
                 Ok(()) => return Ok(file),
                 Err(std::fs::TryLockError::WouldBlock) => {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        return Err(LockError::TimedOut);
+                    }
+                    std::thread::sleep(remaining.min(STATE_LOCK_POLL));
                     if Instant::now() >= deadline {
                         return Err(LockError::TimedOut);
                     }
-                    std::thread::sleep(STATE_LOCK_POLL);
                 }
                 Err(std::fs::TryLockError::Error(e)) => {
                     return Err(LockError::Io(io_error(&path, &e)));
@@ -357,10 +366,13 @@ impl StateStore {
         };
         refresh(&self.inner.file, &mut state);
         match &state.mode {
-            StoreMode::Corrupt(reason) | StoreMode::NotRegular(reason) => {
+            StoreMode::Corrupt(reason) => {
                 return Err(RootPersistError::Failed(BookError::LibraryConfig {
                     reason: reason.clone(),
                 }));
+            }
+            StoreMode::NotRegular(reason) => {
+                return Err(RootPersistError::NotRegular(reason.clone()));
             }
             StoreMode::Writable => {}
         }

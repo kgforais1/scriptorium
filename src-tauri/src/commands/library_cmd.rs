@@ -82,7 +82,7 @@ pub async fn set_library_root(
 
 /// Resolve the state into the wire shape. The pure body of `library_info`.
 pub(crate) fn library_info_in(roots: &LibraryRoots) -> LibraryInfo {
-    match roots.resolve_now() {
+    match roots.resolve_for_info() {
         RootResolution::Ready { root, warning } => LibraryInfo {
             status: LibraryStatus::Ready,
             root: Some(path_string(&root)),
@@ -121,8 +121,8 @@ pub(crate) fn set_library_root_in(
     set_library_root_with_warning_in(roots, folder).map(|(root, _)| root)
 }
 
-/// Like [`set_library_root_in`], also returning a durability warning if the rename committed
-/// but syncing the state directory failed.
+/// Validate and save the selected library root, returning a warning when the state write
+/// committed but syncing its directory failed.
 pub(crate) fn set_library_root_with_warning_in(
     roots: &LibraryRoots,
     folder: &Path,
