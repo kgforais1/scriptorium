@@ -41,8 +41,10 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   reveals it), mouse-wheel paging, clickable page numbers, and a magnifier/pinch zoom. See the
   [2026-12-13 feedback assessment](assessments/2026-12-13-reader-feedback.md).
 - **Library home and public mode (M5)** — open on the bookshelf instead of the last book; a
-  public mode that never remembers the last place; a spine-style bookshelf. Startup scan,
-  inventory, and remove are already in M5. See the assessment.
+  public mode that never remembers the last place; a spine-style bookshelf. The shelf should
+  look like a real bookshelf: books in the library folder stand face-on with their titles
+  shown, under the same woodgrain and lighting as the reading view. Startup scan, inventory,
+  and remove are already in M5. See the assessment.
 - **OCR second-signal evaluation** — the lexicon/OOV check was measured (2026-12-12) and does
   not earn a place: it is redundant with confidence and adds false positives (see
   [docs/ocr.md](docs/ocr.md#second-signals)). Next: line-level confidence and a second method —
