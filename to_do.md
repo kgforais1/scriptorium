@@ -10,6 +10,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
 - [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
+- [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) — dock either pane bottom/left/right with the reader resizing; both open at once (draft; splitters deferred)
 
 ## Active plans
 
@@ -19,6 +20,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
+| [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) | draft | dock text and notes panes bottom/left/right with the reader resizing to the remaining space; both open at once; splitters deferred |
 
 ## Unplanned / small
 
@@ -98,14 +100,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Less intrusive reader controls** — make UI elements such as the bottom slider bar less
   intrusive. Consider hiding them when the mouse is still or away from them, possibly as a user
   setting.
-- **Dockable reader panes (text and notes)** — asked by the owner 2026-12-19. Today the text
-  and notes panels are fixed right-side overlays (`reader__panel`, right 14px, ~384px wide) and
-  are mutually exclusive (opening one closes the other in `useReaderPanels`). Let the user dock
-  the text pane at the bottom, left, or right, with the main reader resize to fit the remaining
-  space instead of being covered. The notes pane should behave the same way, and it must be
-  possible to have the notes window and the text window open at the same time. **Later
-  (deferred):** splitters to resize the docked panes. Zoom (magnifier/pinch) is already noted
-  under Reader interaction polish (M7).
 
 ## Icebox
 
