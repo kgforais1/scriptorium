@@ -69,6 +69,8 @@ pub fn run() {
             }
         });
     let builder = builder.invoke_handler(tauri::generate_handler![
+        commands::library_cmd::library_info,
+        commands::library_cmd::set_library_root,
         commands::inspect_folder,
         commands::create_book,
         commands::open_book,

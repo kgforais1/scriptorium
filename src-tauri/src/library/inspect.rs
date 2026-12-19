@@ -5,7 +5,7 @@ use super::load::load_book;
 use super::slug::suggest_book_id;
 use super::BookError;
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// What a picked folder holds. Serializes as `{ "kind": "book", ... }` or
 /// `{ "kind": "scans", ... }` with camelCase fields.
@@ -50,8 +50,29 @@ fn folder_name(path: &Path) -> String {
 
 /// Inspect `path`. A folder with a `meta.json` is a book, and a `meta.json` that fails to
 /// load is that load's error, never a fall-through to the scans branch. Any other folder is
-/// listed exactly as create lists it, and `library` is used to pick a free id.
-pub fn inspect_folder(path: &Path, library: &Path) -> Result<FolderInfo, BookError> {
+/// listed exactly as create lists it, and `library` is used to pick a free id; a finished
+/// book can be inspected without a ready library root.
+pub fn inspect_folder(path: &Path, library: Option<&Path>) -> Result<FolderInfo, BookError> {
+    inspect_folder_with(path, || {
+        library
+            .map(Path::to_path_buf)
+            .ok_or_else(|| BookError::LibraryUnavailable {
+                root: PathBuf::new(),
+                reason: "no library folder is available for a new book".into(),
+            })
+    })
+}
+
+/// Like [`inspect_folder`], but `resolve_library` is called only when inspection reaches the
+/// scans branch that needs a library root. Finished books return before it runs, so inspecting
+/// an existing book never triggers library-root resolution.
+pub(crate) fn inspect_folder_with<F>(
+    path: &Path,
+    resolve_library: F,
+) -> Result<FolderInfo, BookError>
+where
+    F: FnOnce() -> Result<PathBuf, BookError>,
+{
     // `symlink_metadata`, so a dangling or symlinked `meta.json` still goes to `load_book`.
     // Only a missing `meta.json` means scans; any other probe failure is reported.
     let meta = path.join("meta.json");
@@ -68,6 +89,7 @@ pub fn inspect_folder(path: &Path, library: &Path) -> Result<FolderInfo, BookErr
             pages: book.meta.pages.len(),
         });
     }
+    let library = resolve_library()?;
     let inputs = ordered_inputs(path)?;
     let (opened, estimated_bytes) = inspect_all(&inputs)?;
     let name = folder_name(path);
@@ -75,7 +97,7 @@ pub fn inspect_folder(path: &Path, library: &Path) -> Result<FolderInfo, BookErr
         files: opened.len(),
         frames: total_frames(&opened)?,
         estimated_bytes,
-        suggested_id: suggest_book_id(&name, library)?,
+        suggested_id: suggest_book_id(&name, &library)?,
         suggested_title: name,
     })
 }
@@ -91,7 +113,7 @@ mod tests {
         let t = Tmp::new("inspect-scans");
         let lib = t.dir("lib");
         let src = mixed_folder(&t);
-        let info = inspect_folder(&src, &lib).unwrap();
+        let info = inspect_folder(&src, Some(&lib)).unwrap();
         let FolderInfo::Scans {
             files,
             frames,
@@ -115,7 +137,7 @@ mod tests {
         let t = Tmp::new("inspect-taken");
         let lib = t.dir("lib");
         std::fs::create_dir(lib.join("src")).unwrap();
-        let info = inspect_folder(&mixed_folder(&t), &lib).unwrap();
+        let info = inspect_folder(&mixed_folder(&t), Some(&lib)).unwrap();
         assert!(matches!(
             &info,
             FolderInfo::Scans { suggested_id, .. } if suggested_id == "src-2"
@@ -126,7 +148,7 @@ mod tests {
     fn scans_json_matches_the_plan() {
         let t = Tmp::new("inspect-scans-json");
         let lib = t.dir("lib");
-        let info = inspect_folder(&mixed_folder(&t), &lib).unwrap();
+        let info = inspect_folder(&mixed_folder(&t), Some(&lib)).unwrap();
         let v = serde_json::to_value(&info).unwrap();
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
@@ -150,7 +172,7 @@ mod tests {
         let t = Tmp::new("inspect-book");
         let lib = t.dir("lib");
         let book = create_book_from_folder(&mixed_folder(&t), &lib, &opts("bk")).unwrap();
-        let info = inspect_folder(&book, &lib).unwrap();
+        let info = inspect_folder(&book, Some(&lib)).unwrap();
         assert_eq!(
             info,
             FolderInfo::Book {
@@ -166,13 +188,68 @@ mod tests {
     }
 
     #[test]
+    fn book_inspection_never_calls_the_library_resolver() {
+        let t = Tmp::new("inspect-book-lazy");
+        let lib = t.dir("lib");
+        let book = create_book_from_folder(&mixed_folder(&t), &lib, &opts("bk")).unwrap();
+        let info =
+            inspect_folder_with(&book, || panic!("book inspection must not resolve")).unwrap();
+        assert!(matches!(info, FolderInfo::Book { id, .. } if id == "bk"));
+    }
+
+    #[test]
+    fn scans_inspection_calls_the_library_resolver_once() {
+        let t = Tmp::new("inspect-scans-lazy");
+        let lib = t.dir("lib");
+        let mut calls = 0;
+        let info = inspect_folder_with(&mixed_folder(&t), || {
+            calls += 1;
+            Ok(lib.clone())
+        })
+        .unwrap();
+        assert_eq!(calls, 1);
+        assert!(matches!(info, FolderInfo::Scans { .. }));
+    }
+
+    #[test]
+    fn existing_book_inspection_needs_no_library_root() {
+        let t = Tmp::new("inspect-book-no-root");
+        let lib = t.dir("lib");
+        let book = create_book_from_folder(&mixed_folder(&t), &lib, &opts("bk")).unwrap();
+        let info = inspect_folder(&book, None).unwrap();
+        assert!(matches!(
+            info,
+            FolderInfo::Book {
+                id,
+                title,
+                pages: 6
+            } if id == "bk" && title == "Test Book"
+        ));
+    }
+
+    #[test]
+    fn scans_inspection_without_a_library_root_is_unavailable() {
+        let t = Tmp::new("inspect-scans-no-root");
+        let info = inspect_folder(&mixed_folder(&t), None);
+        assert!(matches!(info, Err(BookError::LibraryUnavailable { .. })));
+        // A folder whose scans would fail inspection still reports the missing root first:
+        // the guard must run before any scan file is opened.
+        let text_only = t.dir("text-only");
+        std::fs::write(text_only.join("a.txt"), "x").unwrap();
+        assert!(matches!(
+            inspect_folder(&text_only, None),
+            Err(BookError::LibraryUnavailable { .. })
+        ));
+    }
+
+    #[test]
     fn corrupt_meta_json_is_an_error_not_a_scans_folder() {
         let t = Tmp::new("inspect-corrupt");
         let lib = t.dir("lib");
         let book = create_book_from_folder(&mixed_folder(&t), &lib, &opts("bk")).unwrap();
         std::fs::write(book.join("meta.json"), "{ not json").unwrap();
         assert!(matches!(
-            inspect_folder(&book, &lib),
+            inspect_folder(&book, Some(&lib)),
             Err(BookError::InvalidPackage { .. })
         ));
     }
@@ -182,13 +259,13 @@ mod tests {
         let t = Tmp::new("inspect-errors");
         let lib = t.dir("lib");
         assert!(matches!(
-            inspect_folder(&t.dir("empty"), &lib),
+            inspect_folder(&t.dir("empty"), Some(&lib)),
             Err(BookError::EmptyFolder { .. })
         ));
         let text_only = t.dir("text");
         std::fs::write(text_only.join("a.txt"), "x").unwrap();
         assert!(matches!(
-            inspect_folder(&text_only, &lib),
+            inspect_folder(&text_only, Some(&lib)),
             Err(BookError::NoSupportedImages { .. })
         ));
     }
