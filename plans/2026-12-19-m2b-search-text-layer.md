@@ -2,8 +2,8 @@
 
 Last reviewed: 2026-12-19
 Date: 2026-12-19
-Author: planning pass (branch `plan/m2b-search-text-layer`); revised after savant-free and
-DeepSeek-flash-free reviews
+Author: planning pass (branch `plan/m2b-search-text-layer`); revised after savant-free,
+DeepSeek-flash-free, and Sourcery reviews
 Status: draft
 Linked issue/PR: n/a
 Roadmap: [M2 — OCR-aware scans](2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
@@ -152,6 +152,13 @@ pub struct PublishedLine {
   Words are aligned to the stored `text` in order (each word's `str::find` from a moving
   cursor); a word that cannot be located still counts for search and marks but contributes
   no snippet span. Tests cover a disagreeing layer.
+- **What copy returns.** The overlay's DOM text is the copy source, so it differs by page
+  shape: a page with positioned words copies word text (words space-joined inside a line,
+  lines separated by the line wrappers); a page with no positioned words copies the
+  published `text` verbatim through the fallback block. When `text` and words disagree,
+  positioned-page copy can therefore differ from the panel's `text` — accepted: the
+  TextPanel always shows `text`, and the divergence only arises on hand-edited or legacy
+  layers. Recorded here so the behaviour is a decision, not an accident.
 - **Empty text.** A winning layer whose `text` is empty or whitespace-only still resolves
   (`published_text` returns `Some`), but contributes no words, no search entries, and no
   overlay. `text_layer` returns `source` with empty `text`/`lines` in that case — decided:
@@ -184,14 +191,21 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
      and unspaced CJK both match.
   5. Collapse every whitespace run (including `\n`) to one space. Characters deleted by
      rules 3–4 map to no word; NFKC/case-fold expansions keep their word's id.
-  6. The haystack is the resulting string; `str::match_indices` returns byte offsets,
-     converted to char indices through a recorded offset table, then to word ids through
-     the char→word map (recorded per normalized char). Snippet context (±48 chars) is
-     sliced on char boundaries.
-- **Matching.** Literal substring, no regex, so `a+b` is literal. The query is trimmed,
-  normalized by the same function (rules 1–2, 5; no line structure), and capped at 200
-  Unicode scalars — over-length is truncated, not an error. Empty after normalization
-  returns an empty result.
+  6. Each normalized char also records the **stored-text char offset** it derives from:
+     NFKC/case-fold expansions inherit the source char's offset, chars deleted by rules
+     3–4 map to none. The haystack is the resulting string; `str::match_indices` returns
+     byte offsets, converted to char indices through a recorded offset table, then to word
+     ids through the char→word map (recorded per normalized char). Snippet context
+     (±48 chars) and the `matched` span are sliced from the **stored `text`** at those
+     recorded offsets — so a match inside a word still yields the exact matched substring,
+     not the whole word.
+- **Matching.** Literal substring, no regex, so `a+b` is literal. The query is trimmed and
+  normalized by the **same function** — rules 1–5 with no line structure, so CJK-space
+  removal (rule 4) applies to the query exactly as it does to page text and a spaced CJK
+  query still matches unspaced indexed text. A query longer than 200 Unicode scalars
+  **after** normalization is rejected with a typed error (`QueryTooLong`), not silently
+  truncated — prefix results would mislead. Empty after normalization returns an empty
+  result.
 - **DTOs** (all `#[serde(rename_all = "camelCase")]`):
   ```rust
   pub struct SearchHit {
@@ -206,6 +220,8 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
       pub query: String,
       pub total: usize,                  // all matches, not just returned hits
       pub truncated: bool,               // hits capped at 500
+      pub index_truncated: bool,         // per-book char budget exhausted; later pages unindexed
+      pub indexed_pages: usize,          // pages that contributed to the index
       pub unreadable_pages: usize,
       pub hits: Vec<SearchHit>,
   }
@@ -215,9 +231,11 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   in `hits` plus `total`.
 - **Index lifetime.** A `Mutex<HashMap<canonical_root, SearchIndex>>` in managed state,
   keyed by canonical package root like the OCR job registry. The index stats every
-  `ocr/<NNNN>.json` and `meta.json`'s page count on each query — the same size+mtime style
-  of check the M5 shelf plan specifies — and re-reads only files whose stamp changed.
-  Stamps are cached for missing and invalid files too. `unreadablePages` counts pages
+  `ocr/<NNNN>.json` and `meta.json`'s page count on each query and re-reads only files
+  whose stamp changed. A page stamp is `(len, mtime, inode/file-index, ctime)` — an
+  atomic replacement changes the inode even when size and mtime are preserved, so a
+  swapped-in file is never served from cache. Stamps are cached for missing and invalid
+  files too. `unreadablePages` counts pages
   whose file is invalid **or** whose read/stat fails with an I/O error (`read_page`
   returns `Err(BookError::OcrStorage)` for those, not `PageRead::Invalid`) — per-page
   failures are never fatal; only book-level failures (canonicalization, an unreadable
@@ -227,9 +245,21 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   atomic page writes mean it can run while OCR or a curator edit is in flight. It may see a
   slightly stale page; the next query picks up the new stamp. It works while a job runs,
   during `busy` from a second instance, and on books that were never OCRed.
-- **Cost.** First search on a 202-page book parses ~202 small JSON files once (tens of ms,
-  off the UI path behind a debounced command). Memory is one normalized string plus the word
-  map per page — low single-digit MB for a typical book.
+- **Cost and budget.** First search on a 202-page book parses ~202 small JSON files once
+  (tens of ms, off the UI path behind a debounced command). Memory is one normalized
+  string plus the word map per page — low single-digit MB for a typical book. A per-book
+  **char budget** (32M normalized chars, ~tens of MB with maps) bounds pathological
+  books: pages are indexed in order until the budget is spent, then `indexTruncated`
+  is set, `indexedPages` reports the coverage, and the UI shows "index covers N of M
+  pages". 32M chars covers any realistic book; the 100k-page support claim is about not
+  crashing, not about indexing everything.
+- **Book text revision.** `book_text_revision(root)` returns a cheap fingerprint —
+  sha256 (the `sha2` dep `curator.rs` already uses) over `meta.json`'s page count plus
+  every page file's stamp — so stat-only, no file bodies. The search UI polls it on the
+  same 2-second cadence as `pageRevision` while results are open, and re-runs the active
+  query when it changes: OCR writes, curator edits, and other app processes all move the
+  stamps. Per-page `pageRevision` (content sha256, `curator.rs`) stays the overlay's
+  freshness signal for the pages on screen.
 - **`text_layer(root, page)`** returns `{ page, pageRevision, source, text, lines,
   invalidReason? }` (`camelCase`) — the `PublishedLayer` plus the page revision the refresh
   logic polls. No published text → `source: null`, `text: null`, `lines: []`; invalid file
@@ -246,11 +276,15 @@ The four-corner quad cannot describe the curved resting surface. Extend the geom
 publication in `corners.ts`/`engine.ts`:
 
 - For each resting slot (0 and 1), in addition to the four corners, publish the projected
-  **top-edge and bottom-edge points for every profile column** — for column `i`, project
-  `(sig·X[i], +H/2, Z[i])` and `(sig·X[i], -H/2, Z[i])` from `restProfile`. That is
-  `2 slots × NU(48) × 2 edges × 2 floats` plus the page ids — a second preallocated buffer
-  delivered through the same `onGeometry` call (or a sibling `onProfile` option; pick one
-  at implementation and keep the callback allocation-free).
+  **top-edge and bottom-edge points for every profile column, in page-read order** — for
+  column `i`, project `(sig·X[i], +H/2, Z[i])` and `(sig·X[i], -H/2, Z[i])` from
+  `restProfile`. `restProfile`'s `X` runs gutter→outer for both sides, but page `U` runs
+  outer→gutter on the left block (`stackTop` maps `u = sig > 0 ? s01 : 1 - s01`), so the
+  left slot's samples are emitted in **reverse** column order — otherwise left-page text
+  mirrors. With samples pre-ordered by `U`, the frontend maps `U`→sample index uniformly
+  for both slots. That is `2 slots × NU(48) × 2 edges × 2 floats` plus the page ids — a
+  second preallocated buffer delivered through the same `onGeometry` call (or a sibling
+  `onProfile` option; pick one at implementation and keep the callback allocation-free).
 - For a normalized page-box point `(U,V)`, map `U` to the profile arc fraction
   (`u·(NU-1)`), interpolate the screen position of the top edge and bottom edge at that
   `u` between the two nearest column samples, then lerp by `V`. This is piecewise-linear in
@@ -282,8 +316,10 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
      marks on letterboxed pages depend on this.
   3. Page-box `(U,V)` → screen: the sampled profile map above (not a homography).
 - **Per-word spans.** Each word with a `bbox` becomes one absolutely-positioned span inside
-  a per-page container whose local space is the page box in CSS pixels. The span sits at
-  the word's `(U,V,W,H)` and gets an affine `transform: matrix(a,b,c,d,e,f)` fitted to
+  a per-page container whose local space is the page box in CSS pixels. The span's border
+  box sits at the word's `(U,V,W,H)` — its top-left corner is the local origin — gets
+  `transform-origin: 0 0` (the CSS default is `50% 50%`, which would swing every word
+  around its centre), and receives an affine `transform: matrix(a,b,c,d,e,f)` fitted to
   three projected corners of the word's mapped quad (CSS column-major: `x' = a·x + c·y + e`,
   `y' = b·x + d·y + f`). `font-size` derives from the word height (~0.8×, tuned on the
   fixture); `white-space: nowrap`. Words render in DOM order inside per-line wrappers
@@ -303,7 +339,11 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   one transparent full-page-area text block covering the page quad's bounds — real DOM
   text a mouse drag can select. Both the plain block and the fallback set
   `user-select: text` **and** `-webkit-user-select: text` (the reader resets both), and
-  are `pointer-events: auto` only in select mode (below).
+  are `pointer-events: auto` only in select mode (below). The fallback covers the whole
+  page quad, so on a no-positioned-words page select mode leaves no page area that
+  drag-turns — turning there falls back to the canvas margins outside the page bounds,
+  chrome controls, keyboard, and the scrubber. Accepted trade-off: select mode is
+  opt-in, and positioned-word pages keep margin turning because spans only cover words.
 - **Visibility.** The overlay hides whenever `turningRef.current` is true **or** slot 2's
   page is `>= 0` — covering curl, peek (turning stays false but the leaf slot is written),
   and fade (turning true, slot 2 already -1). `turning` lives in a ref updated every
@@ -324,9 +364,11 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   duplicate announcements.
 - **Data per page.** `useTextLayer` fetches `text_layer(root, page)` for each visible page
   and keeps it fresh with the `usePageText` pattern: `text-changed` and OCR events for this
-  root, focus/visibility, and a 2-second poll of `pageRevision` while visible. An active
-  search re-runs on `text-changed` for the same root, and the overlay drops/clamps marks
-  whose `(line, wordStart, wordEnd)` fall outside the freshly loaded layer — a mark on a
+  root, focus/visibility, and a 2-second poll of `pageRevision` while visible (the
+  revision is a content sha256, so writes from other app processes are caught too). An
+  active search re-runs on `text-changed`/OCR events **and** on the `book_text_revision`
+  poll — results cannot go stale while open — and the overlay drops/clamps marks whose
+  `(line, wordStart, wordEnd)` fall outside the freshly loaded layer; a mark on a
   null-box word simply has no span to style.
 
 ### Search UI (frontend)
@@ -339,11 +381,15 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   coherent.
 - **Query flow.** Debounce 200 ms; `search_text(root, query)` through `src/lib/api.ts`.
   While a request is in flight newer queries supersede it (sequence guard, same pattern as
-  `usePageText`'s epoch). Empty query clears results. Errors map through `src/lib/errors.ts`.
+  `usePageText`'s epoch). Empty query clears results. A `QueryTooLong` error renders its
+  message inline ("query too long — 200 characters maximum"); other errors map through
+  `src/lib/errors.ts`. While results are open the `book_text_revision` poll re-runs the
+  active query on any change.
 - **Results.** A dropdown under the field lists hits: page label, the `before`/`matched`/
   `after` snippet with `matched` in `<mark>`, and `n of total` with a "first 500" note when
-  `truncated`. `pageLabel` requires adding it to `PageView` (`commands/view.rs`, with
-  `#[serde(rename_all = "camelCase")]` or an explicit rename), `bookTypes.ts`, and a
+  `truncated`. `indexTruncated` shows "index covers N of M pages"; `unreadablePages > 0`
+  shows a subtle note. `pageLabel` requires adding it to `PageView` (`commands/view.rs`,
+  with `#[serde(rename_all = "camelCase")]` or an explicit rename), `bookTypes.ts`, and a
   `labels.ts` helper (`src/features/reader/labels.ts`) that prefers `pageLabel` over the
   computed indicator — listed in Proposed file changes.
 - **Hit navigation.** Enter on a result, or next/previous buttons, cycles hits in order —
@@ -390,7 +436,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   helper + `PublishedLayer` resolution incl. null-box synthesis; `published_text` stays
   string-only.
 - `src-tauri/src/ocr/search.rs` (new): per-book index, normalization, hit mapping, caps.
-- `src-tauri/src/commands/search.rs` (new): `search_text`, `text_layer`.
+- `src-tauri/src/commands/search.rs` (new): `search_text`, `text_layer`,
+  `book_text_revision`.
 - `src-tauri/src/commands/view.rs`: `pageLabel` on `PageView` (camelCase serde).
 - `src-tauri/src/commands/mod.rs`, `src-tauri/src/lib.rs`: managed search-index state,
   command registration, index eviction on `close_book`.
@@ -405,7 +452,9 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   `reader.css`.
 - `src/lib/settings.ts`: persist the Select-text toggle per book.
 - `docs/user/getting-started.md`: search and select/copy section. `docs/ocr.md`: a short
-  "search and text layer" note pointing at the plan's decisions. Both changelogs.
+  "search and text layer" note pointing at the plan's decisions. `CHANGELOG.md` and
+  `CHANGELOG.dev.md` at close-out; `CHANGELOG.dev.md` already carries the plan-registration
+  entry from Phase 0.
 
 ## Phases & checklist
 
@@ -413,6 +462,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 
 - [x] Add this plan to `to_do.md` (Active plans) and `plans/README.md`; the M2a plan links
       it. It stays out of Next Up (already at 5 items) until approved and Phase 1 starts.
+- [x] `CHANGELOG.dev.md` entry for the plan registration (repo policy: log meaningful
+      internal planning work once).
 
 ### Phase 1: published layer and search backend
 
@@ -422,27 +473,34 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       text.
 - [ ] Search index: the specified normalization pipeline (NFKC + case fold + soft-hyphen
       strip + `-\n` join + CJK-space removal + whitespace collapse) shared by page text and
-      query; token/char/word maps; per-page stamps (including missing/invalid/I/O-error);
-      `unreadablePages`; `total` + 500-hit cap; eviction on `close_book` and map cap.
-- [ ] `search_text` (`before`/`matched`/`after` snippets, camelCase DTOs) and `text_layer`
-      commands; `pageLabel` on `PageView`; `src/lib` wrappers; error mapping.
+      query, with stored-text offset recording for exact snippets; token/char/word maps;
+      per-page stamps `(len, mtime, inode, ctime)` (including missing/invalid/I/O-error);
+      `unreadablePages`; `total` + 500-hit cap; 32M-char per-book budget with
+      `indexTruncated`/`indexedPages`; `book_text_revision`; `QueryTooLong` rejection;
+      eviction on `close_book` and map cap.
+- [ ] `search_text` (`before`/`matched`/`after` snippets sliced from stored text, camelCase
+      DTOs), `text_layer`, and `book_text_revision` commands; `pageLabel` on `PageView`;
+      `src/lib` wrappers; error mapping.
 - [ ] Tests: phrase across a line break and a paragraph break, `exam-\nple`, `co\u{00AD}op`,
-      CJK spaced and unspaced, Arabic RTL string, NFKC ligature, decomposed accent,
-      `ß`/`ς` folding, literal special characters, query over-length truncation,
-      invalidation after a page-file change, hit→word marks on a fixture, pdf/text-only
-      page hit without positioned marks, `total` exceeding the cap, per-page I/O error
-      counted not fatal.
+      CJK spaced and unspaced **in both page text and query**, Arabic RTL string, NFKC
+      ligature, decomposed accent, `ß`/`ς` folding, literal special characters,
+      intra-word match yields the exact `matched` substring, over-length query rejection,
+      invalidation after a page-file change **including a same-size/same-mtime inode
+      swap**, hit→word marks on a fixture, pdf/text-only page hit without positioned
+      marks, `total` exceeding the cap, index budget truncation, `book_text_revision`
+      changing on a cross-process-style write, per-page I/O error counted not fatal.
 
 ### Phase 2: geometry samples and text layer overlay
 
 - [ ] Profile-sample buffer in `corners.ts`/`engine.ts` (top+bottom edge points per column
-      per resting slot), `-1` sentinels in both buffers, published through `onGeometry`.
+      per resting slot, **left slot in reverse column order** so samples follow page `U`),
+      `-1` sentinels in both buffers, published through `onGeometry`.
 - [ ] `TextLayer`: latest-buffer ref from engine creation, imperative rAF-throttled style
       writes, render only at `ready`, z-index between canvas and header.
 - [ ] Coordinate pipeline: buffer→CSS scale (`canvas.width/clientWidth`), image→page-box
       `fitRect` on every bbox, page-box→screen sampled-profile map; per-word affine spans
-      with derived font size, `nowrap`, per-line `display:block` wrappers, space text
-      nodes, `unicode-bidi: plaintext`.
+      with `transform-origin: 0 0`, derived font size, `nowrap`, per-line `display:block`
+      wrappers, space text nodes, `unicode-bidi: plaintext`.
 - [ ] Null-box words/lines → plain block (original indices as keys); no positioned words →
       transparent full-page selectable block; select-mode `user-select` +
       `-webkit-user-select` pair.
@@ -451,23 +509,27 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 - [ ] Select-text toggle in the Text menu, persisted per book; pointer-events behaviour.
 - [ ] Mark class on word spans for active/other hits; drop/clamp out-of-range marks after
       text changes.
-- [ ] Tests: profile mapping vs `restProfile` projection (not just a synthetic quad),
-      fit-rect mapping with non-zero `f.x`/`f.y`, scale derivation at DPR > 2, idle-open
-      shows overlay from the stored first publish, slot visibility during turn/peek/fade
-      (peek emits no `onChange`), null-box and mixed pages, plain-block and full-page
-      fallback, toggle persistence, refresh on `text-changed` and poll, marks on
+- [ ] Tests: profile mapping vs `restProfile` projection on **both** slots (left-page
+      order included), fit-rect mapping with non-zero `f.x`/`f.y`, scale derivation at
+      DPR > 2, idle-open shows overlay from the stored first publish, slot visibility
+      during turn/peek/fade (peek emits no `onChange`), null-box and mixed pages,
+      plain-block and full-page fallback (incl. the select-mode turn trade-off), toggle
+      persistence, refresh on `text-changed`, poll, and `book_text_revision`, marks on
       moved/split/merged curator words.
 
 ### Phase 3: search UI
 
 - [ ] `SearchBar` in `ReaderHeader`, document-level `Ctrl/Cmd+F` with `preventDefault`,
-      debounce, supersede-on-newer-query, Esc clears and joins `anyOpen`.
+      debounce, supersede-on-newer-query, `QueryTooLong` inline error, `indexTruncated`
+      coverage note, Esc clears and joins `anyOpen`.
 - [ ] Results dropdown: page label (with `pageLabel`), `before`/`matched`/`after` snippet,
-      `n of total`, truncation and empty/unreadable states.
+      `n of total`, truncation and empty/unreadable states; active query re-runs on
+      `text-changed`/OCR events and the `book_text_revision` poll.
 - [ ] Hit navigation: jump via `goTo`, next/previous, active-hit marks in `TextLayer`,
-      no-positioned-word hits still jump; active search re-runs on `text-changed`.
+      no-positioned-word hits still jump.
 - [ ] Tests: debounce and supersede, result rendering, jump calls `goTo` with the right
-      spread, next/prev cycles across spreads, Esc behaviour, error path.
+      spread, next/prev cycles across spreads, stale-result refresh on revision change,
+      Esc behaviour, error path.
 
 ### Phase 4: docs and close-out
 
@@ -519,8 +581,10 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 | Per-word font metrics mis-size glyphs | low | low | Text is invisible; only selection anchoring is affected, and it now approximates word boxes. Tune the ~0.8× factor on the fixture. |
 | Text layer misleads on curved leaf or mid-turn slots | med | med | Overlay hides whenever `turning` or slot2 `page >= 0`; covers turn, peek, and fade; `useLayoutEffect` handles the fade edges. |
 | Select-text toggle surprises users (turn dead zones) | med | low | Default off, per-book persistence; turns still work from margins, chrome, and keyboard. |
-| Index memory on very large books | low | low | Per-page normalized text + word map is a few MB at 202 pages; entries evict on close and the map is capped. |
-| Stale results while OCR/edits land mid-search | med | low | Per-page stamps re-parse changed files on the next query; atomic writes prevent torn reads; marks are clamped against fresh layers. |
+| Index memory on very large books | low | low | 32M-char per-book budget caps memory; `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
+| Stale results while OCR/edits land mid-search | med | low | Per-page stamps re-parse changed files on the next query; the `book_text_revision` poll re-runs an open search on any stamp move, including other processes; atomic writes prevent torn reads; marks are clamped against fresh layers. |
+| Left-page profile order mirrors text | med | high | Samples are emitted in page-`U` order (reversed columns on the left slot); Phase 2 tests compare overlay mapping against `restProfile` on both slots. |
+| `transform-origin` offsets every word span | med | high | `transform-origin: 0 0` with the span box at the word's `(U,V,W,H)`; covered by the mapping tests. |
 | `published_text` and `published_layer` disagree | low | high | One winning-layer helper; `published_text` stays string-only and tests assert the texts agree on every layer combination. |
 | RTL/CJK matching or highlight granularity disappoints once languages ship | med | low | English-only today; NFKC + case folding + CJK-space normalization and bidi are script-agnostic and tested with non-Latin strings; limits documented for the language follow-up. |
 | `text`-vs-`lines` divergence produces odd snippets | low | low | Words align to stored text in order; unlocatable words still search and mark but contribute no snippet span; tests cover a disagreeing layer. |
