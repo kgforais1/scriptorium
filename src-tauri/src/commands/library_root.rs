@@ -65,9 +65,9 @@ pub(crate) struct LibraryRoots {
     dirs: DocumentDirs,
     resolution: Mutex<RootResolution>,
     resolved: AtomicBool,
-    /// A durability warning from the first-run default write, kept until `library_info`
-    /// reports it for the same root, so a resolution triggered by another command first does
-    /// not swallow it. Cleared when a switch supersedes the setting.
+    /// A durability warning from the first-run default write, reported by `library_info` for
+    /// the same root for the rest of this run, so a resolution triggered by another command
+    /// first does not swallow it. Cleared when a switch or another ready root supersedes it.
     startup_warning: Mutex<Option<(PathBuf, String)>>,
 }
 
@@ -104,18 +104,23 @@ impl LibraryRoots {
     }
 
     /// Like [`Self::resolve_now`], for the Home screen: a pending first-run durability warning
-    /// is attached once to the first ready resolution of the same root and then dropped. A
-    /// ready resolution of a different root supersedes and discards it; a non-ready one
+    /// is attached to every ready resolution of the same root for the rest of this run, so a
+    /// response the UI discards (for example a development-mode effect replay) cannot swallow
+    /// it. A ready resolution of a different root supersedes and discards it; a non-ready one
     /// leaves it pending.
     pub(crate) fn resolve_for_info(&self) -> RootResolution {
         let mut guard = lock_resolution(&self.resolution);
         let mut next = self.resolve_locked();
         if let RootResolution::Ready { root, warning } = &mut next {
             let mut pending = lock_startup_warning(&self.startup_warning);
-            if let Some((pending_root, message)) = pending.take() {
-                if pending_root == *root && warning.is_none() {
-                    *warning = Some(message);
+            match pending.as_ref() {
+                Some((pending_root, message)) if pending_root == root => {
+                    if warning.is_none() {
+                        *warning = Some(message.clone());
+                    }
                 }
+                Some(_) => *pending = None,
+                None => {}
             }
         }
         *guard = next.clone();

@@ -1,7 +1,7 @@
 //! Low-level `state.json` I/O: safe regular-file reads, parsing, and durable atomic writes.
 
 use super::StateData;
-use crate::library::{io_error, write_atomic_outcome, AtomicWriteOutcome, BookError};
+use crate::library::{io_error, sync_dir, write_atomic_outcome, AtomicWriteOutcome, BookError};
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -178,6 +178,12 @@ pub(super) fn write_corrupt_backup(
                 if let Err(e) = written {
                     let _ = std::fs::remove_file(&candidate);
                     return Err(io_error(&candidate, &e));
+                }
+                // Sync the directory entry too, so a system crash after the repaired state
+                // replaces `state.json` cannot keep the repair but lose the backup's name.
+                // Fail closed: the caller replaces nothing if this errors.
+                if let Some(dir) = file.parent().filter(|p| !p.as_os_str().is_empty()) {
+                    sync_dir(dir).map_err(|e| io_error(dir, &e))?;
                 }
                 return Ok(candidate);
             }

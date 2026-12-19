@@ -135,7 +135,7 @@ fn set_mode(path: &Path, mode: u32) {
 }
 
 #[test]
-fn startup_durability_warning_is_reported_once_for_the_same_root() {
+fn startup_durability_warning_is_reported_for_the_same_root_until_superseded() {
     let t = Tmp::new("startup-warning");
     let root = t.dir("Library");
     let app_data = t.dir("app-data");
@@ -154,10 +154,13 @@ fn startup_durability_warning_is_reported_once_for_the_same_root() {
         }
         other => panic!("expected Ready, got {other:?}"),
     }
-    assert!(matches!(
-        roots.resolve_for_info(),
-        RootResolution::Ready { warning: None, .. }
-    ));
+    // A repeated request (such as a discarded development-mode effect replay) still sees it.
+    match roots.resolve_for_info() {
+        RootResolution::Ready { warning, .. } => {
+            assert_eq!(warning.as_deref(), Some("may not survive a crash"));
+        }
+        other => panic!("expected Ready, got {other:?}"),
+    }
 
     // A warning recorded for a root that has since been superseded is discarded.
     roots.set_startup_warning(&canon(&app_data), "stale");
