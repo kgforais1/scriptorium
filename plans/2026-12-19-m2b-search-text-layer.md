@@ -304,7 +304,10 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   per-page
   failures are never fatal; only book-level failures (canonicalization, an unreadable
   `meta.json`) return a
-  command error. A missing `ocr/` directory is **not** an error — it means an empty
+  command error. A page whose **read** failed is retried on the next query even when
+  its stamp is unchanged — the failure is not cached like parsed content, so a
+  transient I/O error cannot exclude the page forever; missing and *invalid* (parsed
+  but malformed) files are cached by stamp as before. A missing `ocr/` directory is **not** an error — it means an empty
   index, which is the normal state for a book that was never OCRed. Any `meta.json`
   stamp change — page count **or** page order — forces a full index rebuild decision
   on the next query. The book's entry is dropped on `close_book`, and the map is capped
@@ -325,7 +328,11 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   CJK tokens can produce ~1 record per char, so chars alone do not bound record
   memory): a page is indexed **only if it fits the remaining budget in full** —
   otherwise it becomes the boundary page, later pages are excluded, and
-  `indexTruncated` is set. `indexedPages` reports how many pages were fully
+  `indexTruncated` is set. The fit check runs **before** `read_page`: the file's byte
+  length is already known from the stamp pass, and file bytes upper-bound the
+  normalized char count, so a file whose size alone exceeds the remaining char budget
+  becomes the boundary without being read — the budgets therefore also bound the
+  largest single page held in memory at once. `indexedPages` reports how many pages were fully
   processed (a prefix — pages with no text still count as processed), and the UI
   shows "search covers the first N of M pages". If the budget lands exactly on the
   last page there is no excluded page and `indexTruncated` stays false. The budgets
@@ -453,7 +460,10 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   inside the same selectable context — the block holds that line's words joined with
   single spaces (`PublishedLine` carries no `text`; synthesis already turned any
   text-only line into null-box words), so a mixed page copies each line exactly once in
-  line order, keyed by original line index. The verbatim page `text` is reserved for
+  line order, keyed by original line index. Within a **positioned** line, words
+  lacking a `bbox` render as plain inline text in word order between the positioned
+  spans — a curator line can mix boxed and unboxed words, and copy must keep the
+  unboxed ones without duplicating the boxed ones. The verbatim page `text` is reserved for
   the whole-page fallback below. A page with
   published text but **no** positioned words at all (pdf source, curator import) renders
   **only** one transparent full-page-area text block covering the page quad's bounds —
