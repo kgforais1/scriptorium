@@ -212,12 +212,12 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   overlapped word's stored start to the last overlapped word's stored end** —
   original separators (`-\n`, `\n`) included, so `exam-\nple` still normalizes to
   `example` — re-normalized with a temporary per-char stored-offset map for that span
-  only (bounded, discarded after). Because the span can contain stored prose that
-  never entered the haystack (unaligned text between two aligned words), the match is
-  located *inside* the span's normalized form at the **projected offset** — the
-  match's haystack start minus the first overlapped word's haystack start, applied to
-  the span's normalized text; if multiple occurrences overlap that position the
-  earliest wins and any other ambiguity sends the whole hit to the reread path.
+  only (bounded, discarded after). At the projected offset (relative to the first
+  overlapped word), require the query to match and each matched word character's
+  mapped source range to lie inside its corresponding indexed word's stored range.
+  Reject ambiguous alignments and send the whole hit through the line-token reread
+  path if any check fails. For indexed words `a`, `ab` aligned to stored text
+  `a a zz ab`, query `a a` must use the reread path.
   Length-changing folds
   like `ß`→`ss` and NFKC
   ligature expansion still yield the exact `matched` substring, in the *original*
@@ -313,10 +313,11 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
       pub indexed_pages: usize,           // pages fully processed in order before the boundary
       pub text_pages: usize,              // pages that contributed words — drives the "no text" state
       pub unreadable_pages: usize,
+      pub book_text_revision: String,   // snapshot used for these results
       pub hits: Vec<SearchHit>,
   }
   // text_layer response (same camelCase rule):
-  // { page, pageRevision: string /* "page:<sha256>" or "" */, source:
+  // { page, pageRevision: string /* "page:<sha256>", "", or "error:<reason>" */, source:
   //   "curator"|"ocr"|"pdf"|null, text: string|null, lines: [...],
   //   invalidReason?: "tooLarge"|"io"|"invalid" }
   ```
@@ -339,8 +340,9 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   boundary page — the cold build scans in page order
   until the budget stops it, and later queries stat only that bounded range (see Cost
   and budget). A page stamp is `(len, mtime, file-identity, change-time)` —
-  POSIX: `(ino` = file identity, `ctime` = change time); Windows: `(file_index, change_time)` from
-  `GetFileInformationByHandle` via a direct `windows-sys` target dependency (the
+  POSIX: `(ino` = file identity, `ctime` = change time); Windows: use `GetFileInformationByHandleEx` on the same handle with
+  `FileIdInfo` for volume/file identity and `FileBasicInfo` for `ChangeTime`, via
+  a direct `windows-sys` target dependency (the
   stable `std::os::windows::fs::MetadataExt` has no file-index/change-time fields —
   those are nightly-only) — the identity pair
   catches an atomic replacement even when size and mtime are preserved (in-place edits
@@ -389,7 +391,7 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   verifying the file's `page_revision` still
   matches the revision recorded at index time**; on mismatch the page's index entry is
   rebuilt once and the hit re-evaluated, so a response can never pair a stale hit with
-  fresh snippet text. A per-book budget bounds pathological books on **two** axes —
+  fresh snippet text. If it changes again, omit that hit. A per-book budget bounds pathological books on **two** axes —
   8M normalized chars *and* 1.5M word records (~28 B each compact → ~42 MB; single-char
   CJK tokens can produce ~1 record per char, so chars alone do not bound record
   memory): a page is indexed **only if its normalized chars and word records fit the
@@ -485,17 +487,17 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   stamp change is picked up on the next user query, not the poll — accepted: the poll
   is stamp-driven by design. The search UI
   polls it on the same 2-second cadence as `pageRevision` while results are open —
-  the baseline is taken **after** the first `search_text` completes, so the poll
-  cannot fire a spurious re-run before the index exists — and
-  re-runs the active query when it changes: OCR writes, curator edits, and other app
-  processes all move the stamps. Per-page `pageRevision` (content sha256,
-  `curator.rs`) stays the overlay's freshness signal for the pages on screen.
+  take the baseline from the search response's `bookTextRevision`. Hash the meta
+  fingerprint, directory stamp, and prefix/boundary observations used by the search.
+  If an observation changes across a page read, retry once or omit the unstable page
+  as unreadable and keep its pre-read stamp in the response fingerprint. A write after
+  observation must therefore differ from the response baseline on the next poll.
+  Per-page `pageRevision` stays the overlay's freshness signal for visible pages.
 - **`text_layer(root, page)`** returns `{ page, pageRevision, source, text: Option<String>, lines,
   invalidReason? }` (`camelCase`) — `text` is `null` whenever `source` is (`PublishedLayer.text`
   itself is always a `String`; the DTO widens it); `pageRevision` is the `page:<sha256>`
-  string on a successful read and `""` for `Missing` or any `CappedReadError` (matching
-  `page_revision`'s `""`-for-NotFound convention — the overlay polls it as an opaque
-  freshness token); `invalidReason` is one of `"tooLarge" | "io" | "invalid"` —
+  string on a successful read, `""` for `Missing`, and `error:<invalidReason>`
+  for a `CappedReadError`. The overlay polls these as opaque freshness tokens; `invalidReason` is one of `"tooLarge" | "io" | "invalid"` —
   absent for `Missing`. It reads the page file **once** through `read_page_capped`, which
   returns the content `revision` (sha256 of the same bytes) and the parsed `PageRead`
   together (a >64 MB file → `CappedReadError::TooLarge` → `source: null` +
@@ -633,7 +635,9 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   page quad, so on a no-positioned-words page select mode leaves no page area that
   drag-turns — turning there falls back to the canvas margins outside the page bounds,
   chrome controls, keyboard, and the scrubber. Accepted trade-off: select mode is
-  opt-in, and positioned-word pages keep margin turning because spans only cover words.
+  opt-in. On mixed pages a page-quad unboxed run has the same select-mode behavior
+  as the fallback, including at interior margins. Test that it intercepts interior
+  drags only in select mode and that canvas margins and navigation controls still work.
 - **Visibility.** The overlay hides whenever `turningRef.current` is true **or** slot 2's
   page is `>= 0` — covering curl, peek (turning stays false but the leaf slot is written),
   and fade (turning true, slot 2 already -1). Visibility is recomputed on **every
@@ -715,12 +719,10 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   go to `TextLayer`, which
   adds the mark class to the matching word spans; other hits on the visible pages get a
   fainter style. Hits on pages with no positioned words still jump and show the snippet.
-- **States.** No text yet (book never OCRed, OCR running): search works over whatever
-  published text exists; `textPages === 0` (a never-OCRed 202-page book included)
-  shows one explanatory line, not an empty
-  list — distinct from `total === 0` with `textPages > 0`, which is a genuine
-  no-match. `unreadablePages > 0` shows a subtle note. A "text still being read" hint is
-  deliberately omitted — the header's OCR status already covers it.
+- **States.** With zero hits and `indexTruncated`, show incomplete search coverage
+  and the indexed page count. With complete coverage, `textPages === 0` shows a
+  no-text message and `total === 0` with text pages shows no matches.
+  `unreadablePages > 0` shows a subtle note. OCR progress is shown in the header.
 - **Writing systems and matching limits.** Matching is literal substring on NFKC +
   case-folded text: CJK matches with or without spaces, `unicode-bidi: plaintext` keeps
   glyph order correct, and per-word boxes mean visual order never depends on DOM order.
@@ -763,7 +765,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 - `src-tauri/Cargo.toml` (+ `Cargo.lock`): `unicode-normalization`,
   `unicode-casefold`, and a `cfg(windows)` `windows-sys` target dependency pinned to
   the lockfile's existing 0.61.2 for
-  `GetFileInformationByHandle` (file index + change time — the stable `MetadataExt`
+  `GetFileInformationByHandleEx` (file identity + change time — the stable `MetadataExt`
   fields do not expose them).
 - `src-tauri/src/ocr/search.rs` (new): per-book index, normalization, hit mapping, caps.
 - `src-tauri/src/commands/search.rs` (new): `search_text`, `text_layer`,
@@ -816,8 +818,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       snippet rereads through the per-book `(page, page_revision)`-keyed LRU
       (16 MB byte cap), verifying
       `page_revision` before slicing; per-page stamps `(len, mtime, file
-      identity, change time)` (POSIX ino+ctime, Windows `GetFileInformationByHandle`
-      file-index+change-time via `windows-sys`) (including missing/invalid; a read error is retried, not cached — the retry rescans in order and may move the boundary); `unreadablePages` (attempted prefix only); `total` + 500-hit cap +
+      identity, change time)` (POSIX ino+ctime, Windows `GetFileInformationByHandleEx`
+      file identity + change time via `windows-sys`) (including missing/invalid; a read error is retried, not cached — the retry rescans in order and may move the boundary); `unreadablePages` (attempted prefix only); `total` + 500-hit cap +
       `textPages`; dual 8M-char / 1.5M-word-record per-book budget enforced
       incrementally during page assembly, a shared 64 MB `read_page_capped` for all
       page reads, `indexTruncated`/`indexedPages`;
@@ -843,7 +845,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       its full structures exist) and a >64 MB file that is never read**,
       `book_text_revision`
       changing on a cross-process-style write **and not moving on a progress-only
-      `meta.json` rewrite (count/order change does)**, snippet reread with a changed
+      `meta.json` rewrite (count/order change does)**, a write after a search observation
+      differs from the returned baseline, snippet reread with a changed
       `page_revision` rebuilds the entry and re-evaluates the hit, index eviction on
       `close_book` and the 8-book map cap, per-page I/O error counted not fatal,
       wordless curator line text stays searchable, a read-error page is indexed on the
@@ -858,11 +861,10 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       separators in `matched`, the empty-`text` copy fallback joins lines, a
       whitespace-only or soft-hyphen-only query returns empty, a 200-scalar
       post-normalization query is accepted, `text_layer` I/O error → `source: null`
-      + `invalidReason`, a missing page file → `source: null` with **no**
-      `invalidReason` and `pageRevision: ""`, a non-regular page file → `invalid`,
-      the snippet LRU evicts at its 16 MB byte cap **and re-access promotes an
-      entry**, an ambiguous in-span match
-      location falls back to the reread path, a cross-line
+      + `invalidReason` and `pageRevision: "error:<reason>"`; missing → `source: null`,
+      no `invalidReason`, and `pageRevision: ""`; a non-regular page file → `invalid`,
+      the snippet LRU evicts at 16 MB and promotes re-accessed entries, ambiguous or
+      misaligned in-span matches fall back to the reread path, a cross-line
       hit emits one mark per touched line.
 
 ### Phase 2: geometry samples and text layer overlay
@@ -910,7 +912,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 - [ ] Tests: debounce and supersede, result rendering, jump calls `goTo` with the right
       spread, next/prev cycles across spreads, stale-result refresh on revision change,
       Esc behaviour (list → input focus, input → clear+close with propagation stopped,
-      global → one surface per press), `textPages === 0` vs `total === 0` states,
+      global → one surface per press), no text vs no hits vs incomplete coverage,
       error path.
 
 ### Phase 4: docs and close-out
