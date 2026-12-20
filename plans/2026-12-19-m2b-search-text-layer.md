@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-20
 Date: 2026-12-19
-Author: planning pass (branch `plan/m2b-search-text-layer`); revised after nine review
+Author: planning pass (branch `plan/m2b-search-text-layer`); revised after ten review
 rounds (savant ×4, deepseek-flash-free, deepseek-v4.1-flash opencode-go,
 Sourcery, CodeRabbit ×3)
 Status: draft
