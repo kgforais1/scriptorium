@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-20
 Date: 2026-12-19
 Author: planning pass (branch `plan/m2b-search-text-layer`); revised after eight review
-rounds (savant-free ×3, deepseek-flash-free, deepseek-v4.1-flash opencode-go,
+rounds (savant ×3, deepseek-flash-free, deepseek-v4.1-flash opencode-go,
 Sourcery, CodeRabbit ×2)
 Status: draft
 Linked issue/PR: n/a
@@ -225,9 +225,11 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
      both crates go through the licence-regen step. U+00AD is *not* stripped yet — a
      soft hyphen before a newline is a line-break hyphen, handled in rule 3.
   2. Assembly into a token stream: each word is normalized independently and carries its
-     word id; words are joined by single spaces and lines by `\n` (a blank line yields an
-     empty line, i.e. two consecutive `\n` between paragraph neighbours — the collapse
-     below erases the distinction for matching, but the stream keeps word ids attached).
+     word id; words are joined by single spaces and lines by `\n` at assembly time (a
+     blank line yields an
+     empty line, i.e. two consecutive `\n` between paragraph neighbours — rules 3–6 may
+     then remove a separator, but each word's normalized range stays contiguous in the
+     haystack, which is all the binary search needs).
   3. Delete a `-`, U+00AD, U+2010, or U+2011 **together with the `\n` that follows
      it**, joining the word parts — OCR's `exam-\nple` becomes `example`, and
      `co\u{00AD}\nop` likewise.
@@ -261,16 +263,21 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   pub struct SearchHit {
       pub page: usize,
       pub source: PublishedSource,       // "curator" | "ocr" | "pdf"
-      pub before: String,                // stored-text context (~48 chars)
+      pub before: String,                // context (~48 chars) from the hit's source text
       pub matched: String,               // the matched span (`match` is a Rust keyword)
       pub after: String,
-      pub marks: Vec<SearchMark>,        // one per line the hit touches: { line, wordStart, wordEnd } inclusive word indices within that line
+      pub marks: Vec<SearchMark>,        // one per line the hit touches
+  }
+  pub struct SearchMark {
+      pub line: usize,                   // index into the page's lines
+      pub word_start: usize,             // inclusive word index within that line
+      pub word_end: usize,               // inclusive word index within that line
   }
   pub struct SearchResponse {
       pub query: String,
       pub total: usize,                  // all matches, not just returned hits
       pub truncated: bool,               // hits capped at 500
-      pub index_truncated: bool,         // char or word-record budget exhausted; later pages unindexed
+      pub index_truncated: bool,         // a page did not fit the budget; later pages unindexed
       pub indexed_pages: usize,          // pages processed in order before the budget stopped
       pub unreadable_pages: usize,
       pub hits: Vec<SearchHit>,
@@ -298,8 +305,8 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   failures are never fatal; only book-level failures (canonicalization, an unreadable
   `meta.json`) return a
   command error. A missing `ocr/` directory is **not** an error — it means an empty
-  index, which is the normal state for a book that was never OCRed. A `meta.json`
-  page-count change triggers a full index rebuild decision
+  index, which is the normal state for a book that was never OCRed. Any `meta.json`
+  stamp change — page count **or** page order — forces a full index rebuild decision
   on the next query. The book's entry is dropped on `close_book`, and the map is capped
   at 8 books (evict oldest) so a long session cannot grow it without bound.
 - **Concurrency.** `search_text` is read-only and takes no job lock: it never writes, and
@@ -322,7 +329,7 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   processed (a prefix — pages with no text still count as processed), and the UI
   shows "search covers the first N of M pages". If the budget lands exactly on the
   last page there is no excluded page and `indexTruncated` stays false. The budgets
-  cap memory at roughly 90–110 MB worst
+  cap memory at roughly 75–90 MB worst
   case (haystack ~8–24 MB + ~66 MB records); 8M chars covers any realistic book, and
   the 100k-page claim is about not crashing, not about indexing everything. The
   per-query stamp pass reads `ocr/` once and stats only files up to the scan cutoff
@@ -390,7 +397,8 @@ publication in `corners.ts`/`engine.ts`:
   `u` between the two nearest column samples, then lerp by `V`. This is piecewise-linear in
   `u` and exact at sample columns — error is the inter-column curvature, an order of
   magnitude below the quad's gutter deviation. Word bboxes are small, so projecting their
-  four corners through this map and fitting an affine per word is visually exact.
+  corners through this map and fitting an affine per word from three of them is
+  visually exact.
 - Slot 2 (the turning leaf) gets no profile — its text is hidden whenever a leaf is up
   anyway.
 
@@ -440,12 +448,12 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   on each line wrapper keeps RTL/CJK shaping; visual order comes from the boxes, copy order
   from the DOM — both correct for RTL once languages ship.
 - **Null-box and missing text.** Words with null `bbox`, lines with null `bbox`, and pages
-  with no positioned words still need copy coverage. Rule: unpositioned text renders in a
-  plain block inside the same selectable context — its content is the published `text`
-  verbatim when non-empty, else the line-joined form (words joined with single spaces,
-  lines with `\n`, blank lines as paragraph breaks) — emitted in line order relative to
-  positioned spans (copy order stays correct on mixed pages), keyed by original line
-  index. A page with
+  with no positioned words still need copy coverage. Rule: each unpositioned **line**
+  renders as its own plain block inside the same selectable context — the block holds
+  that line's text (`line.text` when present, else its words joined with single spaces),
+  so a mixed page copies each line exactly once in line order, keyed by original line
+  index. Only the whole-page fallback (next sentence) uses the published `text`
+  verbatim. A page with
   published text but **no** positioned words at all (pdf source, curator import) renders
   one transparent full-page-area text block covering the page quad's bounds — real DOM
   text a mouse drag can select. Both the plain block and the fallback set
@@ -575,9 +583,9 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 - `src/features/reader/SearchBar.tsx` (new), `useSearch.ts` (new), `ReaderHeader.tsx`,
   `useReaderPanels.ts` (`anyOpen`/`closePanels` ordering lives here), reader-level
   `Ctrl/Cmd+F` + Esc handling (`useReaderKeys.ts` or `Reader.tsx`), `reader.css`.
-- `vitest.config.ts`: include the new reader files in the coverage gate if the existing
-  panels are not already covered by it (verify — the panels may sit outside the 80%
-  include today).
+- `vitest.config.ts`: **no change** — verified the include covers `src/lib`, `engine`,
+  `keys.ts`, `labels.ts` only; the new reader UI files stay outside the gate like the
+  existing panels and are covered by component tests (see Verification).
 - `src/lib/settings.ts`: persist the Select-text toggle per book.
 - `docs/user/getting-started.md`: search and select/copy section. `docs/ocr.md`: a short
   "search and text layer" note pointing at the plan's decisions. `plans/2026-08-23-product-roadmap.md`:
@@ -732,7 +740,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 | Per-word font metrics mis-size glyphs | low | low | Text is invisible; only selection anchoring is affected, and it now approximates word boxes. Tune the ~0.8× factor on the fixture. |
 | Text layer misleads on curved leaf or mid-turn slots | med | med | Overlay hides whenever `turning` or slot2 `page >= 0`; covers turn, peek, and fade; `useLayoutEffect` handles the fade edges. |
 | Select-text toggle surprises users (turn dead zones) | med | low | Default off, per-book persistence; turns still work from margins, chrome, and keyboard. |
-| Index memory on very large books | low | low | Dual 8M-char / 1.5M-word-record budget (~44 B/record → ~66 MB; no retained per-char maps or stored text; single-char CJK tokens bounded by the record cap) limits memory to ~90–110 MB worst case; `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
+| Index memory on very large books | low | low | Dual 8M-char / 1.5M-word-record budget (~44 B/record → ~66 MB; no retained per-char maps or stored text; single-char CJK tokens bounded by the record cap) limits memory to ~75–90 MB worst case; `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
 | Snippet reread races an in-flight write | low | med | `page_revision` is verified before slicing; mismatch rebuilds the page entry once and re-evaluates the hit. |
 | Stale results while OCR/edits land mid-search | med | low | Per-page stamps re-parse changed files on the next query; the `book_text_revision` poll re-runs an open search on any stamp move, including other processes; atomic writes prevent torn reads; marks are clamped against fresh layers. |
 | Left-page profile order mirrors text | med | high | Samples are emitted in page-`U` order (reversed columns on the left slot) from each slot's own live profile; Phase 2 tests compare overlay mapping on both slots. |
