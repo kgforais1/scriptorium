@@ -326,14 +326,19 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   fresh snippet text. A per-book budget bounds pathological books on **two** axes —
   8M normalized chars *and* 1.5M word records (~44 B each compact → ~66 MB; single-char
   CJK tokens can produce ~1 record per char, so chars alone do not bound record
-  memory): a page is indexed **only if it fits the remaining budget in full** —
-  otherwise it becomes the boundary page, later pages are excluded, and
-  `indexTruncated` is set. The fit check runs **before** `read_page`: the file's byte
-  length is already known from the stamp pass, and file bytes upper-bound the
-  normalized char count, so a file whose size alone exceeds the remaining char budget
-  becomes the boundary without being read — the budgets therefore also bound the
-  largest file read into memory at once (the exact post-parse record check still
-  applies after parsing). `indexedPages` reports how many pages were fully
+  memory): a page is indexed **only if its normalized chars and word records fit the
+  remaining budget in full** — otherwise it becomes the boundary page, later pages are
+  excluded, and `indexTruncated` is set. Two separate guards, because file bytes are
+  neither an upper nor a lower bound on normalized text (NFKC can expand one char into
+  many — U+FDFA is 3 bytes → 18 chars — while JSON envelope overhead dwarfs a tiny
+  `text`):
+  - **Bounded read.** `read_page` is called only for files ≤ a per-page cap (64 MB —
+    several times the largest page the 8M-char budget could ever accept); a larger
+    file becomes the boundary without being read, so no single read can exceed it.
+  - **Post-parse fit check.** After the page's haystack and records are built, its
+    actual normalized char count and record count are added to the running totals; if
+    either would exceed its budget the page is discarded, becomes the boundary, and
+    `indexTruncated` is set. `indexedPages` reports how many pages were fully
   processed (a prefix — pages with no text still count as processed), and the UI
   shows "search covers the first N of M pages". If the budget lands exactly on the
   last page there is no excluded page and `indexTruncated` stays false. The budgets
@@ -634,7 +639,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       verify `page_revision` before slicing; per-page stamps `(len, mtime, file
       identity, change time)` (POSIX ino+ctime, Windows file-index+creation-time)
       (including missing/invalid; a read error is retried, not cached); `unreadablePages`; `total` + 500-hit cap;
-      dual 8M-char / 1.5M-word-record per-book budget with `indexTruncated`/`indexedPages`;
+      dual 8M-char / 1.5M-word-record per-book budget checked post-parse, a 64 MB
+      per-page read cap, `indexTruncated`/`indexedPages`;
       `book_text_revision` (meta + prefix + boundary stamps); `QueryTooLong` rejection;
       all three commands `async` on the
       blocking pool; eviction on `close_book` and map cap.
@@ -651,8 +657,9 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       hyphens strip, single-char CJK word records hit the word budget,
       invalidation after a page-file change **including a same-size/same-mtime
       file-identity swap**, hit→word marks on a fixture, pdf/text-only page hit without positioned
-      marks, `total` exceeding the cap, index budget truncation **including an
-      oversized page that is never read**, `book_text_revision`
+      marks, `total` exceeding the cap, index budget truncation **including a page
+      whose normalized text exceeds the remaining budget after parsing and a >64 MB
+      file that is never read**, `book_text_revision`
       changing on a cross-process-style write, snippet reread with a changed
       `page_revision` rebuilds the entry and re-evaluates the hit, index eviction on
       `close_book` and the 8-book map cap, per-page I/O error counted not fatal,
