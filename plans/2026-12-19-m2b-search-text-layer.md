@@ -281,7 +281,8 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   **after** normalization *and* trimming is rejected with a typed error
   (`QueryTooLong` — a search-command error defined in `commands/search.rs`, not a
   `BookError` variant; it serializes as `{ kind: "queryTooLong", message }` for
-  `errors.ts`, message "query too long — 200 characters after normalization", since `ß`→`ss` can
+  `errors.ts`, message "query too long — 200 characters after normalization" (the
+  count is Unicode scalars, checked after normalization *and* trimming), since `ß`→`ss` can
   expand input), not
   silently
   truncated — prefix results would mislead. `SearchResponse.query` echoes the raw
@@ -409,10 +410,14 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
     `NotFound` is **not** an error — it returns `CappedPage` with
     `PageRead::Missing` like `read_page` does, since a never-OCRed page is normal.
     The regular-file guard must run **before** `File::open` — opening a FIFO blocks
-    before any handle exists to inspect (a FIFO reports len 0 and would pass the cap
-    forever; the same bug class `import_text` guards). Follow the repo's existing
-    pattern (`commands/state_file/io.rs`): `symlink_metadata` on the path → open with
-    `O_NONBLOCK | O_NOFOLLOW` → re-check `handle.metadata().file_type().is_file()` →
+    in the read, and a FIFO reports len 0 so it would pass the size check (the same
+    bug class `import_text` guards). Follow the repo's existing
+    pattern (`commands/state_file/io.rs`): `symlink_metadata` on the path → open
+    non-blocking and without following links (`O_NONBLOCK | O_NOFOLLOW` on Unix;
+    Windows mirrors `io.rs`'s `FILE_FLAG_OPEN_REPARSE_POINT |
+    FILE_FLAG_BACKUP_SEMANTICS` plus its explicit symlink-handle rejection; an
+    `ELOOP`/reparse open failure maps to `Invalid`, not `Io`) → re-check
+    `handle.metadata().file_type().is_file()` →
     then size-check and read capped at cap+1 bytes on the same handle. A non-regular
     file maps to `CappedReadError::Invalid`. The size check is race-free for the same
     reason: the open handle's metadata bounds the read — a
