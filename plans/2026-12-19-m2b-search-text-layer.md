@@ -188,20 +188,22 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
 - **Normalization** (one function, applied to page text *and* the query):
   1. NFKC, then **case folding** — not plain lowercase — so `ß`→`ss` and final sigma
      `ς`→`σ` fold correctly. Implement with the `unicode-casefold` crate unless an
-     equivalent is already a dependency; record the choice in Phase 1. Strip U+00AD
-     (soft hyphen) everywhere.
+     equivalent is already a dependency; record the choice in Phase 1. U+00AD is *not*
+     stripped yet — a soft hyphen before a newline is a line-break hyphen, handled in
+     rule 3.
   2. Assembly into a token stream: each word is normalized independently and carries its
      word id; words are joined by single spaces and lines by `\n` (a blank line yields an
      empty line, i.e: two consecutive `\n` between paragraph neighbours — the collapse
      below erases the distinction for matching, but the stream keeps word ids attached).
-  3. Delete a hyphen or soft hyphen immediately before a `\n`, so OCR's `exam-\nple`
-     matches `example`.
-  4. Collapse every whitespace run (including `\n`) to one space.
-  5. Remove a space between two adjacent CJK characters (ideographs U+4E00–9FFF and
+  3. Delete a `-` or U+00AD **together with the `\n` that follows it**, joining the word
+     parts — OCR's `exam-\nple` becomes `example`, and `co\u{00AD}\nop` likewise.
+  4. Strip every remaining U+00AD (mid-line soft hyphens are invisible).
+  5. Collapse every whitespace run (including `\n`) to one space.
+  6. Remove a space between two adjacent CJK characters (ideographs U+4E00–9FFF and
      U+3400–4DBF, kana U+3040–30FF, hangul U+AC00–D7AF, CJK extension ranges) — applied
      *after* the collapse so a CJK phrase split across a line break still matches its
      unspaced form.
-  6. The haystack is the resulting string; `str::match_indices` returns byte offsets,
+  7. The haystack is the resulting string; `str::match_indices` returns byte offsets,
      converted to char indices. Each normalized char need not carry a map: matches map
      to words through the per-word ranges (step above), and the `before`/`matched`/`after`
      snippet is sliced from the **stored `text`** via the matched words' stored ranges —
@@ -210,8 +212,9 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
      `-\n` or collapsed whitespace it contains the hyphen/newline, which is what the
      `<mark>` displays — a recorded decision, since the mark covers whole words anyway.
 - **Matching.** Literal substring, no regex, so `a+b` is literal. The query is trimmed and
-  normalized by the **same function** — rules 1–5 with no line structure, so CJK-space
-  removal (rule 5) applies to the query exactly as it does to page text and a spaced CJK
+  normalized by the **same function** — rules 1–7 with no line structure (rule 3 is a
+  no-op without `\n`), so CJK-space removal (rule 6) applies to the query exactly as it
+  does to page text and a spaced CJK
   query still matches unspaced indexed text. A query longer than 200 Unicode scalars
   **after** normalization is rejected with a typed error (`QueryTooLong`), not silently
   truncated — prefix results would mislead. Empty after normalization returns an empty
@@ -232,7 +235,7 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
       pub query: String,
       pub total: usize,                  // all matches, not just returned hits
       pub truncated: bool,               // hits capped at 500
-      pub index_truncated: bool,         // per-book char budget exhausted; later pages unindexed
+      pub index_truncated: bool,         // char or word-record budget exhausted; later pages unindexed
       pub indexed_pages: usize,          // pages processed in order before the budget stopped
       pub unreadable_pages: usize,
       pub hits: Vec<SearchHit>,
@@ -261,13 +264,18 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   (tens of ms, on the blocking pool behind a debounced command). Memory is the haystack
   plus per-word records — no per-char maps and **no retained stored text**: snippet
   slices are produced by re-reading the page file for hit pages only (≤500 small reads
-  per query, cached within it). A per-book **char budget** of 8M normalized chars bounds
-  pathological books at roughly 60–80 MB worst case (haystack ~8–24 MB + ~1.3M word
-  records ~40 MB): pages are scanned in order until the budget is spent, then
-  `indexTruncated` is set, `indexedPages` reports how many pages were processed (a
-  prefix — pages with no text still count as processed), and the UI shows "search
-  covers the first N of M pages". 8M chars covers any realistic book; the 100k-page
-  claim is about not crashing, not about indexing everything. The per-query stamp pass
+  per query, cached within it) — **after verifying the file's `page_revision` still
+  matches the revision recorded at index time**; on mismatch the page's index entry is
+  rebuilt once and the hit re-evaluated, so a response can never pair a stale hit with
+  fresh snippet text. A per-book budget bounds pathological books on **two** axes —
+  8M normalized chars *and* 2M word records (single-character CJK tokens can produce
+  ~1 record per char, so chars alone do not bound record memory): pages are scanned in
+  page order until either budget is spent, then `indexTruncated` is set, `indexedPages`
+  reports how many pages were processed (a prefix — pages with no text still count as
+  processed), and the UI shows "search covers the first N of M pages". The budgets cap
+  memory at roughly 60–80 MB worst case (haystack ~8–24 MB + ~2M word records ~64 MB);
+  8M chars covers any realistic book, and the 100k-page claim is about not crashing,
+  not about indexing everything. The per-query stamp pass
   reads `ocr/` once and stats only files up to the scan cutoff, so a truncated book
   never stats pages it cannot index; a full 100k-page pass is ~100k stats ≈ tens of ms
   behind the debounce.
@@ -507,12 +515,13 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       with null-box synthesis for pdf, text-only curator-v1, and lineless ocr; tests over
       every layer combination incl. `text`-vs-`lines` disagreement and empty/whitespace
       text.
-- [ ] Search index: the specified normalization pipeline (NFKC + case fold + soft-hyphen
-      strip + `-\n` join + whitespace collapse + CJK-space removal) shared by page text
-      and query; per-word records (normalized range, stored range, indices, bbox) with
-      binary-search match mapping — no per-char maps; per-page stamps
-      `(len, mtime, inode, ctime)` (including missing/invalid/I/O-error); `unreadablePages`;
-      `total` + 500-hit cap; 8M-char per-book budget with `indexTruncated`/`indexedPages`;
+- [ ] Search index: the specified normalization pipeline (NFKC + case fold + `-`/U+00AD
+      +`\n` join + remaining-soft-hyphen strip + whitespace collapse + CJK-space removal)
+      shared by page text and query; per-word records (normalized range, stored range,
+      indices, bbox) with binary-search match mapping — no per-char maps; snippet rereads
+      verify `page_revision` before slicing; per-page stamps `(len, mtime, inode, ctime)`
+      (including missing/invalid/I/O-error); `unreadablePages`; `total` + 500-hit cap;
+      dual 8M-char / 2M-word-record per-book budget with `indexTruncated`/`indexedPages`;
       `book_text_revision`; `QueryTooLong` rejection; all three commands `async` on the
       blocking pool; eviction on `close_book` and map cap.
 - [ ] `search_text` (`before`/`matched`/`after` snippets sliced from stored text, camelCase
@@ -523,6 +532,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       across a line break**, Arabic RTL string, NFKC ligature, decomposed accent,
       `ß`/`ς` folding, literal special characters,
       intra-word match yields the exact `matched` substring, over-length query rejection,
+      `exam-\nple` and `co\u{00AD}\nop` join across the line break while mid-line soft
+      hyphens strip, single-char CJK word records hit the word budget,
       invalidation after a page-file change **including a same-size/same-mtime inode
       swap**, hit→word marks on a fixture, pdf/text-only page hit without positioned
       marks, `total` exceeding the cap, index budget truncation, `book_text_revision`
@@ -621,7 +632,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 | Per-word font metrics mis-size glyphs | low | low | Text is invisible; only selection anchoring is affected, and it now approximates word boxes. Tune the ~0.8× factor on the fixture. |
 | Text layer misleads on curved leaf or mid-turn slots | med | med | Overlay hides whenever `turning` or slot2 `page >= 0`; covers turn, peek, and fade; `useLayoutEffect` handles the fade edges. |
 | Select-text toggle surprises users (turn dead zones) | med | low | Default off, per-book persistence; turns still work from margins, chrome, and keyboard. |
-| Index memory on very large books | low | low | 8M-char per-book budget + per-word records (no per-char maps, no retained stored text) caps memory at ~60–80 MB worst case; `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
+| Index memory on very large books | low | low | Dual 8M-char / 2M-word-record budget (no per-char maps, no retained stored text; single-char CJK tokens bounded by the record cap) limits memory to ~60–80 MB worst case; `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
+| Snippet reread races an in-flight write | low | med | `page_revision` is verified before slicing; mismatch rebuilds the page entry once and re-evaluates the hit. |
 | Stale results while OCR/edits land mid-search | med | low | Per-page stamps re-parse changed files on the next query; the `book_text_revision` poll re-runs an open search on any stamp move, including other processes; atomic writes prevent torn reads; marks are clamped against fresh layers. |
 | Left-page profile order mirrors text | med | high | Samples are emitted in page-`U` order (reversed columns on the left slot) from each slot's own live profile; Phase 2 tests compare overlay mapping on both slots. |
 | `transform-origin`/layout offsets every word span | med | high | Spans lay out at the container origin with `transform-origin: 0 0` and `e,f` = projected top-left — one unambiguous convention; covered by the mapping tests. |
