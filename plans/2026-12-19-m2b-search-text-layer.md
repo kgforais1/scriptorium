@@ -277,8 +277,8 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
       pub query: String,
       pub total: usize,                  // all matches, not just returned hits
       pub truncated: bool,               // hits capped at 500
-      pub index_truncated: bool,         // a page did not fit the budget; later pages unindexed
-      pub indexed_pages: usize,          // pages processed in order before the budget stopped
+      pub index_truncated: bool,         // read cap or budget exceeded; later pages unindexed
+      pub indexed_pages: usize,          // pages fully processed in order before the boundary
       pub unreadable_pages: usize,
       pub hits: Vec<SearchHit>,
   }
@@ -332,18 +332,28 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   neither an upper nor a lower bound on normalized text (NFKC can expand one char into
   many — U+FDFA is 3 bytes → 18 chars — while JSON envelope overhead dwarfs a tiny
   `text`):
-  - **Bounded read.** `read_page` is called only for files ≤ a per-page cap (64 MB —
-    several times the largest page the 8M-char budget could ever accept); a larger
+  - **Bounded read.** `read_page` is called only for files ≤ a per-page cap (256 MB —
+    a safety bound on one read, deliberately far above anything the budgets accept: a
+    word-dense page that *does* fit 1.5M records can still be ~150 MB of JSON, so the
+    cap is justified independently and may bind first only on pathological files,
+    which correctly become the boundary); a larger
     file becomes the boundary without being read, so no single read can exceed it.
   - **Post-parse fit check.** After the page's haystack and records are built, its
-    actual normalized char count and record count are added to the running totals; if
-    either would exceed its budget the page is discarded, becomes the boundary, and
-    `indexTruncated` is set. `indexedPages` reports how many pages were fully
-  processed (a prefix — pages with no text still count as processed), and the UI
+    actual normalized char count and record count are **compared against the
+    remaining budget first**; only when both fit are they added to the running totals.
+    If either would exceed, the page is discarded, becomes the boundary, and
+    `indexTruncated` is set. The **boundary page** is the first excluded page — the
+    "scan cutoff" used below refers to it.
+  `indexedPages` reports how many pages were fully processed in order — pages with no
+  text, invalid files, and unreadable pages all count as processed (they were
+  attempted); only the boundary and beyond are uncounted. The UI
   shows "search covers the first N of M pages". If the budget lands exactly on the
   last page there is no excluded page and `indexTruncated` stays false. The budgets
   cap memory at roughly 75–90 MB worst
-  case (haystack ~8–24 MB + ~66 MB records); 8M chars covers any realistic book, and
+  case for the **retained index** (haystack ~8–24 MB + ~66 MB records); transient peak
+  adds one bounded page read (≤256 MB file plus its parsed `Value`, a few× that) —
+  bounded, and only during the scan; across the 8-book map cap the retained total
+  stays ~600–720 MB worst case. 8M chars covers any realistic book, and
   the 100k-page claim is about not crashing, not about indexing everything. The
   per-query stamp pass reads `ocr/` once and stats only files up to the scan cutoff
   plus the boundary page, so a truncated book never stats pages past it; a full
@@ -639,7 +649,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       verify `page_revision` before slicing; per-page stamps `(len, mtime, file
       identity, change time)` (POSIX ino+ctime, Windows file-index+creation-time)
       (including missing/invalid; a read error is retried, not cached); `unreadablePages`; `total` + 500-hit cap;
-      dual 8M-char / 1.5M-word-record per-book budget checked post-parse, a 64 MB
+      dual 8M-char / 1.5M-word-record per-book budget checked post-parse, a 256 MB
       per-page read cap, `indexTruncated`/`indexedPages`;
       `book_text_revision` (meta + prefix + boundary stamps); `QueryTooLong` rejection;
       all three commands `async` on the
@@ -658,7 +668,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       invalidation after a page-file change **including a same-size/same-mtime
       file-identity swap**, hit→word marks on a fixture, pdf/text-only page hit without positioned
       marks, `total` exceeding the cap, index budget truncation **including a page
-      whose normalized text exceeds the remaining budget after parsing and a >64 MB
+      whose normalized text exceeds the remaining budget after parsing and a >256 MB
       file that is never read**, `book_text_revision`
       changing on a cross-process-style write, snippet reread with a changed
       `page_revision` rebuilds the entry and re-evaluates the hit, index eviction on
@@ -768,7 +778,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 | Per-word font metrics mis-size glyphs | low | low | Text is invisible; only selection anchoring is affected, and it now approximates word boxes. Tune the ~0.8× factor on the fixture. |
 | Text layer misleads on curved leaf or mid-turn slots | med | med | Overlay hides whenever `turning` or slot2 `page >= 0`; covers turn, peek, and fade; `useLayoutEffect` handles the fade edges. |
 | Select-text toggle surprises users (turn dead zones) | med | low | Default off, per-book persistence; turns still work from margins, chrome, and keyboard. |
-| Index memory on very large books | low | low | Dual 8M-char / 1.5M-word-record budget (~44 B/record → ~66 MB; no retained per-char maps or stored text; single-char CJK tokens bounded by the record cap) limits memory to ~75–90 MB worst case; `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
+| Index memory on very large books | low | low | Dual 8M-char / 1.5M-word-record budget (~44 B/record → ~66 MB; no retained per-char maps or stored text; single-char CJK tokens bounded by the record cap) limits retained memory to ~75–90 MB per book (~600–720 MB across the 8-book cap; transient scan peak bounded by the 256 MB read cap); `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
 | Snippet reread races an in-flight write | low | med | `page_revision` is verified before slicing; mismatch rebuilds the page entry once and re-evaluates the hit. |
 | Stale results while OCR/edits land mid-search | med | low | Per-page stamps re-parse changed files on the next query; the `book_text_revision` poll re-runs an open search on any stamp move, including other processes; atomic writes prevent torn reads; marks are clamped against fresh layers. |
 | Left-page profile order mirrors text | med | high | Samples are emitted in page-`U` order (reversed columns on the left slot) from each slot's own live profile; Phase 2 tests compare overlay mapping on both slots. |
