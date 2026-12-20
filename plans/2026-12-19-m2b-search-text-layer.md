@@ -233,8 +233,9 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   line text (original casing and glyphs, words space-joined, lines `\n`-
   separated). `before`/`after` are the ~48-char
   context around the match in whichever source the hit used — on a *successful*
-  reread they are original-case slices; the one degraded case (reread skipped or
-  failed, e.g. over the read cap) returns `matched` sliced from the normalized
+  reread they are original-case slices; the one degraded case (reread skipped,
+  failed, or succeeded but does not contain the match — e.g. over the read cap)
+  returns `matched` sliced from the normalized
   haystack — casing/glyphs may differ from the scan — with empty `before`/`after`.
   Pages with no published text
   contribute nothing. Synthesised null-box words (pdf, text-only layers) enter with
@@ -280,7 +281,7 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   **after** normalization *and* trimming is rejected with a typed error
   (`QueryTooLong` — a search-command error defined in `commands/search.rs`, not a
   `BookError` variant; it serializes as `{ kind: "queryTooLong", message }` for
-  `errors.ts`, message "query too long — 200 characters maximum", since `ß`→`ss` can
+  `errors.ts`, message "query too long — 200 characters after normalization", since `ß`→`ss` can
   expand input), not
   silently
   truncated — prefix results would mislead. `SearchResponse.query` echoes the raw
@@ -313,6 +314,10 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
       pub unreadable_pages: usize,
       pub hits: Vec<SearchHit>,
   }
+  // text_layer response (same camelCase rule):
+  // { page, pageRevision: string /* "page:<sha256>" or "" */, source:
+  //   "curator"|"ocr"|"pdf"|null, text: string|null, lines: [...],
+  //   invalidReason?: "tooLarge"|"io"|"invalid" }
   ```
   `match` is a Rust keyword, so the field is `matched` (serialised `matched`); the snippet
   triple is `before`/`matched`/`after`. `n of total` in the UI comes from the hit's index
@@ -374,7 +379,8 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   slices are produced by re-reading the page file for hit pages only (≤500 small reads
   per query, cached within it **and** through a per-book LRU keyed by
   `(page, page_revision)` holding each page's snippet-source text — **byte-capped
-  at 16 MB total** (entries evicted oldest-first; a single entry is the page's
+  at 16 MB total** (a true LRU — recency-ordered, evict least-recently-used; a
+  single entry larger than the cap is not cached; a single entry is the page's
   stored/joined text, typically ≤ ~256 KB), evicted with the book's index entry on
   `close_book`; it removes repeat rereads for clustered hits but does not cap a
   worst-case 500-page query, which still pays one reread per distinct hit page per
@@ -401,8 +407,12 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
     `Io` (any `BookError` from the read), and `Invalid` (parse/schema failure);
     `NotFound` is **not** an error — it returns `CappedPage` with
     `PageRead::Missing` like `read_page` does, since a never-OCRed page is normal.
-    The size check is race-free: open the file once, `metadata()` the handle, and
-    only then read (capped at cap+1 bytes) — a stat-then-read pair could be swapped
+    The handle's `metadata()` must also confirm a **regular file** before reading —
+    a FIFO or device reports len 0, passes the cap, and `File::open`/`read` would
+    block forever (the same bug class `import_text` already guards); a non-regular
+    file maps to `CappedReadError::Invalid`. The size check is then race-free: the
+    same open handle's metadata bounds the read (capped at cap+1 bytes) — a
+    stat-then-read pair could be swapped
     for a larger file between the calls. The index maps `TooLarge`/`Invalid` to
     boundary/cached-invalid, `Io` to the retry path, and `Missing` to a processed
     no-text page; `text_layer` maps `TooLarge`/`Io`/`Invalid` to `source: null` +
@@ -434,7 +444,7 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   case per book** (haystack up to 8M chars × 4-byte UTF-8 ≈ 32 MB + ~42 MB records +
   ≤16 MB byte-capped snippet LRU); transient peak
   during a scan adds one bounded read (≤64 MB file + its parsed `Value`; `serde_json`
-  `Value` expansion is typically ~5× including schema validation ≈ ~350 MB worst)
+  `Value` expansion plus schema validation is typically ~5× ≈ ~384 MB worst)
   plus whatever partial page structures were built before the
   incremental
   check aborted — bounded, and only during the scan; across the 8-book map cap the
@@ -473,7 +483,11 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   `curator.rs`) stays the overlay's freshness signal for the pages on screen.
 - **`text_layer(root, page)`** returns `{ page, pageRevision, source, text: Option<String>, lines,
   invalidReason? }` (`camelCase`) — `text` is `null` whenever `source` is (`PublishedLayer.text`
-  itself is always a `String`; the DTO widens it) — plus the page revision the refresh
+  itself is always a `String`; the DTO widens it); `pageRevision` is the `page:<sha256>`
+  string on a successful read and `""` for `Missing` or any `CappedReadError` (matching
+  `page_revision`'s `""`-for-NotFound convention — the overlay polls it as an opaque
+  freshness token); `invalidReason` is one of `"tooLarge" | "io" | "invalid"` —
+  absent for `Missing`. The command also returns the page revision the refresh
   logic polls. It reads the page file **once** through `read_page_capped`, which
   returns the content `revision` (sha256 of the same bytes) and the parsed `PageRead`
   together (a >64 MB file → `CappedReadError::TooLarge` → `source: null` +
@@ -671,7 +685,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 - **Query flow.** Debounce 200 ms; `search_text(root, query)` through `src/lib/api.ts`.
   While a request is in flight newer queries supersede it (sequence guard, same pattern as
   `usePageText`'s epoch). Empty query clears results. A `QueryTooLong` error renders its
-  message inline ("query too long — 200 characters maximum"); other errors map through
+  message inline ("query too long — 200 characters after normalization"); other errors map through
   `src/lib/errors.ts` (the error DTO shape is `{ kind, message }`, matching what
   `errorHeading` consumes). While results are open the `book_text_revision` poll re-runs the
   active query on any change.
@@ -836,7 +850,10 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       separators in `matched`, the empty-`text` copy fallback joins lines, a
       whitespace-only or soft-hyphen-only query returns empty, a 200-scalar
       post-normalization query is accepted, `text_layer` I/O error → `source: null`
-      + `invalidReason`, a cross-line
+      + `invalidReason`, a missing page file → `source: null` with **no**
+      `invalidReason` and `pageRevision: ""`, a non-regular page file → `invalid`,
+      the snippet LRU evicts at its 16 MB byte cap, an ambiguous in-span match
+      location falls back to the reread path, a cross-line
       hit emits one mark per touched line.
 
 ### Phase 2: geometry samples and text layer overlay
@@ -863,8 +880,9 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       non-zero `f.x`/`f.y`, scale derivation at
       DPR > 2, idle-open shows overlay from the stored first publish, slot visibility
       during turn/peek/fade **including peek-end re-show with no `onChange`**, null-box and mixed pages
-      (including one positioned line mixing boxed and unboxed words, and a plain
-      block anchored to its line bbox),
+      (including one positioned line mixing boxed and unboxed words, plain
+      blocks anchored to line bboxes **and to the page quad when the line has
+      none**, and unboxed runs likewise),
       plain-block and full-page fallback (incl. the select-mode turn trade-off **and a
       positioned-word page still margin-turning in select mode**), toggle
       persistence, refresh on `text-changed`, poll, and `book_text_revision`, marks on
@@ -940,7 +958,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 | Per-word font metrics mis-size glyphs | low | low | Text is invisible; only selection anchoring is affected, and it now approximates word boxes. Tune the ~0.8× factor on the fixture. |
 | Text layer misleads on curved leaf or mid-turn slots | med | med | Overlay hides whenever `turning` or slot2 `page >= 0`; covers turn, peek, and fade; `useLayoutEffect` handles the fade edges. |
 | Select-text toggle surprises users (turn dead zones) | med | low | Default off, per-book persistence; turns still work from margins, chrome, and keyboard. |
-| Index memory on very large books | low | low | Dual 8M-char / 1.5M-word-record budget (~28 B/record → ~42 MB; no retained per-char maps or bboxes; stored text only inside the ≤16 MB snippet LRU; single-char CJK tokens bounded by the record cap) limits retained memory to ~90 MB per book (~720 MB across the 8-book cap; transient scan peak bounded by the shared 64 MB `read_page_capped` read + parsed `Value`, ~350 MB); `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
+| Index memory on very large books | low | low | Dual 8M-char / 1.5M-word-record budget (~28 B/record → ~42 MB; no retained per-char maps or bboxes; stored text only inside the ≤16 MB snippet LRU; single-char CJK tokens bounded by the record cap) limits retained memory to ~90 MB per book (~720 MB across the 8-book cap; transient scan peak bounded by the shared 64 MB `read_page_capped` read + parsed `Value`, ~384 MB); `indexTruncated`/`indexedPages` report coverage; entries evict on close and the map is capped. |
 | Snippet reread races an in-flight write | low | med | `page_revision` is verified before slicing; mismatch rebuilds the page entry once and re-evaluates the hit. |
 | Stale results while OCR/edits land mid-search | med | low | Per-page stamps re-parse changed files on the next query; the `book_text_revision` poll re-runs an open search on any revision move, including other processes (progress-only `meta.json` writes do not move it); atomic writes prevent torn reads; marks are clamped against fresh layers. |
 | Left-page profile order mirrors text | med | high | Samples are emitted in page-`U` order (reversed columns on the left slot) from each slot's own live profile; Phase 2 tests compare overlay mapping on both slots. |
