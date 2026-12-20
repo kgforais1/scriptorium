@@ -2,9 +2,9 @@
 
 Last reviewed: 2026-12-20
 Date: 2026-12-19
-Author: planning pass (branch `plan/m2b-search-text-layer`); revised after eight review
-rounds (savant ×3, deepseek-flash-free, deepseek-v4.1-flash opencode-go,
-Sourcery, CodeRabbit ×2)
+Author: planning pass (branch `plan/m2b-search-text-layer`); revised after nine review
+rounds (savant ×4, deepseek-flash-free, deepseek-v4.1-flash opencode-go,
+Sourcery, CodeRabbit ×3)
 Status: draft
 Linked issue/PR: n/a
 Roadmap: [M2 — OCR-aware scans](2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
@@ -332,7 +332,8 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   length is already known from the stamp pass, and file bytes upper-bound the
   normalized char count, so a file whose size alone exceeds the remaining char budget
   becomes the boundary without being read — the budgets therefore also bound the
-  largest single page held in memory at once. `indexedPages` reports how many pages were fully
+  largest file read into memory at once (the exact post-parse record check still
+  applies after parsing). `indexedPages` reports how many pages were fully
   processed (a prefix — pages with no text still count as processed), and the UI
   shows "search covers the first N of M pages". If the budget lands exactly on the
   last page there is no excluded page and `indexTruncated` stays false. The budgets
@@ -355,7 +356,9 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   every indexed-prefix page file's stamp and the boundary page's — stat-only, no
   file bodies (the meta stamp covers count and reorder). With no index entry (cold
   call, or the entry was evicted) it hashes `meta.json`'s stamp alone; the first
-  `search_text` builds the index anyway. The search UI
+  `search_text` builds the index anyway. A transient read error that clears without a
+  stamp change is picked up on the next user query, not the poll — accepted: the poll
+  is stamp-driven by design. The search UI
   polls it on the same 2-second cadence as `pageRevision` while results are open, and
   re-runs the active query when it changes: OCR writes, curator edits, and other app
   processes all move the stamps. Per-page `pageRevision` (content sha256,
@@ -462,7 +465,9 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   text-only line into null-box words), so a mixed page copies each line exactly once in
   line order, keyed by original line index. Within a **positioned** line, words
   lacking a `bbox` render as plain inline text in word order between the positioned
-  spans — a curator line can mix boxed and unboxed words, and copy must keep the
+  spans — with the same trailing space text node the spans get, so neighbours never
+  concatenate in copy — a curator line can mix boxed and unboxed words, and copy must
+  keep the
   unboxed ones without duplicating the boxed ones. The verbatim page `text` is reserved for
   the whole-page fallback below. A page with
   published text but **no** positioned words at all (pdf source, curator import) renders
@@ -628,7 +633,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       snippet rereads
       verify `page_revision` before slicing; per-page stamps `(len, mtime, file
       identity, change time)` (POSIX ino+ctime, Windows file-index+creation-time)
-      (including missing/invalid/I/O-error); `unreadablePages`; `total` + 500-hit cap;
+      (including missing/invalid; a read error is retried, not cached); `unreadablePages`; `total` + 500-hit cap;
       dual 8M-char / 1.5M-word-record per-book budget with `indexTruncated`/`indexedPages`;
       `book_text_revision` (meta + prefix + boundary stamps); `QueryTooLong` rejection;
       all three commands `async` on the
@@ -646,11 +651,14 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       hyphens strip, single-char CJK word records hit the word budget,
       invalidation after a page-file change **including a same-size/same-mtime
       file-identity swap**, hit→word marks on a fixture, pdf/text-only page hit without positioned
-      marks, `total` exceeding the cap, index budget truncation, `book_text_revision`
+      marks, `total` exceeding the cap, index budget truncation **including an
+      oversized page that is never read**, `book_text_revision`
       changing on a cross-process-style write, snippet reread with a changed
       `page_revision` rebuilds the entry and re-evaluates the hit, index eviction on
       `close_book` and the 8-book map cap, per-page I/O error counted not fatal,
-      wordless curator line text stays searchable, a never-OCRed book (no `ocr/`)
+      wordless curator line text stays searchable, a read-error page is indexed on the
+      next query with an unchanged stamp while an invalid file is not re-read, a
+      never-OCRed book (no `ocr/`)
       returns an empty index rather than an error, a boundary page that shrinks gets
       indexed on the next query, an unaligned word still yields a `matched` snippet
       from reread line text, the empty-`text` copy fallback joins lines, a cross-line
@@ -679,7 +687,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       slots (left-page order and differing leaf counts included), fit-rect mapping with
       non-zero `f.x`/`f.y`, scale derivation at
       DPR > 2, idle-open shows overlay from the stored first publish, slot visibility
-      during turn/peek/fade (peek emits no `onChange`), null-box and mixed pages,
+      during turn/peek/fade (peek emits no `onChange`), null-box and mixed pages
+      (including one positioned line mixing boxed and unboxed words),
       plain-block and full-page fallback (incl. the select-mode turn trade-off), toggle
       persistence, refresh on `text-changed`, poll, and `book_text_revision`, marks on
       moved/split/merged curator words.
