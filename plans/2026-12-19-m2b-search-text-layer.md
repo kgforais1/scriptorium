@@ -448,15 +448,17 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
   on each line wrapper keeps RTL/CJK shaping; visual order comes from the boxes, copy order
   from the DOM — both correct for RTL once languages ship.
 - **Null-box and missing text.** Words with null `bbox`, lines with null `bbox`, and pages
-  with no positioned words still need copy coverage. Rule: each unpositioned **line**
-  renders as its own plain block inside the same selectable context — the block holds
-  that line's text (`line.text` when present, else its words joined with single spaces),
-  so a mixed page copies each line exactly once in line order, keyed by original line
-  index. Only the whole-page fallback (next sentence) uses the published `text`
-  verbatim. A page with
+  with no positioned words still need copy coverage. Rule: on a **mixed** page (some
+  lines positioned, some not) each unpositioned line renders as its own plain block
+  inside the same selectable context — the block holds that line's words joined with
+  single spaces (`PublishedLine` carries no `text`; synthesis already turned any
+  text-only line into null-box words), so a mixed page copies each line exactly once in
+  line order, keyed by original line index. The verbatim page `text` is reserved for
+  the whole-page fallback below. A page with
   published text but **no** positioned words at all (pdf source, curator import) renders
-  one transparent full-page-area text block covering the page quad's bounds — real DOM
-  text a mouse drag can select. Both the plain block and the fallback set
+  **only** one transparent full-page-area text block covering the page quad's bounds —
+  real DOM text a mouse drag can select; the per-line plain blocks do not also render
+  there, so nothing is duplicated. Both the plain block and the fallback set
   `user-select: text` **and** `-webkit-user-select: text` (the reader resets both), and
   are `pointer-events: auto` only in select mode (below). The fallback covers the whole
   page quad, so on a no-positioned-words page select mode leaves no page area that
