@@ -379,8 +379,8 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   slices are produced by re-reading the page file for hit pages only (≤500 small reads
   per query, cached within it **and** through a per-book LRU keyed by
   `(page, page_revision)` holding each page's snippet-source text — **byte-capped
-  at 16 MB total** (a true LRU — recency-ordered, evict least-recently-used; a
-  single entry larger than the cap is not cached; a single entry is the page's
+  at 16 MB total** (a true LRU — recency-ordered, evict least-recently-used; entries
+  larger than the cap are not cached; each entry is the page's
   stored/joined text, typically ≤ ~256 KB), evicted with the book's index entry on
   `close_book`; it removes repeat rereads for clustered hits but does not cap a
   worst-case 500-page query, which still pays one reread per distinct hit page per
@@ -404,20 +404,24 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
     revision (same hash `curator.rs` computes — the raw bytes are hashed and
     parsed internally, never returned, so callers cannot retain a 64 MB buffer)
     and the parsed `PageRead`. `CappedReadError` distinguishes `TooLarge` (>64 MB),
-    `Io` (any `BookError` from the read), and `Invalid` (parse/schema failure);
+    `Io` (any `BookError` from the read), and `Invalid` (parse/schema failure or a
+    non-regular file);
     `NotFound` is **not** an error — it returns `CappedPage` with
     `PageRead::Missing` like `read_page` does, since a never-OCRed page is normal.
-    The handle's `metadata()` must also confirm a **regular file** before reading —
-    a FIFO or device reports len 0, passes the cap, and `File::open`/`read` would
-    block forever (the same bug class `import_text` already guards); a non-regular
-    file maps to `CappedReadError::Invalid`. The size check is then race-free: the
-    same open handle's metadata bounds the read (capped at cap+1 bytes) — a
+    The regular-file guard must run **before** `File::open` — opening a FIFO blocks
+    before any handle exists to inspect (a FIFO reports len 0 and would pass the cap
+    forever; the same bug class `import_text` guards). Follow the repo's existing
+    pattern (`commands/state_file/io.rs`): `symlink_metadata` on the path → open with
+    `O_NONBLOCK | O_NOFOLLOW` → re-check `handle.metadata().file_type().is_file()` →
+    then size-check and read capped at cap+1 bytes on the same handle. A non-regular
+    file maps to `CappedReadError::Invalid`. The size check is race-free for the same
+    reason: the open handle's metadata bounds the read — a
     stat-then-read pair could be swapped
     for a larger file between the calls. The index maps `TooLarge`/`Invalid` to
     boundary/cached-invalid, `Io` to the retry path, and `Missing` to a processed
     no-text page; `text_layer` maps `TooLarge`/`Io`/`Invalid` to `source: null` +
     `invalidReason` (`"tooLarge"` / `"io"` / `"invalid"`; `Missing` → `source: null`
-    with **no** `invalidReason`); a skipped snippet
+    with **no** `invalidReason`); a skipped, failed, or matchless snippet
     reread returns the hit with `matched` sliced from the normalized haystack and
     empty `before`/`after` (degraded, documented). `read_page` itself stays uncapped —
     the editor, OCR, and import paths keep their existing behaviour; only the
@@ -443,8 +447,8 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   cap retained memory at roughly **~90 MB worst
   case per book** (haystack up to 8M chars × 4-byte UTF-8 ≈ 32 MB + ~42 MB records +
   ≤16 MB byte-capped snippet LRU); transient peak
-  during a scan adds one bounded read (≤64 MB file + its parsed `Value`; `serde_json`
-  `Value` expansion plus schema validation is typically ~5× ≈ ~384 MB worst)
+  during a scan adds one bounded read — the ≤64 MB file **plus** its parsed `Value`
+  (~5× expansion incl. schema validation) ≈ ~384 MB worst —
   plus whatever partial page structures were built before the
   incremental
   check aborted — bounded, and only during the scan; across the 8-book map cap the
@@ -487,8 +491,7 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   string on a successful read and `""` for `Missing` or any `CappedReadError` (matching
   `page_revision`'s `""`-for-NotFound convention — the overlay polls it as an opaque
   freshness token); `invalidReason` is one of `"tooLarge" | "io" | "invalid"` —
-  absent for `Missing`. The command also returns the page revision the refresh
-  logic polls. It reads the page file **once** through `read_page_capped`, which
+  absent for `Missing`. It reads the page file **once** through `read_page_capped`, which
   returns the content `revision` (sha256 of the same bytes) and the parsed `PageRead`
   together (a >64 MB file → `CappedReadError::TooLarge` → `source: null` +
   `invalidReason: "tooLarge"`), so a write landing mid-command cannot pair old
@@ -852,7 +855,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       post-normalization query is accepted, `text_layer` I/O error → `source: null`
       + `invalidReason`, a missing page file → `source: null` with **no**
       `invalidReason` and `pageRevision: ""`, a non-regular page file → `invalid`,
-      the snippet LRU evicts at its 16 MB byte cap, an ambiguous in-span match
+      the snippet LRU evicts at its 16 MB byte cap **and re-access promotes an
+      entry**, an ambiguous in-span match
       location falls back to the reread path, a cross-line
       hit emits one mark per touched line.
 
@@ -965,7 +969,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 | `transform-origin`/layout offsets every word span | med | high | Spans lay out at the container origin with `transform-origin: 0 0` and `e,f` = projected top-left — one unambiguous convention; covered by the mapping tests. |
 | `published_text` and `published_layer` disagree | low | high | One winning-layer helper; `published_text` stays string-only and tests assert the texts agree on every layer combination. |
 | RTL/CJK matching or highlight granularity disappoints once languages ship | med | low | English-only today; NFKC + case folding + CJK-space normalization and bidi are script-agnostic and tested with non-Latin strings; limits documented for the language follow-up. |
-| `text`-vs-`lines` divergence produces odd snippets | low | low | Words align to stored text in order; unlocatable words still search and mark, and their snippets come from the reread line text via a temporary offset map (degrading to a normalized-haystack `matched` only when the reread itself is skipped); tests cover a disagreeing layer. |
+| `text`-vs-`lines` divergence produces odd snippets | low | low | Words align to stored text in order; unlocatable words still search and mark, and their snippets come from the reread line text via a temporary offset map (degrading to a normalized-haystack `matched` only when the reread is skipped, fails, or lacks the match); tests cover a disagreeing layer. |
 | First-frame geometry publish races the overlay's subscription | med | med | Latest-buffer ref captured from engine creation; `-1` sentinels make an unpublished buffer safe; idle-open test covers it. |
 
 ## Completion steps (when status = complete)
