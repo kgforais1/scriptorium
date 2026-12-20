@@ -342,8 +342,10 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
     actual normalized char count and record count are **compared against the
     remaining budget first**; only when both fit are they added to the running totals.
     If either would exceed, the page is discarded, becomes the boundary, and
-    `indexTruncated` is set. The **boundary page** is the first excluded page — the
-    "scan cutoff" used below refers to it.
+    `indexTruncated` is set. The **boundary page** is the first excluded page (the
+    page after the **scan cutoff**, which is the last fully processed page); when the
+    book is not truncated there is no boundary and the cutoff is simply the last
+    page.
   `indexedPages` reports how many pages were fully processed in order — pages with no
   text, invalid files, and unreadable pages all count as processed (they were
   attempted); only the boundary and beyond are uncounted. The UI
