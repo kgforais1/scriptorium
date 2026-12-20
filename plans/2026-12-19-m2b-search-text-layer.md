@@ -162,8 +162,11 @@ pub struct PublishedLine {
   no snippet span. Tests cover a disagreeing layer.
 - **What copy returns.** The overlay's DOM text is the copy source, so it differs by page
   shape: a page with positioned words copies word text (words space-joined inside a line,
-  lines separated by the line wrappers); a page with no positioned words copies the
-  published `text` verbatim through the fallback block. When `text` and words disagree,
+  lines separated by the line wrappers); a page with no positioned words copies through
+  the fallback block — the published `text` verbatim when it is non-empty, or, under the
+  empty-text rule, the layer's lines joined the same way (words space-joined per line,
+  lines separated by their wrappers) so an indexed page never copies nothing. When
+  `text` and words disagree,
   positioned-page copy can therefore differ from the panel's `text` — accepted: the
   TextPanel always shows `text`, and the divergence only arises on hand-edited or legacy
   layers. Recorded here so the behaviour is a decision, not an accident. A related
@@ -194,7 +197,12 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   quadratic). Snippet context is computed by re-normalizing just the overlapped words'
   stored slices **with a temporary per-char stored-offset map for those words only**
   (bounded, discarded after) — length-changing folds like `ß`→`ss` and NFKC ligature
-  expansion still yield the exact `matched` substring. Pages with no published text
+  expansion still yield the exact `matched` substring. A word with no stored-text range
+  (unalignable, or a page whose `text` is empty under the lines-first rule) gets its
+  snippet from the same reread path instead: the hit page's layer is re-read, the hit
+  words' line text is re-joined into the token stream, and the normalized match is
+  sliced from that — `matched` is then the original word/line text, not a stored slice.
+  Pages with no published text
   contribute nothing. Synthesised null-box words (pdf, text-only layers) enter with
   words but no boxes — searchable, and selectable through the overlay's fallback.
 - **Normalization** (one function, applied to page text *and* the query):
@@ -268,8 +276,10 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   whose file is invalid **or** whose read/stat fails with an I/O error (`read_page`
   returns `Err(BookError::OcrStorage)` for those, not `PageRead::Invalid`) — per-page
   failures are never fatal; only book-level failures (canonicalization, an unreadable
-  `meta.json`, a missing `ocr/` directory — which simply means an empty index) return a
-  command error. A `meta.json` page-count change triggers a full index rebuild decision
+  `meta.json`) return a
+  command error. A missing `ocr/` directory is **not** an error — it means an empty
+  index, which is the normal state for a book that was never OCRed. A `meta.json`
+  page-count change triggers a full index rebuild decision
   on the next query. The book's entry is dropped on `close_book`, and the map is capped
   at 8 books (evict oldest) so a long session cannot grow it without bound.
 - **Concurrency.** `search_text` is read-only and takes no job lock: it never writes, and
@@ -292,15 +302,19 @@ New module `src-tauri/src/ocr/search.rs` plus `search_text` and `text_layer` com
   covers the first N of M pages". The budgets cap memory at roughly 90–110 MB worst
   case (haystack ~8–24 MB + ~66 MB records); 8M chars covers any realistic book, and
   the 100k-page claim is about not crashing, not about indexing everything. The
-  per-query stamp pass reads `ocr/` once and stats only files up to the scan cutoff,
-  so a truncated book never stats pages it cannot index; a full 100k-page pass is
+  per-query stamp pass reads `ocr/` once and stats only files up to the scan cutoff
+  plus the boundary page, so a truncated book never stats pages past it; a full
+  100k-page pass is
   ~100k stats — cheap on POSIX, measure on Windows before claiming more.
-  `book_text_revision` hashes only the stamps of pages **up to the scan cutoff** —
-  pages beyond it cannot affect results anyway — so its 2 s poll cost tracks the
-  indexed prefix, not the whole book.
+  `book_text_revision` hashes the stamps of pages **up to the scan cutoff plus the
+  first excluded page** — pages further beyond cannot affect results, but the boundary
+  page can: if it later shrinks enough to fit a budget, its stamp change must trigger a
+  re-scan or open results would stay stale. Its change therefore forces the index scan
+  to resume from that page. The 2 s poll cost stays bounded at indexed-prefix + 1 stat.
 - **Book text revision.** `book_text_revision(root)` returns a cheap fingerprint —
   sha256 (the `sha2` dep `curator.rs` already uses) over `meta.json`'s page count plus
-  every indexed-prefix page file's stamp — so stat-only, no file bodies. The search UI
+  every indexed-prefix page file's stamp and the boundary page's — so stat-only, no
+  file bodies. The search UI
   polls it on the same 2-second cadence as `pageRevision` while results are open, and
   re-runs the active query when it changes: OCR writes, curator edits, and other app
   processes all move the stamps. Per-page `pageRevision` (content sha256,
