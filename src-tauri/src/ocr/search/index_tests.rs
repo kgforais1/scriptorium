@@ -359,6 +359,24 @@ fn an_oversized_page_is_the_boundary_and_counts_unreadable() {
 }
 
 #[test]
+fn a_reread_that_hits_the_expansion_limit_counts_the_page_once() {
+    let book = TestBook::new("reread-limited", 2);
+    book.write_pdf_text(0, "alpha");
+    book.write_pdf_text(1, "bravo");
+    let mut index = BookIndex::new(Limits::default());
+    index.refresh(&book.dir).unwrap();
+    // Page 1 changes after the refresh, so its snippet reread sees it first and rebuilds.
+    book.write_pdf_text(1, &"\n".repeat(500_001));
+    let response = index.search(&book.dir, "bravo", "bravo");
+    assert_eq!(
+        response.text_pages, 1,
+        "page 0 only; the boundary is not a text page"
+    );
+    assert_eq!(response.unreadable_pages, 1, "the boundary page, once");
+    assert!(response.index_truncated);
+}
+
+#[test]
 fn a_page_too_large_to_expand_is_the_boundary_and_counts_unreadable() {
     let book = TestBook::new("too-expand", 2);
     book.write_pdf_text(0, "alpha");
