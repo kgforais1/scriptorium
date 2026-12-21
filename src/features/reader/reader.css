@@ -100,7 +100,7 @@
 }
 
 .reader__text-layer-word--mark-other {
-  background: color-mix(in srgb, var(--sk-color-search-mark) 20%, transparent);
+  background: color-mix(in srgb, var(--sk-color-search-mark) 22%, transparent);
 }
 
 /* In select mode the page accepts selection, and text elements take pointer input. Wrappers
