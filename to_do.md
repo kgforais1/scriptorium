@@ -26,6 +26,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M2b search and text layer](plans/2026-12-19-m2b-search-text-layer.md) | in-progress | full-text search with jump/highlight plus the hidden selectable text layer; reads published text (`curator` > `ocr` > `pdf`); phases 1–3 implemented, manual Dulac pass and close-out remain |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | draft | notarized universal macOS release, Windows MSIX + Microsoft Store, one tag-driven release workflow; needs owner approval |
 | [M2b manual-pass polish](plans/2026-12-21-m2b-manual-pass-polish.md) | draft | brighter marks, visible Select-text state, peek-end marks, merge-line clarity; the larger manual-pass items stay in the backlog |
+| [Persistent search marks](plans/2026-12-21-persistent-search-marks.md) | draft | keep hit marks after the results dropdown closes, until the query changes or clears |
 
 ## Unplanned / small
 

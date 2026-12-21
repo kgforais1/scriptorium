@@ -39,6 +39,7 @@ function searchHandle(): SearchHandle {
     jump: vi.fn(),
     next: vi.fn(),
     previous: vi.fn(),
+    marks: {},
   };
 }
 

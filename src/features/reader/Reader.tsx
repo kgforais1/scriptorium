@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import lamplitRaw from "../../../design/skins/lamplit/scene.json";
 import type { BookView } from "../../lib/bookTypes";
 import { parseScene, pagesOfSpread, spreadCount, spreadOfPage, type EngineChange, type Scene } from "./engine";
@@ -7,7 +7,7 @@ import { NotesPanel } from "./NotesPanel";
 import { ReaderBar } from "./ReaderBar";
 import { ReaderHeader } from "./ReaderHeader";
 import { ReaderStatus } from "./ReaderStatus";
-import { TextLayer, type TextLayerMarks } from "./TextLayer";
+import { TextLayer } from "./TextLayer";
 import { TextPanel } from "./TextPanel";
 import { useBookSession } from "./useBookSession";
 import { useEngine } from "./useEngine";
@@ -17,7 +17,7 @@ import { usePageNotes } from "./usePageNotes";
 import { useEscape, usePageKeys } from "./useReaderKeys";
 import { useReducedMotion } from "./useReducedMotion";
 import { useReaderPanels } from "./useReaderPanels";
-import { marksForHits, useSearch } from "./useSearch";
+import { useSearch } from "./useSearch";
 import "./reader.css";
 
 type Props = {
@@ -37,9 +37,6 @@ function settledSpread(change: EngineChange | null, opened: number): number {
 function shownSpread(scrub: number | null, settled: number): number {
   return scrub ?? settled;
 }
-
-// A stable empty object, so a closed search does not invalidate the layer's layout memo.
-const EMPTY_MARKS: TextLayerMarks = {};
 
 /**
  * The reader: the flipbook canvas with its chrome. Give it a `key` per book. It saves the first
@@ -117,12 +114,6 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
   const shown = shownSpread(scrub, settled);
   const ready = status === "ready" && change !== null;
   const turning = change?.turning ?? false;
-  // All hits' marks are kept; the layer already filters them to each page it renders, and
-  // this keeps the object stable across unrelated reader renders.
-  const marks = useMemo(
-    () => (search.open ? marksForHits(search.result, search.active) : EMPTY_MARKS),
-    [search.open, search.result, search.active],
-  );
   const labelForPage = useCallback(
     (page: number) => pageLabel(book.pages[page]?.pageLabel, page),
     [book.pages],
@@ -158,7 +149,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
         ready={ready}
         turning={turning}
         selectText={textSettings.selectText}
-        marks={marks}
+        marks={search.marks}
       />
       <ReaderStatus empty={pageCount === 0} loading={status === "loading"} error={status === "error" ? error : null} />
       <ReaderHeader

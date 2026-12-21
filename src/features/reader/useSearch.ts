@@ -2,7 +2,7 @@
 // the results are open, same-instance text/OCR events and a poll of the book text revision
 // re-run the active query so a response cannot outlive the text it describes.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   bookTextRevision,
   onOcrProgress,
@@ -50,6 +50,8 @@ export interface SearchHandle {
   next: () => void;
   /** Jump to the previous hit, wrapping. */
   previous: () => void;
+  /** The marks to show: the applied result's hits while its query is still the typed one. */
+  marks: TextLayerMarks;
 }
 
 /**
@@ -307,6 +309,12 @@ export function useSearch(root: string, onJump: (page: number) => void): SearchH
   const next = useCallback(() => step(1), [step]);
   const previous = useCallback(() => step(-1), [step]);
 
+  // Independent of whether the dropdown is open, so dismissing it keeps the marks.
+  const marks = useMemo(
+    () => marksForSearch(result, query, active),
+    [result, query, active],
+  );
+
   return {
     query,
     setQuery: changeQuery,
@@ -322,6 +330,7 @@ export function useSearch(root: string, onJump: (page: number) => void): SearchH
     jump,
     next,
     previous,
+    marks,
   };
 }
 
@@ -333,6 +342,26 @@ function hitMarks(hit: SearchHit): TextLayerMark[] {
     wordStart: mark.wordStart,
     wordEnd: mark.wordEnd,
   }));
+}
+
+/**
+ * The marks to show for the typed query. A result that answered an older query is hidden,
+ * so marks never describe text the field no longer shows; dismissing the list keeps them.
+ *
+ * @param result - The applied response, or null.
+ * @param query - The raw query in the field.
+ * @param active - The active hit index, or -1.
+ * @returns The marks grouped for `TextLayer`, or an empty object.
+ */
+export function marksForSearch(
+  result: SearchResponse | null,
+  query: string,
+  active: number,
+): TextLayerMarks {
+  if (!result || result.query !== query) {
+    return {};
+  }
+  return marksForHits(result, active);
 }
 
 /**

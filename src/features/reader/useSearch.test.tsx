@@ -263,6 +263,27 @@ describe("useSearch hit navigation", () => {
   });
 });
 
+describe("useSearch marks", () => {
+  it("keeps marks after the dropdown closes and drops them for a newer query", async () => {
+    mount();
+    type("needle");
+    await advance(200);
+    expect(handle.open).toBe(true);
+    expect(handle.marks.active).toHaveLength(1);
+
+    act(() => handle.close());
+    expect(handle.open).toBe(false);
+    expect(handle.marks.active).toHaveLength(1);
+
+    // A newer typed query hides the old result's marks until its own response lands.
+    type("other");
+    expect(handle.marks).toEqual({});
+
+    act(() => handle.clear());
+    expect(handle.marks).toEqual({});
+  });
+});
+
 describe("marksForHits", () => {
   it("marks the active hit and only visible other hits, keeping revisions", () => {
     const result = response({ total: 3, hits: [hit(3), hit(4, 1, 2), hit(9)] });
