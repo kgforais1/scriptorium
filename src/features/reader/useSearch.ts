@@ -358,7 +358,7 @@ export function marksForSearch(
   query: string,
   active: number,
 ): TextLayerMarks {
-  if (!result || result.query !== query) {
+  if (result?.query !== query) {
     return {};
   }
   return marksForHits(result, active);
