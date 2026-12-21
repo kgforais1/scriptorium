@@ -231,7 +231,10 @@ mod tests {
             assert_eq!(stamp.change, Some((meta.ctime(), meta.ctime_nsec())));
         }
 
-        std::fs::write(&path, b"two").unwrap();
+        // A different length: a same-length rewrite can land inside the file system's
+        // timestamp granularity (seen on a Windows CI volume). The same-size/same-mtime
+        // replacement case is covered by file identity in index_tests.rs.
+        std::fs::write(&path, b"three").unwrap();
         assert_ne!(Stamp::of(&path), stamp, "a rewrite moves the stamp");
         let _ = std::fs::remove_dir_all(&dir);
     }
