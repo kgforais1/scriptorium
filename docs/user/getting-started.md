@@ -27,6 +27,9 @@ On Windows, Linux, or an Intel Mac, build the app from source:
 3. Run `pnpm tauri build`.
 4. The build prints the path of the finished app. Open that app.
 
+On a Mac, a release build also needs one extra setting with current Xcode versions; see
+[Release build on macOS](../development.md#release-build-on-macos).
+
 To try the app without a full build, run `pnpm tauri dev` instead.
 
 ## Make a book from a folder of scans

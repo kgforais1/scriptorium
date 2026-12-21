@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-19
+Last reviewed: 2026-12-21
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -24,6 +24,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) | draft | dock text and notes panes bottom/left/right with the reader resizing to the remaining space; both open at once; splitters deferred |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [M2b search and text layer](plans/2026-12-19-m2b-search-text-layer.md) | in-progress | full-text search with jump/highlight plus the hidden selectable text layer; reads published text (`curator` > `ocr` > `pdf`); phases 1–3 implemented, manual Dulac pass and close-out remain |
+| [Release and distribution](plans/2026-12-21-release-and-distribution.md) | draft | notarized universal macOS release, Windows MSIX + Microsoft Store, one tag-driven release workflow; needs owner approval |
 
 ## Unplanned / small
 
