@@ -16,6 +16,14 @@ use serde::Serialize;
 use std::path::Path;
 use tauri::{AppHandle, Manager};
 
+/// Most words the text overlay will position for one page. It makes one DOM node per word,
+/// so a crafted page must not hand it millions; past this the page becomes one fallback
+/// block over its text. A real page has far fewer words than this.
+const TEXT_LAYER_WORD_LIMIT: usize = 10_000;
+
+/// Most lines the overlay will render for one page; each line is a wrapper element.
+const TEXT_LAYER_LINE_LIMIT: usize = 5_000;
+
 /// Why a page file could not be read for the text layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,14 +103,25 @@ fn text_layer_view(page: usize, read: Result<CappedPage, CappedReadError>) -> Te
         }
     };
     match value.and_then(|value| published_layer(&value)) {
-        Some(layer) => TextLayerView {
-            page,
-            page_revision,
-            source: Some(layer.source),
-            text: Some(layer.text),
-            lines: layer.lines,
-            invalid_reason: None,
-        },
+        Some(layer) => {
+            let words: usize = layer.lines.iter().map(|line| line.words.len()).sum();
+            // The overlay makes one node per word and one wrapper per line; a crafted page
+            // over either cap keeps its text as a single fallback block instead.
+            let lines =
+                if words > TEXT_LAYER_WORD_LIMIT || layer.lines.len() > TEXT_LAYER_LINE_LIMIT {
+                    Vec::new()
+                } else {
+                    layer.lines
+                };
+            TextLayerView {
+                page,
+                page_revision,
+                source: Some(layer.source),
+                text: Some(layer.text),
+                lines,
+                invalid_reason: None,
+            }
+        }
         None => TextLayerView {
             page,
             page_revision,

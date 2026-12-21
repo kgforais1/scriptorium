@@ -96,6 +96,36 @@ fn the_dto_carries_the_published_layer() {
 }
 
 #[test]
+fn an_overloaded_page_keeps_its_text_but_no_positioned_lines() {
+    let book = TextLayerBook::new("overloaded");
+    let words: Vec<Value> = (0..=TEXT_LAYER_WORD_LIMIT)
+        .map(|index| {
+            json!({ "text": format!("w{index}"), "bbox": [0.0, 0.1, 0.4, 0.1], "conf": 0.9 })
+        })
+        .collect();
+    book.write_page(
+        0,
+        &json!({
+            "schema": 1,
+            "layers": { "ocr": {
+                "engine": "fake 1",
+                "generatedAt": "2026-12-20T00:00:00Z",
+                "runId": "run-1",
+                "imageSha256": SHA,
+                "text": "",
+                "lines": [{ "bbox": [0.0, 0.1, 1.0, 0.1], "words": words }]
+            } }
+        }),
+    );
+    let view = text_layer_core(&book.0, 0).unwrap();
+    assert_eq!(view.source, Some(PublishedSource::Ocr));
+    assert!(
+        view.lines.is_empty(),
+        "the overlay gets the fallback block only"
+    );
+}
+
+#[test]
 fn the_dto_serializes_in_camel_case() {
     let book = TextLayerBook::new("json");
     book.write_page(0, &ocr_page("one two"));

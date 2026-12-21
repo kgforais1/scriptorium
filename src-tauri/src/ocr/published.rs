@@ -332,11 +332,11 @@ mod tests {
     #[test]
     fn an_enormous_text_keeps_its_text_but_not_its_lines() {
         // Below the 64 MB read cap, but far past what is safe to expand line by line.
-        let text = "\n".repeat(200_001);
+        let text = "\n".repeat(500_001);
         let page = page_of(json!({ "pdf": { "text": text } }));
         let layer = published_layer(&page).expect("a pdf layer publishes");
         assert_eq!(layer.source, PublishedSource::Pdf);
-        assert_eq!(layer.text.len(), 200_001);
+        assert_eq!(layer.text.len(), 500_001);
         assert!(layer.lines.is_empty());
     }
 

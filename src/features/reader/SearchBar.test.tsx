@@ -145,6 +145,7 @@ describe("SearchBar shortcut", () => {
     expect(inField.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(textarea);
 
+    type("needle");
     const shortcut = new KeyboardEvent("keydown", {
       key: "f",
       metaKey: true,
@@ -154,6 +155,9 @@ describe("SearchBar shortcut", () => {
     act(() => document.dispatchEvent(shortcut));
     expect(shortcut.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(input());
+    // The field is focused and its text selected, ready to be replaced.
+    expect(input().selectionStart).toBe(0);
+    expect(input().selectionEnd).toBe("needle".length);
     textarea.remove();
   });
 });
@@ -296,7 +300,11 @@ describe("SearchBar keyboard", () => {
       bubbles: true,
       cancelable: true,
     });
+    const windowKey = vi.fn();
+    window.addEventListener("keydown", windowKey);
     act(() => field.dispatchEvent(escape));
+    window.removeEventListener("keydown", windowKey);
+    expect(windowKey).not.toHaveBeenCalled();
     expect(escape.defaultPrevented).toBe(true);
     expect(field.value).toBe("");
     expect(options()).toHaveLength(0);
