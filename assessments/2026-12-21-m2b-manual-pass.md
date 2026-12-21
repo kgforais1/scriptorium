@@ -39,11 +39,12 @@ The notes below are polish requests and two suspected bugs; none blocks the plan
   visibly change the text.
 - **PDF import**: the flow should be clearer and should allow picking a single PDF
   instead of only its containing folder.
-- **PDF page fidelity**: the app's page render looks lighter and thinner than the source
-  PDF (confirmed with owner screenshots, 2026-12-21: the source page is warmer and darker,
-  the app's is white with pale text). Candidates to check: the pdfium render scale against
-  the displayed size, texture filtering, and the reader's paper shading. Not investigated
-  yet.
+- **PDF page fidelity**: the text looks slightly fainter in the app than in the native PDF
+  viewer (owner screenshots, 2026-12-21: the app's page is the warm paper one, the native
+  viewer's is white). Two likely contributors: PDF pages are rasterized at 300 DPI and then
+  downscaled to the display, which averages thin strokes toward the paper, while the native
+  viewer draws vectors at screen resolution; and the reader's warm paper shading and
+  lighting lift dark glyphs further. Not investigated yet.
 
 ## Suspected bugs (need a repro)
 
