@@ -96,12 +96,20 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Less intrusive reader controls** — make UI elements such as the bottom slider bar less
   intrusive. Consider hiding them when the mouse is still or away from them, possibly as a user
   setting.
+- **Jump to a page by number** — type a page number in the reader and go straight there
+  (owner request 2026-12-21).
+- **Reader search/text polish (M2b manual pass)** — brighter hit marks, faint marks for the
+  typed word on the current page, an option to search only the visible pages, a select-mode
+  cushion and a clearer toggle, a curator line-break option, a clearer single-PDF import, and
+  two suspected bugs (merge-next-line display, marks not restored after a cancelled peek).
+  See the [manual-pass assessment](assessments/2026-12-21-m2b-manual-pass.md).
 
 ## Icebox
 
 Pointers only — promote via [`prompts/backlog-to-plans.md`](prompts/backlog-to-plans.md) or move to
 [`plans/deferred/`](plans/deferred/) when a real plan exists.
 
+- **Printed page-number extraction** — read the page numbers printed on the scans or PDFs and show them in brackets beside the app's page numbers (or under the scrubber), so navigation can use the book's own numbering. Needs OCR of the page margin plus a per-book mapping; later (owner request 2026-12-21).
 - **OCR language manager** — 14 bundled languages (37.8 MB), plus download or install more
   from Settings, per-book languages → [M2a plan](plans/2026-11-07-m2a-ocr-pipeline.md) follow-ups
 - **PaddleOCR spike** — score PaddleOCR mobile (ONNX) against Tesseract on the hard pages and
