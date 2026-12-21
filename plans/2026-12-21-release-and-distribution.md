@@ -73,8 +73,8 @@ Ship Scriptorium as a real release on both desktop platforms instead of a hand-b
    - `scripts/fetch_pdfium.sh` downloads the host archive; fetch both macOS archives and
      merge the dylibs with `lipo`.
    Check `lipo -info` on every nested executable before notarizing. Keep the DMG as the
-   single download; per-architecture downloads are the fallback if the Intel sidecar is
-   not available.
+   single download. If no Intel Tesseract sidecar can be built, defer Intel support
+   explicitly (Apple silicon only) rather than shipping an Intel download without OCR.
 4. **Keep the strip workaround** (`CARGO_PROFILE_RELEASE_STRIP=none`) in the release
    environment until the toolchain no longer needs it; link the `to_do.md` item.
 

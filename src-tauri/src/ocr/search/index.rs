@@ -396,11 +396,13 @@ impl BookIndex {
         while page < self.processed() {
             let mut slot = std::mem::replace(&mut self.pages[page], PageSlot::unscanned());
             match &slot.state {
-                PageState::Indexed(entry) => {
-                    if !entry.words.is_empty() {
+                PageState::Indexed(_) => {
+                    total += self.collect_page(root, page, &mut slot, query, &mut hits);
+                    // Count from the slot the snippet verification left: a page it moved
+                    // to TooLarge belongs to unreadable, not to text pages.
+                    if matches!(&slot.state, PageState::Indexed(entry) if !entry.words.is_empty()) {
                         text_pages += 1;
                     }
-                    total += self.collect_page(root, page, &mut slot, query, &mut hits);
                 }
                 PageState::Invalid | PageState::TooLarge => unreadable += 1,
                 PageState::Unscanned if slot.failed => unreadable += 1,

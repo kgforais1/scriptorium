@@ -24,8 +24,9 @@ const TEXT_LAYER_WORD_LIMIT: usize = 10_000;
 /// Most lines the overlay will render for one page; each line is a wrapper element.
 const TEXT_LAYER_LINE_LIMIT: usize = 5_000;
 
-/// Most UTF-8 bytes the fallback block carries when positioned lines are dropped. Bytes,
-/// not characters, are what bound the string's memory and IPC size.
+/// Most UTF-8 bytes the synthesized fallback carries when positioned lines are dropped and
+/// the layer has no text of its own. Bytes, not characters, bound its memory and IPC size. A
+/// layer's real text is kept whole (the page read cap bounds it): it is the copyable content.
 const TEXT_LAYER_FALLBACK_BYTES: usize = 200_000;
 
 /// Why a page file could not be read for the text layer.
