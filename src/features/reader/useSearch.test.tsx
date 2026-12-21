@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/api", () => api);
 
-import { marksForHits, useSearch, type SearchHandle } from "./useSearch";
+import { marksForHits, marksForSearch, useSearch, type SearchHandle } from "./useSearch";
 
 function hit(page: number, wordStart = 0, wordEnd = 0) {
   return {
@@ -281,6 +281,21 @@ describe("useSearch marks", () => {
 
     act(() => handle.clear());
     expect(handle.marks).toEqual({});
+  });
+});
+
+describe("marksForSearch", () => {
+  it("hides marks without a result or while the query is ahead of it", () => {
+    const result = response({ total: 1, hits: [hit(3)] });
+    expect(marksForSearch(null, "needle", 0)).toEqual({});
+    expect(marksForSearch(result, "other", 0)).toEqual({});
+  });
+
+  it("returns the active and other hits for the applied query", () => {
+    const result = response({ total: 2, hits: [hit(3), hit(4)] });
+    const marks = marksForSearch(result, result.query, 0);
+    expect(marks.active).toHaveLength(1);
+    expect(marks.other).toHaveLength(1);
   });
 });
 
