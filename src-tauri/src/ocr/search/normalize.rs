@@ -211,7 +211,25 @@ fn continues_cluster(cluster: &str, next: char) -> bool {
         (Some(second), None) => compose(first, second),
         _ => None,
     };
-    starter.and_then(|first| compose(first, next)).is_some()
+    starter.and_then(|first| compose(first, next)).is_some() || compat_composes(cluster, next)
+}
+
+/// Whether appending `next` composes under compatibility normalization. Halfwidth katakana
+/// and their voiced marks only combine that way (ｶ + ﾞ = ガ), and checking the halfwidth
+/// block first keeps ordinary CJK pairs from paying for two normalizations.
+fn compat_composes(cluster: &str, next: char) -> bool {
+    let halfwidth = |ch: char| matches!(ch as u32, 0xFF00..=0xFFEF);
+    if !halfwidth(next) && !cluster.chars().next_back().is_some_and(halfwidth) {
+        return false;
+    }
+    let base: String = cluster.nfkc().collect();
+    let joined: String = cluster
+        .chars()
+        .chain(std::iter::once(next))
+        .collect::<String>()
+        .nfkc()
+        .collect();
+    joined.chars().count() < base.chars().count() + 1
 }
 
 /// Stream the separator rules without materializing expanded intermediate vectors.
@@ -420,6 +438,15 @@ mod tests {
             assemble_with_limit(&owned, Some(50), None).unwrap().chars,
             50
         );
+    }
+
+    #[test]
+    fn a_halfwidth_voiced_mark_stays_with_its_base() {
+        let source = "ｶﾞ";
+        let mapped = mapped(source.chars().enumerate().map(|(i, ch)| (ch, 0, i as u32)));
+        // NFKC composes the pair to ガ, and the output maps back to the whole cluster.
+        assert_eq!(mapped.text, "ガ");
+        assert_eq!(mapped.origin_end, [2]);
     }
 
     #[test]

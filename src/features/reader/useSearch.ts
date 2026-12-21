@@ -272,7 +272,12 @@ export function useSearch(root: string, onJump: (page: number) => void): SearchH
 
   const jump = useCallback(
     (index: number) => {
-      const hit = resultRef.current?.hits[index];
+      const current = resultRef.current;
+      // Hits of an older query are not navigable while a newer one loads.
+      if (current?.query !== queryRef.current) {
+        return;
+      }
+      const hit = current.hits[index];
       if (!hit) {
         return;
       }
@@ -284,7 +289,11 @@ export function useSearch(root: string, onJump: (page: number) => void): SearchH
 
   const step = useCallback(
     (delta: number) => {
-      const hits = resultRef.current?.hits ?? [];
+      const current = resultRef.current;
+      if (current?.query !== queryRef.current) {
+        return;
+      }
+      const hits = current.hits;
       if (hits.length === 0) {
         return;
       }

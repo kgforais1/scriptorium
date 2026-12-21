@@ -233,6 +233,19 @@ describe("useSearch active hit", () => {
 });
 
 describe("useSearch hit navigation", () => {
+  it("does not navigate through hits of an older query", async () => {
+    api.searchText.mockResolvedValueOnce(response({ total: 1, hits: [hit(3)] }));
+    mount();
+    type("needle");
+    await advance(200);
+
+    // The new query has no response yet; the old hits must not activate.
+    type("other");
+    act(() => handle.jump(0));
+    act(() => handle.next());
+    expect(jumps).toEqual([]);
+  });
+
   it("cycles hits in order and wraps", async () => {
     api.searchText.mockResolvedValue(
       response({ total: 2, hits: [hit(3), hit(7)] }),

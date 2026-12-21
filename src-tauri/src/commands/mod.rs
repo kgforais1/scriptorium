@@ -410,11 +410,15 @@ fn run_worker(
 pub async fn close_book(app: AppHandle, root: String) -> Result<(), CommandError> {
     blocking(move || {
         let root = canonical_key(Path::new(&root))?;
-        // A closed book's index and snippet cache must not outlive the book.
-        if let Some(indexes) = app.try_state::<crate::ocr::search::SearchIndexes>() {
-            indexes.evict(&root);
+        // A failed flush keeps the reader open, and an open book must stay searchable, so
+        // the index is dropped only once the close actually succeeded.
+        let flushed = flush_session(&app, Some(&root));
+        if flushed.is_none() {
+            if let Some(indexes) = app.try_state::<crate::ocr::search::SearchIndexes>() {
+                indexes.evict(&root);
+            }
         }
-        flush_session(&app, Some(&root)).map_or(Ok(()), Err)
+        flushed.map_or(Ok(()), Err)
     })
     .await
 }

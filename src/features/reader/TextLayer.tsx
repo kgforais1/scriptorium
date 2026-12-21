@@ -357,13 +357,37 @@ function fallbackFontSize(text: string, width: number, height: number): number {
   return Math.max(3, Math.min(32, height * 0.5, (width * 0.9) / (longest * 0.5), wrapped));
 }
 
+// Ranges whose glyphs take about a full em; everything else takes about half. Overestimating
+// only grows the local box, which the affine scales back, so it can never clip text.
+const WIDE_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x1100, 0x115f],
+  [0x2e80, 0xa4cf],
+  [0xac00, 0xd7a3],
+  [0xf900, 0xfaff],
+  [0xfe30, 0xfe4f],
+  [0xff00, 0xff60],
+  [0xffe0, 0xffe6],
+  [0x20000, 0x3fffd],
+];
+
+/** The rough advance of one character, in em. */
+function advanceOf(ch: string): number {
+  const code = ch.codePointAt(0) ?? 0;
+  return WIDE_RANGES.some(([low, high]) => code >= low && code <= high) ? 1 : 0.5;
+}
+
 // The height the text needs at this size once wrapped at this width, so a dense page grows
-// its local box instead of hiding lines under `overflow: hidden`.
+// its local box instead of hiding lines under `overflow: hidden`. Advances follow the glyphs,
+// so wide (CJK) text is not estimated at half its real width.
 function fallbackHeight(text: string, width: number, fontSize: number): number {
-  const perLine = Math.max(1, Math.floor(width / Math.max(1, fontSize * 0.5)));
-  const lines = text
-    .split("\n")
-    .reduce((count, line) => count + Math.max(1, Math.ceil(line.length / perLine)), 0);
+  const perLine = Math.max(1, width / Math.max(1, fontSize * 0.5));
+  const lines = text.split("\n").reduce((count, line) => {
+    let units = 0;
+    for (const ch of line) {
+      units += advanceOf(ch) * 2;
+    }
+    return count + Math.max(1, Math.ceil(units / perLine));
+  }, 0);
   return lines * fontSize * 1.2;
 }
 
@@ -432,6 +456,13 @@ function flowItems(
 ): Positioned[] {
   const runs = runsOf(line.words);
   const runCount = Math.max(1, runs.length);
+  // One pass over the runs, so alternating boxed and unboxed words stay linear.
+  const runOf = new Map<number, number>();
+  runs.forEach((run, runIndex) => {
+    for (let word = run.start; word < run.start + run.words.length; word += 1) {
+      runOf.set(word, runIndex);
+    }
+  });
   const items: Positioned[] = [];
   line.words.forEach((word, index) => {
     if (word.bbox) {
@@ -446,7 +477,7 @@ function flowItems(
       });
       return;
     }
-    const run = runs.findIndex((r) => index >= r.start && index < r.start + r.words.length);
+    const run = runOf.get(index) ?? -1;
     const words = runs[run];
     if (words?.start !== index) return;
     const width = region[2] / runCount;

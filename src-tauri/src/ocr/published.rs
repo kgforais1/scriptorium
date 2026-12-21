@@ -4,7 +4,7 @@
 //! the OCR index counts. Search and the hidden text layer also need the winning layer's lines
 //! and word boxes, normalised to one shape, so both go through [`winning_layer`] here.
 
-use super::curator::synthesised_lines;
+use super::curator::synthesised_lines_within;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -101,11 +101,14 @@ pub(crate) fn published_layer(page: &Value) -> Option<PublishedLayer> {
     let mut lines = match source {
         PublishedSource::Curator => curator_lines(layer, &text),
         PublishedSource::Ocr => ocr_lines(layer),
-        PublishedSource::Pdf => synthesised(&text),
+        PublishedSource::Pdf => synthesised(&text).unwrap_or_default(),
     };
-    if !has_words(&lines) || (!text.is_empty() && !words_match_text(&text, &lines)) {
-        // Keep every word of the stored text; drop geometry the text does not back.
-        lines = synthesised(&text);
+    let needs_synthesis =
+        !has_words(&lines) || (!text.is_empty() && !words_match_text(&text, &lines));
+    if needs_synthesis && source != PublishedSource::Pdf {
+        // Keep every word of the stored text; drop geometry the text does not back. The PDF
+        // path already synthesised, and an over-limit text must not be expanded twice.
+        lines = synthesised(&text).unwrap_or_default();
     }
     Some(PublishedLayer {
         source,
@@ -183,7 +186,7 @@ fn curator_lines(layer: &Value, text: &str) -> Vec<PublishedLine> {
                 words: curator_line_words(line),
             })
             .collect(),
-        _ => synthesised(text),
+        _ => synthesised(text).unwrap_or_default(),
     }
 }
 
@@ -221,23 +224,29 @@ fn ocr_lines(layer: &Value) -> Vec<PublishedLine> {
 
 /// Null-box lines from a string, reusing the M2c editor's synthesis so the panel, copy, and
 /// search all see the same paragraph-break shape.
-fn synthesised(text: &str) -> Vec<PublishedLine> {
-    synthesised_lines(text)
-        .into_iter()
-        .enumerate()
-        .map(|(index, line)| PublishedLine {
-            index,
-            bbox: None,
-            words: line
-                .words
-                .into_iter()
-                .map(|word| PublishedWord {
-                    text: word.text,
-                    bbox: None,
-                })
-                .collect(),
-        })
-        .collect()
+/// Null-box lines from a string; None when the text is too large to expand safely.
+fn synthesised(text: &str) -> Option<Vec<PublishedLine>> {
+    // Below the byte cap but far too large to expand safely: the caller keeps the text
+    // (the overlay's fallback block shows it) and gives up the line data.
+    let lines = synthesised_lines_within(text)?;
+    Some(
+        lines
+            .into_iter()
+            .enumerate()
+            .map(|(index, line)| PublishedLine {
+                index,
+                bbox: None,
+                words: line
+                    .words
+                    .into_iter()
+                    .map(|word| PublishedWord {
+                        text: word.text,
+                        bbox: None,
+                    })
+                    .collect(),
+            })
+            .collect(),
+    )
 }
 
 /// Whether any line carries a non-blank word.
@@ -318,6 +327,17 @@ mod tests {
                 other => panic!("mask {mask}: winner and layer disagree: {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn an_enormous_text_keeps_its_text_but_not_its_lines() {
+        // Below the 64 MB read cap, but far past what is safe to expand line by line.
+        let text = "\n".repeat(50_001);
+        let page = page_of(json!({ "pdf": { "text": text } }));
+        let layer = published_layer(&page).expect("a pdf layer publishes");
+        assert_eq!(layer.source, PublishedSource::Pdf);
+        assert_eq!(layer.text.len(), 50_001);
+        assert!(layer.lines.is_empty());
     }
 
     #[test]

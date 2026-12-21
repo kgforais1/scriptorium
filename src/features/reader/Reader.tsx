@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import lamplitRaw from "../../../design/skins/lamplit/scene.json";
 import type { BookView } from "../../lib/bookTypes";
 import { parseScene, pagesOfSpread, spreadCount, spreadOfPage, type EngineChange, type Scene } from "./engine";
@@ -80,12 +80,25 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
     onGeometry: geometry.onGeometry,
   });
 
+  // A hit activated while the engine still decodes is replayed once it is ready, not lost.
+  const pendingJump = useRef<number | null>(null);
   const jumpToPage = useCallback(
     (page: number) => {
-      controllerRef.current?.goTo(spreadOfPage(page));
+      const controller = controllerRef.current;
+      if (controller) {
+        controller.goTo(spreadOfPage(page));
+      } else {
+        pendingJump.current = page;
+      }
     },
     [controllerRef],
   );
+  useEffect(() => {
+    if (status !== "ready" || pendingJump.current === null) return;
+    const page = pendingJump.current;
+    pendingJump.current = null;
+    controllerRef.current?.goTo(spreadOfPage(page));
+  }, [controllerRef, status]);
   const search = useSearch(book.root, jumpToPage);
   const {
     notesOpen,

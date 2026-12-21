@@ -192,15 +192,20 @@ press Cmd+F on a Mac (Ctrl+F elsewhere), and type a word or phrase. A list opens
 field with each match's page and a snippet, the match marked inside it.
 
 - Press Enter, click a result, or use the ‹ and › buttons to jump to a match. The book turns
-  to its page, and the match is marked on the scan.
+  to its page, and the match is marked on the scan. A page with no positioned words (for
+  example a PDF-only page) still jumps, but shows no mark; the snippet is the only guide
+  there.
 - The list says which match you are on, such as "3 of 12". It lists at most the first 500
   matches and says so when there are more.
-- "Search covers the first N of M pages" means the book was too large to index in full, so
-  only the first pages were searched.
-- "This book has no searchable text yet" means no page has text. Run recognition first (see
-  above).
+- "Search covers the first N of M pages" means the book was too large to index in full, or a
+  page was too large to read, so indexing stopped there. Check this note before assuming the
+  rest of the book was searched.
+- "This book has no searchable text yet" means no page contributed text. If the same list
+  also says pages could not be read, repair or restore those page files instead of running
+  recognition again; otherwise run recognition first (see above).
 - A note about pages that could not be read means those page files are damaged or
-  unreadable; the rest of the book was still searched.
+  unreadable. Other pages were still searched unless the coverage note above says indexing
+  stopped.
 - While recognition is still running, the list says results may be incomplete. It updates
   as pages finish, so wait for "Text ready" in the header if you need the whole book.
 

@@ -136,9 +136,13 @@ export function ReaderHeader({
       return;
     }
     const onKey = (event: KeyboardEvent) => {
-      // Only the focused menu consumes Escape. Anything else is the reader's to close,
-      // in its own order (search results, notes, then panels), so this never double-closes.
-      if (event.key === "Escape" && menuRef.current?.contains(document.activeElement)) {
+      // Only the focused menu consumes Escape. The button counts as part of it (Shift+Tab
+      // back to it), and anything else is the reader's to close in its own order (search
+      // results, notes, then panels), so this never double-closes.
+      const focused =
+        menuRef.current?.contains(document.activeElement) ||
+        buttonRef.current === document.activeElement;
+      if (event.key === "Escape" && focused) {
         event.stopPropagation();
         closeMenu(true);
       }

@@ -88,6 +88,32 @@ describe("useTextLayer freshness", () => {
     expect(handle.view?.text).toBe("edited");
   });
 
+  it("reports a background refresh as loading while it runs", async () => {
+    api.textLayer.mockResolvedValueOnce(layer(0, "page:1", "A"));
+    mount(0);
+    await flush();
+    expect(handle.loading).toBe(false);
+
+    let settle!: (value: TextLayerPageView) => void;
+    api.textLayer.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+    );
+    act(() => handle.refresh());
+    await flush();
+    expect(handle.loading).toBe(true);
+
+    await act(async () => {
+      settle(layer(0, "page:2", "B"));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(handle.loading).toBe(false);
+    expect(handle.view?.text).toBe("B");
+  });
+
   it("keeps the view on an unchanged poll and applies a changed revision", async () => {
     vi.useFakeTimers();
     api.textLayer

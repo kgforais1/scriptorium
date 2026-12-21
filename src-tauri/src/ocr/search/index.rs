@@ -537,13 +537,34 @@ impl BookIndex {
             *slot = PageSlot::empty(stamp);
             return Rebuild::Excluded;
         };
-        let chars = self.limits.chars.saturating_sub(self.used_chars);
-        let records = self.limits.records.saturating_sub(self.used_records);
+        // The prefix before this page is what limits it: later pages must not crowd out
+        // an earlier one that the plan gives priority.
+        let (chars_before, records_before) = self.usage_before(page);
+        let chars = self.limits.chars.saturating_sub(chars_before);
+        let records = self.limits.records.saturating_sub(records_before);
         match PageEntry::build(&layer, revision.clone(), chars, records) {
             Ok(entry) => {
-                self.used_chars += entry.chars;
-                self.used_records += entry.words.len();
+                let chars = entry.chars;
+                let records = entry.words.len();
                 *slot = PageSlot::indexed(stamp, entry);
+                // The old entry was already subtracted, so this is the whole book's usage.
+                if self.used_chars + chars <= self.limits.chars
+                    && self.used_records + records <= self.limits.records
+                {
+                    self.used_chars += chars;
+                    self.used_records += records;
+                    return Rebuild::Usable(revision);
+                }
+                // The rebuilt prefix page wins the budget. Drop the suffix and mark the
+                // next page as the boundary, so the following refresh rescans it in order
+                // instead of leaving it permanently unindexed.
+                self.drop_from(page + 1);
+                self.used_chars = chars_before + chars;
+                self.used_records = records_before + records;
+                self.cutoff = Some(page);
+                let suffix = page + 1 < self.pages.len();
+                self.boundary = suffix.then_some(page + 1);
+                self.truncated = suffix;
                 Rebuild::Usable(revision)
             }
             Err(BuildError::OverBudget) => {

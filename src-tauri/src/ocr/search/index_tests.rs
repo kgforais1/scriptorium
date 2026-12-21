@@ -524,6 +524,34 @@ fn a_snippet_read_that_sees_a_new_revision_rebuilds_the_entry() {
 }
 
 #[test]
+fn rebuilding_an_early_page_keeps_the_prefix_budget() {
+    let book = TestBook::new("rebuild-budget", 2);
+    book.write_pdf_text(0, "alpha");
+    book.write_pdf_text(1, "bravo");
+    let mut index = BookIndex::new(small_limits(10));
+    index.refresh(&book.dir).unwrap();
+    assert_eq!(index.cutoff, Some(1), "both five-char pages fit");
+
+    // Page 0 grows after the index observed it, before its snippet read.
+    book.write_pdf_text(0, "alpha beta");
+    let mut slot = std::mem::replace(&mut index.pages[0], PageSlot::unscanned());
+    let outcome = index.page_texts(&book.dir, 0, &mut slot);
+    index.pages[0] = slot;
+
+    assert!(matches!(outcome, PageTextsOutcome::Available(_)));
+    // Page 0 keeps the prefix's ten chars; page 1 is dropped to be rescanned in order.
+    assert!(matches!(index.pages[0].state, PageState::Indexed(_)));
+    assert!(matches!(index.pages[1].state, PageState::Unscanned));
+    assert_eq!(index.used_chars, 10);
+
+    // The next refresh resumes the dropped suffix, which no longer fits after page 0.
+    index.refresh(&book.dir).unwrap();
+    assert_eq!(index.cutoff, Some(0));
+    assert_eq!(index.boundary, Some(1));
+    assert!(index.truncated);
+}
+
+#[test]
 fn evicted_books_have_no_revision_entry_and_a_cold_call_still_works() {
     let book = TestBook::new("cold", 1);
     book.write_pdf_text(0, "alpha");

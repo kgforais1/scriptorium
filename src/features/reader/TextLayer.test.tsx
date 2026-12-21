@@ -394,6 +394,23 @@ describe("TextLayer fallback fitting", () => {
     expect(Number.parseFloat(fallback.style.height)).toBeGreaterThan(pageBox.height);
     expect(matrixOf(fallback).every(Number.isFinite)).toBe(true);
   });
+
+  it("counts wide glyphs as a full em, so CJK wraps taller than ASCII", async () => {
+    const line = (ch: string) => ch.repeat(30);
+    mockLayers((page) => ({
+      text: Array.from({ length: 60 }, () => line(page === 0 ? "a" : "漢")).join("\n"),
+      lines: [{ index: 0, bbox: null, words: [{ text: "x", bbox: null }] }],
+    }));
+    mount({ pages: [0, 1] });
+    geometry.publish(frameFor([0, 1]));
+    await flush();
+    runFrames();
+
+    const [ascii, cjk] = fallbacks();
+    expect(Number.parseFloat(cjk.style.height)).toBeGreaterThan(
+      Number.parseFloat(ascii.style.height) * 1.5,
+    );
+  });
 });
 
 describe("TextLayer marks", () => {
@@ -445,11 +462,13 @@ describe("TextLayer marks", () => {
     runFrames();
 
     const byWord = new Map(words().map((span) => [`${span.dataset.line}:${span.dataset.word}`, span]));
-    expect(byWord.get("0:0")?.className).toContain("--mark");
-    expect(byWord.get("1:0")?.className).toContain("--mark");
-    expect(byWord.get("1:1")?.className).toContain("--mark-other");
-    expect(byWord.get("2:0")?.className).toContain("--mark-other");
-    expect(byWord.get("3:0")?.className).not.toContain("--mark");
+    const has = (key: string, name: string) => byWord.get(key)?.classList.contains(name);
+    expect(has("0:0", "reader__text-layer-word--mark")).toBe(true);
+    expect(has("1:0", "reader__text-layer-word--mark")).toBe(true);
+    expect(has("1:1", "reader__text-layer-word--mark-other")).toBe(true);
+    expect(has("2:0", "reader__text-layer-word--mark-other")).toBe(true);
+    expect(has("3:0", "reader__text-layer-word--mark")).toBe(false);
+    expect(has("3:0", "reader__text-layer-word--mark-other")).toBe(false);
   });
 });
 

@@ -249,12 +249,12 @@ export function SearchBar({ search, labelForPage, pageCount, ocrActive }: Readon
         role="combobox"
         aria-autocomplete="list"
         aria-haspopup="listbox"
-        aria-controls="reader-search-results"
+        aria-controls={open ? "reader-search-results" : undefined}
         aria-expanded={open}
-        aria-activedescendant={active >= 0 ? optionId(active) : undefined}
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => search.setQuery(event.target.value)}
+        onFocus={openResults}
         onKeyDown={onInputKey}
       />
       <output className="reader__sr-only" aria-live="polite">

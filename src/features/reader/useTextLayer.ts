@@ -72,6 +72,16 @@ export function useTextLayer(
         return;
       }
       inFlight = true;
+      // After a microtask, so an effect-triggered read reports through the subscription
+      // instead of cascading a render during the effect itself.
+      await Promise.resolve();
+      if (cancelled) {
+        inFlight = false;
+        return;
+      }
+      setState((previous) =>
+        previous.key === key ? { ...previous, loading: true } : previous,
+      );
       try {
         const next = await textLayer(root, page);
         if (cancelled) {

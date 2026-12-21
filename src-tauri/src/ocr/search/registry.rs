@@ -106,9 +106,9 @@ impl SearchIndexes {
 
     /// Drop one book's index and snippet cache, and refuse to reinsert it until reopened.
     pub(crate) fn evict(&self, root: &Path) {
-        let Ok(key) = root.canonicalize() else {
-            return;
-        };
+        // close_book passes a canonical root. If the folder vanished since, the canonical
+        // path is still the map key, so fall back to it rather than leaking the entry.
+        let key = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
         let mut registry = lock(&self.registry);
         registry.books.remove(&key);
         registry.closed.insert(key);
