@@ -372,8 +372,10 @@ pub(crate) fn invalid_revision(path: &Path) -> Result<String, CuratorError> {
 
 /// Most lines and words one text-only layer may synthesise. The page read cap bounds bytes,
 /// not expansion: a file of millions of newlines would otherwise cost far more than its size.
-const SYNTHESIS_LINE_LIMIT: usize = 50_000;
-const SYNTHESIS_WORD_LIMIT: usize = 500_000;
+/// The word limit matches the search index's per-book record budget, so a page the index
+/// could hold is not dropped here; past either limit the layer keeps its text but no lines.
+const SYNTHESIS_LINE_LIMIT: usize = 200_000;
+const SYNTHESIS_WORD_LIMIT: usize = 1_500_000;
 
 /// One editor line from one line of text. Boxes are null.
 fn synthesised_line(line: &str) -> CuratorLine {

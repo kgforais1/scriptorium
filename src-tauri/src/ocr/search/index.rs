@@ -557,7 +557,9 @@ impl BookIndex {
                 }
                 // The rebuilt prefix page wins the budget. Drop the suffix and mark the
                 // next page as the boundary, so the following refresh rescans it in order
-                // instead of leaving it permanently unindexed.
+                // instead of leaving it permanently unindexed. The poll sees a revision
+                // mismatch at that boundary once; that rerun is what resumes the suffix
+                // while the results stay open, and it converges after one pass.
                 self.drop_from(page + 1);
                 self.used_chars = chars_before + chars;
                 self.used_records = records_before + records;
