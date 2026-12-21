@@ -95,7 +95,7 @@ fn book_view_serializes_camel_case() {
         .map(String::as_str)
         .collect();
     page_keys.sort_unstable();
-    assert_eq!(page_keys, ["height", "path", "width"]);
+    assert_eq!(page_keys, ["height", "pageLabel", "path", "width"]);
 }
 
 #[test]

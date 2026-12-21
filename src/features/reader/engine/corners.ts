@@ -17,9 +17,40 @@ export const GEOMETRY_SLOTS = 3;
 /** Floats per slot: the page index plus four x, y pairs. */
 export const GEOMETRY_STRIDE = 9;
 
-/** Allocates the buffer once. The engine reuses it for every publish. */
+/**
+ * Resting slots with a sampled profile: the left page and the right page. The turning leaf has
+ * no profile, because its text is hidden whenever a leaf is up.
+ */
+export const PROFILE_SLOTS = 2;
+/**
+ * Floats per profile slot: the page index, then NU columns in page-U order, each a top-edge
+ * x, y pair followed by a bottom-edge x, y pair.
+ */
+export const PROFILE_STRIDE = 1 + NU * 4;
+
+/** One geometry publish. Both buffers are reused, so copy anything kept past the callback. */
+export type GeometryFrame = {
+  /** Page corners, `GEOMETRY_SLOTS * GEOMETRY_STRIDE` floats. Layout above. */
+  corners: Float32Array;
+  /** Sampled resting profiles, `PROFILE_SLOTS * PROFILE_STRIDE` floats. Layout above. */
+  profile: Float32Array;
+};
+
+/**
+ * Allocates the corner buffer once. Every slot starts unused (page -1), so a buffer nobody has
+ * written yet cannot be mistaken for page 0.
+ */
 export function createGeometryBuffer(): Float32Array {
-  return new Float32Array(GEOMETRY_SLOTS * GEOMETRY_STRIDE);
+  const out = new Float32Array(GEOMETRY_SLOTS * GEOMETRY_STRIDE);
+  for (let slot = 0; slot < GEOMETRY_SLOTS; slot++) clearSlot(out, slot);
+  return out;
+}
+
+/** Allocates the profile buffer once, with every slot marked unused. */
+export function createProfileBuffer(): Float32Array {
+  const out = new Float32Array(PROFILE_SLOTS * PROFILE_STRIDE);
+  for (let slot = 0; slot < PROFILE_SLOTS; slot++) out[slot * PROFILE_STRIDE] = -1;
+  return out;
 }
 
 /** Where to project to: the camera and the drawing-buffer size. */
@@ -52,6 +83,23 @@ export function writeStackSlot(out: Float32Array, slot: number, page: number, pr
   projectInto(out, o + 3, t, xr, top, zr);
   projectInto(out, o + 5, t, xr, bot, zr);
   projectInto(out, o + 7, t, xl, bot, zl);
+}
+
+/**
+ * Writes the sampled top and bottom edges of one resting block's live profile. Samples are
+ * emitted in page-U order: the right block's U runs gutter to outer, but the left block's runs
+ * outer to gutter, so its columns are reversed. That way the overlay maps U to a sample index
+ * the same way on both pages.
+ */
+export function writeProfileSlot(out: Float32Array, slot: number, page: number, prof: Profile, sig: number, b: Book, t: Target) {
+  const o = slot * PROFILE_STRIDE, top = b.H / 2, bot = -b.H / 2;
+  out[o] = page;
+  for (let column = 0; column < NU; column++) {
+    const i = sig > 0 ? column : NU - 1 - column;
+    const at = o + 1 + column * 4;
+    projectInto(out, at, t, sig * prof.X[i], top, prof.Z[i]);
+    projectInto(out, at + 2, t, sig * prof.X[i], bot, prof.Z[i]);
+  }
 }
 
 /**

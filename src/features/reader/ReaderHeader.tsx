@@ -11,17 +11,29 @@ import {
   statusText,
   type OcrView,
 } from "../../lib/ocrStatus";
+import { SearchBar } from "./SearchBar";
+import type { SearchHandle } from "./useSearch";
 
 type Props = {
   title: string;
   /** The page indicator text, such as "pages 4–5 of 202". */
   indicator: string;
+  /** The search state and actions. */
+  search: SearchHandle;
+  /** The display label of a page, from `labels.ts`. */
+  labelForPage: (page: number) => string;
+  /** The book's page count, for search coverage notes. */
+  pageCount: number;
   closing: boolean;
   onClose: () => void;
   /** The OCR view, or null before the first query. */
   ocr: OcrView | null;
   /** A query, listener, poll, or action failure. */
   ocrError: CommandError | null;
+  /** Whether the hidden text overlay accepts selection. */
+  selectText: boolean;
+  /** Toggle text selection on the visible pages. */
+  onToggleSelectText: () => void;
   /** Open the text panel. */
   onShowText: () => void;
   /** Re-run every non-skipped page. */
@@ -36,10 +48,15 @@ type Props = {
 export function ReaderHeader({
   title,
   indicator,
+  search,
+  labelForPage,
+  pageCount,
   closing,
   onClose,
   ocr,
   ocrError,
+  selectText,
+  onToggleSelectText,
   onShowText,
   onRerun,
   onStop,
@@ -119,7 +136,10 @@ export function ReaderHeader({
       return;
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      // Only the focused menu consumes Escape. Anything else is the reader's to close,
+      // in its own order (search results, notes, then panels), so this never double-closes.
+      if (event.key === "Escape" && menuRef.current?.contains(document.activeElement)) {
+        event.stopPropagation();
         closeMenu(true);
       }
     };
@@ -142,6 +162,10 @@ export function ReaderHeader({
 
   const actions = menuAvailability(ocr);
   const text = statusText(ocr);
+  // A run (here or in another window) keeps adding pages, so search results can be partial.
+  const ocrActive =
+    ocr !== null &&
+    (ocr.state === "running" || ocr.state === "cancelling" || ocr.state === "busy");
   const run = (action: () => void) => {
     closeMenu(true);
     action();
@@ -155,6 +179,12 @@ export function ReaderHeader({
       <output className="reader__indicator" aria-live="polite">
         {indicator}
       </output>
+      <SearchBar
+        search={search}
+        labelForPage={labelForPage}
+        pageCount={pageCount}
+        ocrActive={ocrActive}
+      />
       {text !== null && (
         <output className="reader__ocr-status" aria-live="polite">
           {text}
@@ -204,6 +234,18 @@ export function ReaderHeader({
                 items.current[1] = item;
               }}
               type="button"
+              role="menuitemcheckbox"
+              aria-checked={selectText}
+              className="reader__menu-item"
+              onClick={() => run(onToggleSelectText)}
+            >
+              Select text
+            </button>
+            <button
+              ref={(item) => {
+                items.current[2] = item;
+              }}
+              type="button"
               role="menuitem"
               className="reader__menu-item"
               disabled={!actions.rerun}
@@ -213,7 +255,7 @@ export function ReaderHeader({
             </button>
             <button
               ref={(item) => {
-                items.current[2] = item;
+                items.current[3] = item;
               }}
               type="button"
               role="menuitem"
@@ -225,7 +267,7 @@ export function ReaderHeader({
             </button>
             <button
               ref={(item) => {
-                items.current[3] = item;
+                items.current[4] = item;
               }}
               type="button"
               role="menuitem"

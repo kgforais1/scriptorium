@@ -6,6 +6,7 @@ use serde::Serialize;
 
 /// One page of a [`BookView`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PageView {
     /// Canonical absolute path of the display image, for `convertFileSrc`.
     pub path: String,
@@ -13,6 +14,8 @@ pub struct PageView {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
+    /// Optional label from `meta.json`, such as a printed page number.
+    pub page_label: Option<String>,
 }
 
 /// An open book: `{ id, title, root, lastReadPage, pages: [{ path, width, height }] }`.
@@ -61,6 +64,7 @@ pub fn book_view(book: &LoadedBook) -> Result<BookView, BookError> {
             path: path.to_owned(),
             width: page.width,
             height: page.height,
+            page_label: page.page_label.clone(),
         });
     }
     Ok(BookView {

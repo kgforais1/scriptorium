@@ -5,7 +5,7 @@ Date: 2026-12-19
 Author: planning pass (branch `plan/m2b-search-text-layer`); revised through repeated
 model and bot review rounds (savant, deepseek-flash-free, deepseek-v4.1-flash
 opencode-go, Sourcery, CodeRabbit)
-Status: draft
+Status: approved
 Linked issue/PR: n/a
 Roadmap: [M2 — OCR-aware scans](2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
 Depends on: [M2a OCR engine and pipeline](2026-11-07-m2a-ocr-pipeline.md) (complete through Phase 4),
@@ -785,17 +785,17 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 ### Phase 0: register the plan — done
 
 - [x] Add this plan to `to_do.md` (Active plans) and `plans/README.md`; the M2a plan links
-      it. It stays out of Next Up (already at 5 items) until approved and Phase 1 starts.
+      it. Phase 1 starts on the implementation branch.
 - [x] `CHANGELOG.dev.md` entry for the plan registration (repo policy: log meaningful
       internal planning work once).
 
 ### Phase 1: published layer and search backend
 
-- [ ] Winning-layer helper shared by `published_text`/`published_layer`; `PublishedLayer`
+- [x] Winning-layer helper shared by `published_text`/`published_layer`; `PublishedLayer`
       with null-box synthesis for pdf, text-only curator-v1, and lineless ocr; tests over
       every layer combination incl. `text`-vs-`lines` disagreement and empty/whitespace
       text.
-- [ ] Search index: the specified normalization pipeline (NFKC + case fold + `-`/U+00AD
+- [x] Search index: the specified normalization pipeline (NFKC + case fold + `-`/U+00AD
       +`\n` join + remaining-soft-hyphen strip + whitespace collapse + CJK-space removal)
       shared by page text and query; per-word records (normalized range, stored range,
       indices — no bbox) with binary-search match mapping — no retained per-char maps;
@@ -811,10 +811,11 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       stamps; progress-only `meta.json` writes do not move it); `QueryTooLong` rejection;
       all three commands `async` on the
       blocking pool; eviction on `close_book` and map cap.
-- [ ] `search_text` (`before`/`matched`/`after` snippets sliced from stored text or
+- [x] `search_text` (`before`/`matched`/`after` snippets sliced from stored text or
       reread line text, camelCase
       DTOs), `text_layer`, and `book_text_revision` commands; `pageLabel` on `PageView`;
-      `src/lib` wrappers; error mapping.
+      Rust error mapping.
+- [x] `src/lib` wrappers and frontend error mapping.
 - [ ] Tests: phrase across a line break and a paragraph break, `exam-\nple`, `co\u{00AD}op`,
       CJK spaced and unspaced **in both page text and query, including a CJK phrase split
       across a line break**, Arabic RTL string, NFKC ligature, decomposed accent,
@@ -884,15 +885,15 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 
 ### Phase 3: search UI
 
-- [ ] `SearchBar` in `ReaderHeader`, document-level `Ctrl/Cmd+F` with `preventDefault`,
+- [x] `SearchBar` in `ReaderHeader`, document-level `Ctrl/Cmd+F` with `preventDefault`,
       debounce, supersede-on-newer-query, `QueryTooLong` inline error, `indexTruncated`
       coverage note, Esc clears and joins `anyOpen`.
-- [ ] Results dropdown: page label (with `pageLabel`), `before`/`matched`/`after` snippet,
+- [x] Results dropdown: page label (with `pageLabel`), `before`/`matched`/`after` snippet,
       `n of total`, truncation and empty/unreadable states; active query re-runs on
       `text-changed`/OCR events and the `book_text_revision` poll.
-- [ ] Hit navigation: jump via `goTo`, next/previous, active-hit marks in `TextLayer`,
+- [x] Hit navigation: jump via `goTo`, next/previous, active-hit marks in `TextLayer`,
       no-positioned-word hits still jump.
-- [ ] Tests: debounce and supersede, result rendering, jump calls `goTo` with the right
+- [x] Tests: debounce and supersede, result rendering, jump calls `goTo` with the right
       spread, next/prev cycles across spreads, stale-result refresh on revision change,
       Esc behaviour (list → input focus, input → clear+close with propagation stopped,
       global → one surface per press), no text vs no hits vs incomplete coverage,
@@ -900,7 +901,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 
 ### Phase 4: docs and close-out
 
-- [ ] User docs section (search, select/copy, published-text rule, matching limits);
+- [x] User docs section (search, select/copy, published-text rule, matching limits);
       `docs/ocr.md` note; both changelogs.
 - [ ] Manual pass on the Dulac fixture book: find a known word, select and copy page text
       (including a PDF-imported book's fallback block), verify hit marks align on both pages
@@ -929,17 +930,21 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 
 ## Open questions
 
-- [ ] Minimum query length: propose 1 character (CJK single characters are meaningful).
-      Confirm at review.
-- [ ] Result cap of 500, snippet context ±48 chars, hit marks as inclusive
-      `wordStart`/`wordEnd`: confirm, or adjust after seeing real books.
+- [x] Minimum query length: **decided 2026-12-20 — 1 character** (CJK single characters
+      are meaningful). No minimum is enforced in the UI.
+- [x] Result cap of 500, snippet context ±48 chars, hit marks as inclusive
+      `wordStart`/`wordEnd`: **decided 2026-12-20 — keep the defaults**; revisit only if
+      real books show a problem.
 - [x] Select-text toggle persistence: **decided — per book**, matching the M2c settings
       pattern (body spec reflects this).
 - [ ] PDF word boxes: if page-level hits on PDF-only pages feel too coarse in the manual
       pass, promote the M2a follow-up (pdfium character boxes → normalized boxes) to its own
       plan. M2b does not block on it.
-- [ ] During an active OCR run the index grows page by page; hits on not-yet-OCRed pages
-      simply do not exist. The existing header OCR status is proposed as sufficient.
+- [x] During an active OCR run the index grows page by page; hits on not-yet-OCRed pages
+      simply do not exist. **Decided 2026-12-20:** search stays available during a run and
+      the results say they may be incomplete ("Text recognition is still running…"),
+      alongside the header's OCR progress. Not-yet-OCRed pages are not searched until the
+      run writes them; the open results re-run on OCR events, so they fill in as it goes.
 - [x] Case folding: **decided — the `unicode-casefold` crate** (MIT/Apache-2.0, tiny,
       purpose-built); a hand-rolled fold table would re-implement Unicode case folding
       badly. Goes through the licence-regen step with `unicode-normalization`.

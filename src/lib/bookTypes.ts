@@ -56,6 +56,8 @@ export interface PageView {
   path: string;
   width: number;
   height: number;
+  /** The printed page label from `meta.json`, or null when the book has none. */
+  pageLabel: string | null;
 }
 
 /** An open book. */
@@ -417,4 +419,100 @@ export interface TextCommandError extends CommandError {
   curator?: unknown;
   /** Current OCR status on a busy result. */
   status?: OcrStatus;
+}
+
+/** Which layer published a page's text. */
+export type PublishedSource = "curator" | "ocr" | "pdf";
+
+/** Why the page file could not be read for the hidden text layer. */
+export type TextLayerInvalidReason = "tooLarge" | "io" | "invalid";
+
+/** One word of a page's published layer, with its box when one is usable. */
+export interface PublishedWord {
+  /** The word text. */
+  text: string;
+  /** `[x, y, w, h]` normalised 0–1, or null when the source has no usable box. */
+  bbox: [number, number, number, number] | null;
+}
+
+/** One line of a page's published layer. */
+export interface PublishedLine {
+  /** The line's original position in the winning layer. */
+  index: number;
+  /** `[x, y, w, h]` normalised 0–1, or null. */
+  bbox: [number, number, number, number] | null;
+  /** The line's words. */
+  words: PublishedWord[];
+}
+
+/**
+ * One page's published layer for the hidden text overlay, from `text_layer`.
+ *
+ * `pageRevision` is `page:<sha256>` on a successful read, `""` when the page file is missing, or
+ * `error:<reason>`. `text` is null exactly when `source` is. Lines can carry words even when
+ * `text` is empty (a curator layer may legally be empty text with lines).
+ */
+export interface TextLayerPageView {
+  /** The zero-based page index. */
+  page: number;
+  /** The fresh-read token: `page:<sha256>`, `""`, or `error:<reason>`. */
+  pageRevision: string;
+  /** Which layer won, mirroring the published text; null when none did. */
+  source: PublishedSource | null;
+  /** The winning layer's text; null exactly when `source` is. */
+  text: string | null;
+  /** The winning layer's lines with normalised boxes. */
+  lines: PublishedLine[];
+  /** Why the page file could not be read; absent when it was missing or readable. */
+  invalidReason?: TextLayerInvalidReason;
+}
+
+/** One line's worth of a search hit, with inclusive word indices. */
+export interface SearchMark {
+  /** The line's original index in the published layer. */
+  line: number;
+  /** The first matched word in the line, inclusive. */
+  wordStart: number;
+  /** The last matched word in the line, inclusive. */
+  wordEnd: number;
+}
+
+/** One match of a search query. */
+export interface SearchHit {
+  /** The zero-based page index. */
+  page: number;
+  /** The layer the text came from. */
+  source: PublishedSource;
+  /** `page:<sha256>` of the page file the hit was indexed from. */
+  pageRevision: string;
+  /** Context before the match. */
+  before: string;
+  /** The matched span, in the original casing and glyphs when possible. */
+  matched: string;
+  /** Context after the match. */
+  after: string;
+  /** One mark per line the match touches. */
+  marks: SearchMark[];
+}
+
+/** The result of one `search_text` call. */
+export interface SearchResponse {
+  /** The raw submitted query, echoed back. */
+  query: string;
+  /** Every stable match, including those past the hit cap. */
+  total: number;
+  /** Whether the hits were capped at 500. */
+  truncated: boolean;
+  /** Whether the read cap or the book budget left later pages unindexed. */
+  indexTruncated: boolean;
+  /** Pages fully processed in order before the boundary. */
+  indexedPages: number;
+  /** Pages that contributed words. */
+  textPages: number;
+  /** Pages whose file was invalid or whose read failed. */
+  unreadablePages: number;
+  /** The text revision the results were computed against. */
+  bookTextRevision: string;
+  /** The hits, in reading order. */
+  hits: SearchHit[];
 }

@@ -12,8 +12,10 @@ import type {
   OcrStatus,
   ProgressSaved,
   SaveOutcome,
+  SearchResponse,
   SetLibraryRootResult,
   TextChangedEvent,
+  TextLayerPageView,
   TextMutationRequest,
   TextRestoreRequest,
   TextSaveRequest,
@@ -297,6 +299,40 @@ export function onOcrState(cb: (state: OcrStateEvent) => void): Promise<() => vo
  */
 export function readText(root: string, page: number): Promise<TextView> {
   return call<TextView>("read_text", { root, page });
+}
+
+/**
+ * Reads one page's published text layer for the hidden, selectable overlay.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param page - The zero-based page index.
+ * @returns The page's published source, text, lines, and revision token. Rejects with a
+ * command error only for book-level failures; unreadable pages carry `invalidReason` instead.
+ */
+export function textLayer(root: string, page: number): Promise<TextLayerPageView> {
+  return call<TextLayerPageView>("text_layer", { root, page });
+}
+
+/**
+ * Searches one book's published text.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @param query - The raw query; Rust normalizes it before matching.
+ * @returns The hits and the coverage counters. Rejects with a command error, whose
+ * `kind` is `queryTooLong` for an over-long query.
+ */
+export function searchText(root: string, query: string): Promise<SearchResponse> {
+  return call<SearchResponse>("search_text", { root, query });
+}
+
+/**
+ * Reads the book's opaque text revision, for polling while search results are open.
+ *
+ * @param root - The `root` of the open `BookView`.
+ * @returns The revision string; it changes when any indexed text changes.
+ */
+export function bookTextRevision(root: string): Promise<string> {
+  return call<string>("book_text_revision", { root });
 }
 
 /**

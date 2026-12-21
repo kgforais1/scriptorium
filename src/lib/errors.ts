@@ -18,6 +18,7 @@ const HEADINGS: Record<string, string> = {
   OcrStorage: "Could not save OCR text",
   LibraryUnavailable: "Library folder is unavailable",
   LibraryConfig: "Library configuration is invalid",
+  queryTooLong: "Search query is too long",
   Internal: "Scriptorium hit a problem",
 };
 

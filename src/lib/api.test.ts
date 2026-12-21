@@ -29,6 +29,9 @@ import {
   pageUrl,
   pickFolder,
   readText,
+  textLayer,
+  searchText,
+  bookTextRevision,
   onTextChanged,
   saveProgress,
   saveText,
@@ -308,6 +311,32 @@ describe("text commands and events", () => {
     invoke.mockResolvedValue(view);
     await expect(readText("/r", 3)).resolves.toBe(view);
     expect(invoke).toHaveBeenCalledWith("read_text", { root: "/r", page: 3 });
+  });
+
+  it("textLayer, searchText, and bookTextRevision send their arguments", async () => {
+    const layer = { page: 0, pageRevision: "page:0", source: null, text: null, lines: [] };
+    invoke.mockResolvedValue(layer);
+    await expect(textLayer("/r", 0)).resolves.toBe(layer);
+    expect(invoke).toHaveBeenCalledWith("text_layer", { root: "/r", page: 0 });
+
+    const response = {
+      query: "q",
+      total: 0,
+      truncated: false,
+      indexTruncated: false,
+      indexedPages: 0,
+      textPages: 0,
+      unreadablePages: 0,
+      bookTextRevision: "rev",
+      hits: [],
+    };
+    invoke.mockResolvedValue(response);
+    await expect(searchText("/r", "q")).resolves.toBe(response);
+    expect(invoke).toHaveBeenCalledWith("search_text", { root: "/r", query: "q" });
+
+    invoke.mockResolvedValue("rev");
+    await expect(bookTextRevision("/r")).resolves.toBe("rev");
+    expect(invoke).toHaveBeenCalledWith("book_text_revision", { root: "/r" });
   });
 
   it("onTextChanged listens on text-changed, unwraps the payload, and returns unlisten", async () => {

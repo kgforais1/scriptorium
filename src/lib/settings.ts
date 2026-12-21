@@ -7,6 +7,8 @@ export type TextViewMode = "published" | "ocr";
 export interface TextSettings {
   /** Whether the text panel is open. */
   open: boolean;
+  /** Whether the hidden text overlay accepts selection and copying. Off by default. */
+  selectText: boolean;
   /** Whether uncertain OCR words are highlighted. Off by default. */
   highlight: boolean;
   /** Words with `conf` below this value are flagged. */
@@ -21,6 +23,7 @@ export const DEFAULT_THRESHOLD = 0.9313;
 /** Defaults for a package that has no saved settings. */
 export const DEFAULT_TEXT_SETTINGS: Readonly<TextSettings> = {
   open: false,
+  selectText: false,
   highlight: false,
   threshold: DEFAULT_THRESHOLD,
   view: "published",
@@ -71,6 +74,10 @@ function sanitize(value: unknown): TextSettings {
   const raw = value as Record<string, unknown>;
   return {
     open: typeof raw.open === "boolean" ? raw.open : DEFAULT_TEXT_SETTINGS.open,
+    selectText:
+      typeof raw.selectText === "boolean"
+        ? raw.selectText
+        : DEFAULT_TEXT_SETTINGS.selectText,
     highlight:
       typeof raw.highlight === "boolean"
         ? raw.highlight

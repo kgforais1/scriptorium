@@ -1650,6 +1650,7 @@ Used by:
 - fs4 1.1.0
 - heck 0.4.1
 - heck 0.5.0
+- unicode-normalization 0.1.26
 - unicode-segmentation 1.13.3
 
 ~~~~text
@@ -5026,6 +5027,7 @@ Used by:
 - r-efi 6.0.0
 - tauri-plugin-dialog 2.8.4
 - tauri-plugin-fs 2.7.1
+- unicode-casefold 0.2.0
 - uuid-simd 0.8.0
 - vsimd 0.8.0
 - webview2-com-macros 0.8.1
@@ -5564,6 +5566,20 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+~~~~
+
+### MIT License
+
+Used by:
+- tinyvec 1.13.3
+
+~~~~text
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ~~~~
 
 ### MIT License
@@ -7556,6 +7572,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 Used by:
 - unicode-ident 1.0.27
+- unicode-normalization 0.1.26
 
 ~~~~text
 UNICODE LICENSE V3

@@ -56,9 +56,19 @@ fs4 = "1.1.0"
 # Binds the bundled pdfium library at runtime. `thread_safe` serialises pdfium calls, because
 # Tauri commands can overlap. `pdfium_latest` targets the pdfium API of the pinned release.
 pdfium-render = { version = "0.9.5", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+unicode-normalization = "0.1.26"
+unicode-casefold = "0.2.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# File identity and change time for the search index stamps. The stable
+# `std::os::windows::fs::MetadataExt` does not expose them.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+] }
 
 [dev-dependencies]
 # Test-only JPEG encoder: `image`'s encoder is baseline only, and the input-step tests need

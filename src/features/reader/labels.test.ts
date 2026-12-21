@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canvasLabel, failedPagesNote, pageIndicator, pageRange, pageToSave } from "./labels";
+import { canvasLabel, failedPagesNote, pageIndicator, pageLabel, pageRange, pageToSave } from "./labels";
 
 describe("pageIndicator", () => {
   it("reads page 1 of N on spread 0", () => {
@@ -39,6 +39,19 @@ describe("canvasLabel", () => {
   it("announces the open pages", () => {
     expect(canvasLabel(2, 202)).toBe("Open book, pages 4–5 of 202");
     expect(canvasLabel(0, 202)).toBe("Open book, page 1 of 202");
+  });
+});
+
+describe("pageLabel", () => {
+  it("uses the printed label when the book has one", () => {
+    expect(pageLabel("xii", 11)).toBe("xii");
+    expect(pageLabel("A-3", 2)).toBe("A-3");
+  });
+
+  it("falls back to the one-based page number", () => {
+    expect(pageLabel(null, 0)).toBe("1");
+    expect(pageLabel(undefined, 41)).toBe("42");
+    expect(pageLabel("", 4)).toBe("5");
   });
 });
 

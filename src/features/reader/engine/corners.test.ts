@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { computeCamera } from "./camera";
 import {
-  GEOMETRY_SLOTS, GEOMETRY_STRIDE, clearSlot, createGeometryBuffer, leafFace, projectInto, writeLeafSlot, writeStackSlot,
+  GEOMETRY_SLOTS, GEOMETRY_STRIDE, PROFILE_SLOTS, PROFILE_STRIDE, clearSlot, createGeometryBuffer, createProfileBuffer, leafFace,
+  projectInto, writeLeafSlot, writeProfileSlot, writeStackSlot,
 } from "./corners";
 import { NU, NV, makeBook, restProfile } from "./geometry";
 import { IDENTITY } from "./math";
@@ -24,6 +25,18 @@ describe("projectInto", () => {
 describe("geometry buffer", () => {
   it("has a fixed size, so publishing allocates nothing", () => {
     expect(createGeometryBuffer()).toHaveLength(GEOMETRY_SLOTS * GEOMETRY_STRIDE);
+    expect(createProfileBuffer()).toHaveLength(PROFILE_SLOTS * PROFILE_STRIDE);
+  });
+
+  it("starts every slot unused, so an unpublished buffer cannot alias page 0", () => {
+    const corners = createGeometryBuffer();
+    for (let slot = 0; slot < GEOMETRY_SLOTS; slot++) {
+      expect(corners[slot * GEOMETRY_STRIDE]).toBe(-1);
+    }
+    const profile = createProfileBuffer();
+    for (let slot = 0; slot < PROFILE_SLOTS; slot++) {
+      expect(profile[slot * PROFILE_STRIDE]).toBe(-1);
+    }
   });
 
   it("marks an unused slot with page -1 and zero corners", () => {
@@ -71,6 +84,46 @@ describe("writeStackSlot", () => {
         expect(y).toBeGreaterThan(0);
         expect(y).toBeLessThan(H);
       }
+  });
+});
+
+describe("writeProfileSlot", () => {
+  const book = makeBook(1.4, 10);
+  const cam = computeCamera(W, H, book, 18);
+  const t = { VP: cam.VP, w: W, h: H };
+
+  it("samples each slot's own live profile in page-U order", () => {
+    const left = restProfile(book, 8);
+    const right = restProfile(book, 14);
+    const buf = createProfileBuffer();
+    writeProfileSlot(buf, 0, 4, left, -1, book, t);
+    writeProfileSlot(buf, 1, 5, right, 1, book, t);
+    expect(buf[0]).toBe(4);
+    expect(buf[PROFILE_STRIDE]).toBe(5);
+    const expected = new Float32Array(2);
+    // The left page's U starts at its outer edge, so its first sample is the last column.
+    projectInto(expected, 0, t, -left.X[NU - 1], book.H / 2, left.Z[NU - 1]);
+    expect(buf[1]).toBeCloseTo(expected[0], 4);
+    expect(buf[2]).toBeCloseTo(expected[1], 4);
+    projectInto(expected, 0, t, -left.X[NU - 1], -book.H / 2, left.Z[NU - 1]);
+    expect(buf[3]).toBeCloseTo(expected[0], 4);
+    expect(buf[4]).toBeCloseTo(expected[1], 4);
+    // The right page's U starts at the gutter.
+    projectInto(expected, 0, t, 0, book.H / 2, right.Z[0]);
+    expect(buf[PROFILE_STRIDE + 1]).toBeCloseTo(expected[0], 4);
+    expect(buf[PROFILE_STRIDE + 2]).toBeCloseTo(expected[1], 4);
+  });
+
+  it("uses each slot's own leaf count, so the two gutter curves can differ", () => {
+    const buf = createProfileBuffer();
+    writeProfileSlot(buf, 0, 0, restProfile(book, 8), -1, book, t);
+    writeProfileSlot(buf, 1, 1, restProfile(book, 14), 1, book, t);
+    // Both samples are the same page-U column (the middle), which differs once the gutter
+    // lift differs; the gutter endpoints themselves meet at the same world point.
+    const column = 24;
+    const left = buf[1 + column * 4 + 1];
+    const right = buf[PROFILE_STRIDE + 1 + column * 4 + 1];
+    expect(left).not.toBeCloseTo(right, 4);
   });
 });
 

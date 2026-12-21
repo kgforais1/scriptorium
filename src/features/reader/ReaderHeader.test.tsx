@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OcrView } from "../../lib/ocrStatus";
 import { ReaderHeader } from "./ReaderHeader";
+import type { SearchHandle } from "./useSearch";
 
 const base: OcrView = {
   root: "/r",
@@ -20,9 +21,28 @@ const base: OcrView = {
 
 let container: HTMLDivElement;
 let root: Root;
-const handlers = { showText: vi.fn(), rerun: vi.fn(), stop: vi.fn(), resume: vi.fn(), close: vi.fn() };
+const handlers = { showText: vi.fn(), selectText: vi.fn(), rerun: vi.fn(), stop: vi.fn(), resume: vi.fn(), close: vi.fn() };
 
-function mount(ocr: OcrView | null, error: string | null = null) {
+function searchHandle(): SearchHandle {
+  return {
+    query: "",
+    setQuery: vi.fn(),
+    open: false,
+    result: null,
+    error: null,
+    loading: false,
+    active: -1,
+    clear: vi.fn(),
+    close: vi.fn(),
+    openResults: vi.fn(),
+    select: vi.fn(),
+    jump: vi.fn(),
+    next: vi.fn(),
+    previous: vi.fn(),
+  };
+}
+
+function mount(ocr: OcrView | null, error: string | null = null, selectText = false) {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -31,10 +51,15 @@ function mount(ocr: OcrView | null, error: string | null = null) {
       <ReaderHeader
         title="Book"
         indicator="pages 1–2 of 4"
+        search={searchHandle()}
+        labelForPage={(page) => String(page + 1)}
+        pageCount={4}
         closing={false}
         onClose={handlers.close}
         ocr={ocr}
         ocrError={error === null ? null : { kind: "OcrUnavailable", message: error }}
+        selectText={selectText}
+        onToggleSelectText={handlers.selectText}
         onShowText={handlers.showText}
         onRerun={handlers.rerun}
         onStop={handlers.stop}
@@ -85,7 +110,11 @@ describe("ReaderHeader OCR menu", () => {
     mount(base);
     const button = textButton();
     act(() => button.click());
-    const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    const items = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"], [role="menuitemcheckbox"]',
+      ),
+    ];
     expect(document.activeElement).toBe(items[0]);
     act(() => {
       items[0].dispatchEvent(
@@ -104,14 +133,19 @@ describe("ReaderHeader OCR menu", () => {
         new KeyboardEvent("keydown", { key: "End", bubbles: true }),
       );
     });
-    expect(document.activeElement).toBe(items[2]);
+    // Resume is disabled while a job runs, so End lands on Stop.
+    expect(document.activeElement).toBe(items[3]);
     expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("keeps handled menu keys from reaching the page handler", () => {
     mount(base);
     act(() => textButton().click());
-    const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    const items = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"], [role="menuitemcheckbox"]',
+      ),
+    ];
     const pageHandler = vi.fn();
     window.addEventListener("keydown", pageHandler);
     act(() => {
@@ -121,15 +155,19 @@ describe("ReaderHeader OCR menu", () => {
     });
     window.removeEventListener("keydown", pageHandler);
     expect(pageHandler).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(items[2]);
+    expect(document.activeElement).toBe(items[3]);
   });
 
   it("keeps navigation keys from the page handler when only Show text is enabled", () => {
     mount(null);
     act(() => textButton().click());
-    const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    const items = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"], [role="menuitemcheckbox"]',
+      ),
+    ];
     expect(items[0].disabled).toBe(false);
-    expect(items.slice(1).every((item) => item.disabled)).toBe(true);
+    expect(items.slice(2).every((item) => item.disabled)).toBe(true);
     const pageHandler = vi.fn();
     window.addEventListener("keydown", pageHandler);
     act(() => {
@@ -139,7 +177,19 @@ describe("ReaderHeader OCR menu", () => {
     });
     window.removeEventListener("keydown", pageHandler);
     expect(pageHandler).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(items[0]);
+    expect(document.activeElement).toBe(items[1]);
+  });
+
+  it("toggles text selection from the Text menu", () => {
+    mount(base, null, true);
+    act(() => textButton().click());
+    const toggle = container.querySelector<HTMLButtonElement>(
+      '[role="menuitemcheckbox"]',
+    );
+    expect(toggle?.textContent).toBe("Select text");
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    act(() => toggle?.click());
+    expect(handlers.selectText).toHaveBeenCalledTimes(1);
   });
 
   it("closes on Escape and returns focus to the Text button", () => {

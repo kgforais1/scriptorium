@@ -87,6 +87,9 @@ pub fn run() {
         commands::text::set_text_reviewed,
         commands::text::set_text_skipped,
         commands::text::repair_text_page,
+        commands::search::text_layer,
+        commands::search::search_text,
+        commands::search::book_text_revision,
     ]);
     builder
         .build(tauri::generate_context!())
