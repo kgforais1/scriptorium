@@ -8,7 +8,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 ## Next Up (keep 3–5; pointers only — not full checklists)
 
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
-- [M2b search and text layer](plans/2026-12-19-m2b-search-text-layer.md) — phases 1–3 implemented on the branch; manual Dulac pass and close-out remain
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 - [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) — dock either pane bottom/left/right with the reader resizing; both open at once (draft; splitters deferred)
 - [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
@@ -23,10 +22,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 | [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) | draft | dock text and notes panes bottom/left/right with the reader resizing to the remaining space; both open at once; splitters deferred |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
-| [M2b search and text layer](plans/2026-12-19-m2b-search-text-layer.md) | in-progress | full-text search with jump/highlight plus the hidden selectable text layer; reads published text (`curator` > `ocr` > `pdf`); phases 1–3 implemented, manual Dulac pass and close-out remain |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | draft | notarized universal macOS release, Windows MSIX + Microsoft Store, one tag-driven release workflow; needs owner approval |
-| [M2b manual-pass polish](plans/2026-12-21-m2b-manual-pass-polish.md) | draft | brighter marks, visible Select-text state, peek-end marks, merge-line clarity; the larger manual-pass items stay in the backlog |
-| [Persistent search marks](plans/2026-12-21-persistent-search-marks.md) | draft | keep hit marks after the results dropdown closes, until the query changes or clears |
 
 ## Unplanned / small
 

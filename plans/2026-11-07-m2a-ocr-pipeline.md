@@ -27,7 +27,7 @@ M2 is too large for one plan. It ships as four plans, in this order:
 | M2d | Page export, with the page text embedded in exported JPEG, PNG, and PDF files | M2a |
 
 M2b and M2c can run in parallel once M2a merges. The roadmap's M2 checklist maps onto them as
-listed. The [M2b plan](2026-12-19-m2b-search-text-layer.md) is drafted; the
+listed. The [M2b plan](archive/completed/2026-12-19-m2b-search-text-layer.md) is drafted; the
 [M2c plan](archive/completed/2026-12-13-m2c-highlighting-and-correction.md) is complete.
 
 ## Out of scope

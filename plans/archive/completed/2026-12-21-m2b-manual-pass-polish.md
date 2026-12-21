@@ -3,10 +3,10 @@
 Last reviewed: 2026-12-21
 Date: 2026-12-21
 Author: drafted from the owner's 2026-12-21 Dulac pass
-Status: draft
+Status: complete
 Linked issue/PR: PR #129 (the manual pass is recorded in
-[`assessments/2026-12-21-m2b-manual-pass.md`](../assessments/2026-12-21-m2b-manual-pass.md))
-Roadmap: M2 polish under [M7 — Polish & extraction](2026-08-23-product-roadmap.md#m7--polish--extraction)
+[`assessments/2026-12-21-m2b-manual-pass.md`](../../../assessments/2026-12-21-m2b-manual-pass.md))
+Roadmap: M2 polish under [M7 — Polish & extraction](../../2026-08-23-product-roadmap.md#m7--polish--extraction)
 Depends on: the M2b plan ([`2026-12-19-m2b-search-text-layer.md`](2026-12-19-m2b-search-text-layer.md))
 
 ## Goal
@@ -25,7 +25,7 @@ cushion, a single-PDF picker, curator line-break options, PDF render fidelity):
 
 - Searching only the visible pages, the select-mode edge cushion, a clearer single-PDF
   import, the curator line-break option, and PDF page fidelity. They stay in
-  [`to_do.md`](../to_do.md) and the assessment.
+  [`to_do.md`](../../../to_do.md) and the assessment.
 - Any change to matching, the index, the DTOs, or the text-layer coordinate mapping.
 
 ## Current state

@@ -186,7 +186,7 @@ precedence, and repair backups are documented in
 ## Search and the hidden text layer
 
 M2b adds full-text search and a selectable text overlay; the design and decisions are in
-[M2b search and text layer](../plans/2026-12-19-m2b-search-text-layer.md).
+[M2b search and text layer](../plans/archive/completed/2026-12-19-m2b-search-text-layer.md).
 
 - Both read the **published** layer: the first layer in `curator`, `ocr`, `pdf` order with a
   string `text` (`published_text` in `src-tauri/src/ocr/store.rs`). A curator correction is

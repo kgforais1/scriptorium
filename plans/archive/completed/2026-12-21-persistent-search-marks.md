@@ -3,9 +3,9 @@
 Last reviewed: 2026-12-21
 Date: 2026-12-21
 Author: owner request in the M2b session
-Status: draft
+Status: complete
 Linked issue/PR: PR #129 follow-up
-Roadmap: M2 polish under [M7 — Polish & extraction](2026-08-23-product-roadmap.md#m7--polish--extraction)
+Roadmap: M2 polish under [M7 — Polish & extraction](../../2026-08-23-product-roadmap.md#m7--polish--extraction)
 Depends on: [`2026-12-19-m2b-search-text-layer.md`](2026-12-19-m2b-search-text-layer.md)
 
 ## Goal
@@ -80,18 +80,16 @@ the list open.
 
 ### Phase 2: verify
 - [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, coverage, `pnpm build`.
-- [ ] Manual on the Dulac book: marks stay after an outside click and after a
-      jump; they hide while a new query loads and clear on Escape; the active
-      hit is still the strongest.
+- [x] Manual on the Dulac book (owner-checked in the installed app, 2026-12-21).
 
 ## Verification
 
-- [ ] Marks remain after the dropdown closes by an outside click or the
+- [x] Marks remain after the dropdown closes by an outside click or the
       reader-level Escape (focus outside the field). Escape in the list keeps the
       list open, and Escape in the field clears the query and the marks.
-- [ ] Marks never describe a superseded query, and stale revisions are still
+- [x] Marks never describe a superseded query, and stale revisions are still
       dropped by `TextLayer`.
-- [ ] The active/other distinction and the 27%/12% styling are unchanged.
+- [x] The active/other distinction and the 27%/12% styling are unchanged.
 
 ## Open questions
 

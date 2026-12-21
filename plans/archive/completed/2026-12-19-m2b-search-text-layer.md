@@ -5,11 +5,11 @@ Date: 2026-12-19
 Author: planning pass (branch `plan/m2b-search-text-layer`); revised through repeated
 model and bot review rounds (savant, deepseek-flash-free, deepseek-v4.1-flash
 opencode-go, Sourcery, CodeRabbit)
-Status: approved
+Status: complete
 Linked issue/PR: n/a
-Roadmap: [M2 — OCR-aware scans](2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
-Depends on: [M2a OCR engine and pipeline](2026-11-07-m2a-ocr-pipeline.md) (complete through Phase 4),
-[M2c highlighting and correction](archive/completed/2026-12-13-m2c-highlighting-and-correction.md) (complete)
+Roadmap: [M2 — OCR-aware scans](../../2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
+Depends on: [M2a OCR engine and pipeline](../../2026-11-07-m2a-ocr-pipeline.md) (complete through Phase 4),
+[M2c highlighting and correction](2026-12-13-m2c-highlighting-and-correction.md) (complete)
 
 ## Goal
 
@@ -905,11 +905,12 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       `docs/ocr.md` note; both changelogs.
 - [x] Manual pass on the Dulac fixture book (2026-12-21: every check passed; no
       mixed-aspect book was available). Notes and follow-ups are in
-      [`assessments/2026-12-21-m2b-manual-pass.md`](../assessments/2026-12-21-m2b-manual-pass.md):
+      [`assessments/2026-12-21-m2b-manual-pass.md`](../../../assessments/2026-12-21-m2b-manual-pass.md):
       marks could be more visible, select mode wants a cushion and a clearer off switch,
       and two suspected bugs (marks after a cancelled peek, merge-next-line display) need
       a repro.
-- [ ] Update the roadmap M2 checklist boxes that this plan covers, and `to_do.md`.
+- [x] Update the roadmap M2 checklist boxes that this plan covers, and `to_do.md`
+      (roadmap ticked; the backlog rows are cleared with this archive).
 
 ## Verification
 
@@ -937,9 +938,9 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       real books show a problem.
 - [x] Select-text toggle persistence: **decided — per book**, matching the M2c settings
       pattern (body spec reflects this).
-- [ ] PDF word boxes: if page-level hits on PDF-only pages feel too coarse in the manual
-      pass, promote the M2a follow-up (pdfium character boxes → normalized boxes) to its own
-      plan. M2b does not block on it.
+- [x] PDF word boxes: **accepted after the manual pass** (2026-12-21) — a PDF-only page
+      jumps to its page without a mark, which reads fine next to the snippet. The M2a
+      follow-up (pdfium character boxes → normalized boxes) is not promoted.
 - [x] During an active OCR run the index grows page by page; hits on not-yet-OCRed pages
       simply do not exist. **Decided 2026-12-20:** search stays available during a run and
       the results say they may be incomplete ("Text recognition is still running…"),
@@ -973,9 +974,9 @@ When this plan is complete, follow this workflow:
 
 1. **Update plan status** to `complete` or `abandoned`
 2. **Move this file** to `plans/archive/completed/` (or `plans/archive/superseded/` if abandoned;
-   `plans/deferred/` if postponed). See [`../plans/README.md`](../plans/README.md).
+   `plans/deferred/` if postponed). See [`../plans/README.md`](../../README.md).
 3. **Log every meaningful completion once** (skip only truly trivial edits; public impact
-   first — see [`../policies/changelog-conventions.md`](../policies/changelog-conventions.md)):
+   first — see [`../policies/changelog-conventions.md`](../../../policies/changelog-conventions.md)):
    - User-visible changes (incl. caller-facing security) → `CHANGELOG.md`
    - Internal/harness/CI tooling → `CHANGELOG.dev.md`
    - Operational maintenance → `MAINTENANCE.md`
@@ -985,4 +986,4 @@ When this plan is complete, follow this workflow:
 6. **Update `orchestration-state.md`** if present (set phase to `complete`/`blocked`)
 7. **Reference the completion** with links to related commits/PRs
 
-Use [`prompts/cleanup-completed-work.md`](../prompts/cleanup-completed-work.md) for systematic cleanup.
+Use [`prompts/cleanup-completed-work.md`](../../../prompts/cleanup-completed-work.md) for systematic cleanup.
