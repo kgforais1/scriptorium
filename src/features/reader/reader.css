@@ -96,11 +96,11 @@
 /* Marks are the only visible part: a translucent field behind the transparent glyphs. The
    active hit stays clearly stronger than the others. */
 .reader__text-layer-word--mark {
-  background: color-mix(in srgb, var(--sk-color-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--sk-color-search-mark) 45%, transparent);
 }
 
 .reader__text-layer-word--mark-other {
-  background: color-mix(in srgb, var(--sk-color-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--sk-color-search-mark) 24%, transparent);
 }
 
 /* In select mode the page accepts selection, and text elements take pointer input. Wrappers

@@ -13,6 +13,7 @@
     { "path": "color.hairline", "type": "color" },
     { "path": "color.accent", "type": "color" },
     { "path": "color.accent-strong", "type": "color" },
+    { "path": "color.search-mark", "type": "color" },
     { "path": "color.focus-ring", "type": "color" },
     { "path": "color.chip-text", "type": "color" },
     { "path": "color.chip-background", "type": "color" },
