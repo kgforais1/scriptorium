@@ -156,21 +156,24 @@ export function ReaderHeader({
         closeMenu(false);
       }
     };
-    // Tab out of the menu (for example to Close book) leaves it open otherwise, where
-    // Escape no longer reaches it. Close it without taking focus back.
+    // Tab out of the menu or its button (for example to Close book) leaves it open
+    // otherwise, where Escape no longer reaches it. Close it without taking focus back.
     const menu = menuRef.current;
+    const button = buttonRef.current;
     const onFocusOut = (event: FocusEvent) => {
       const next = event.relatedTarget as Node | null;
-      if (next && (menu?.contains(next) || buttonRef.current?.contains(next))) return;
+      if (next && (menu?.contains(next) || button?.contains(next))) return;
       setOpen(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
     menu?.addEventListener("focusout", onFocusOut);
+    button?.addEventListener("focusout", onFocusOut);
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onDown);
       menu?.removeEventListener("focusout", onFocusOut);
+      button?.removeEventListener("focusout", onFocusOut);
     };
   }, [closeMenu, open]);
 
