@@ -1,7 +1,9 @@
 //! Capped page-read tests: one read for revision and data, the size cap, and bad paths.
 
 use super::*;
-use crate::library::{sha256_bytes, BookError};
+use crate::library::sha256_bytes;
+#[cfg(unix)]
+use crate::library::BookError;
 use crate::ocr::store::{published_text, read_page};
 use serde_json::json;
 use std::path::PathBuf;

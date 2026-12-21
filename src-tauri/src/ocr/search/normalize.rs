@@ -238,9 +238,7 @@ enum AfterHyphen {
 }
 
 /// Consume the spaces after a join hyphen and say whether a line break follows them.
-fn after_join_hyphen<I: Iterator<Item = Atom>>(
-    atoms: &mut std::iter::Peekable<I>,
-) -> AfterHyphen {
+fn after_join_hyphen<I: Iterator<Item = Atom>>(atoms: &mut std::iter::Peekable<I>) -> AfterHyphen {
     let mut space = None;
     while let Some(next) = atoms.next_if(|next| matches!(next.ch, ' ' | '\t')) {
         space.get_or_insert(next);
