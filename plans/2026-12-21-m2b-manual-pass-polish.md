@@ -103,9 +103,10 @@ not add boundary markers to solve a possibly non-existent problem.
 ## Phases & checklist
 
 ### Phase 1: marks and toggle
-- [x] Raise the active/other mark opacities (45% / 24% of the skin accent). The by-eye
-      check on the Dulac spread is still pending.
-- [x] Show a visible check in the Text menu for Select text, driven by `aria-checked`.
+- [x] Raise the mark visibility (tuned to 27% / 12% of the rose-magenta mark token,
+      owner-confirmed on the Dulac spread 2026-12-21).
+- [x] Show a visible check in the Text menu for Select text, driven by `aria-checked`
+      (owner-confirmed 2026-12-21).
 
 ### Phase 2: the two suspected bugs
 - [x] Peek-end marks: not reproduced. The settle publish clears slot 2, and an extended
@@ -116,14 +117,15 @@ not add boundary markers to solve a possibly non-existent problem.
 
 ### Phase 3: verify and close
 - [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, coverage, `pnpm build`.
-- [ ] Manual re-check on the Dulac book and the text panel.
-- [x] Changelog entry; close-out stays open until the by-eye check.
+- [x] Manual re-check on the Dulac book and the text panel (owner-confirmed 2026-12-21).
+- [x] Changelog entry. Archival of this plan waits for the PR merge, like the M2b plan.
 
 ## Verification
 
-- [ ] Marks are clearly visible on both pages of a spread, and the active hit is still
-      plainly stronger than the others (by eye on the Dulac book).
-- [ ] Select text shows its state and can be turned off again without guessing (by eye).
+- [x] Marks are clearly visible on both pages of a spread, and the active hit is still
+      plainly stronger than the others (owner-confirmed on the Dulac book 2026-12-21).
+- [x] Select text shows its state and can be turned off again without guessing
+      (owner-confirmed 2026-12-21).
 - [x] The cancelled-peek cause is recorded as not reproduced, with the publish path
       pinned by a test; the existing turn/peek/fade hiding tests still pass.
 - [x] The merge-next-line report is ruled out by its unit test and code path; the
