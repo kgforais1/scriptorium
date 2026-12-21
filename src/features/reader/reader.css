@@ -100,7 +100,7 @@
 }
 
 .reader__text-layer-word--mark-other {
-  background: color-mix(in srgb, var(--sk-color-search-mark) 24%, transparent);
+  background: color-mix(in srgb, var(--sk-color-search-mark) 20%, transparent);
 }
 
 /* In select mode the page accepts selection, and text elements take pointer input. Wrappers
@@ -201,7 +201,8 @@
   display: flex;
   flex-direction: column;
   width: min(420px, 90vw);
-  max-height: min(60vh, 520px);
+  /* Short on purpose: it overlays the right-hand page. A docked panel is the real fix. */
+  max-height: min(38vh, 320px);
   overflow: hidden;
   padding: 6px;
   border-radius: var(--sk-radius-bar);

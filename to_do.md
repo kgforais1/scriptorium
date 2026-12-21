@@ -108,6 +108,9 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   cushion and a clearer toggle, a curator line-break option, a clearer single-PDF import, and
   two suspected bugs (merge-next-line display, marks not restored after a cancelled peek).
   See the [manual-pass assessment](assessments/2026-12-21-m2b-manual-pass.md).
+- **Search results placement** — the results dropdown covers the right-hand page once there
+  are more than a few hits. It is capped short for now; a docked right panel (like notes),
+  a top panel with the book resized, or a user-resizable dropdown are the candidates.
 
 ## Icebox
 
