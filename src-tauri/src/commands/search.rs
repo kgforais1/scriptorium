@@ -24,8 +24,9 @@ const TEXT_LAYER_WORD_LIMIT: usize = 10_000;
 /// Most lines the overlay will render for one page; each line is a wrapper element.
 const TEXT_LAYER_LINE_LIMIT: usize = 5_000;
 
-/// Most characters the fallback block carries when positioned lines are dropped.
-const TEXT_LAYER_FALLBACK_CHARS: usize = 200_000;
+/// Most UTF-8 bytes the fallback block carries when positioned lines are dropped. Bytes,
+/// not characters, are what bound the string's memory and IPC size.
+const TEXT_LAYER_FALLBACK_BYTES: usize = 200_000;
 
 /// Why a page file could not be read for the text layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -135,6 +136,15 @@ fn text_layer_view(page: usize, read: Result<CappedPage, CappedReadError>) -> Te
     }
 }
 
+/// The largest char boundary of `text` not past `limit`.
+fn floor_char_boundary(text: &str, limit: usize) -> usize {
+    let mut end = limit.min(text.len());
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    end
+}
+
 /// The dropped words joined in order, bounded so the fallback stays cheap to send and render.
 fn bounded_words(lines: &[PublishedLine]) -> String {
     let mut text = String::new();
@@ -143,10 +153,14 @@ fn bounded_words(lines: &[PublishedLine]) -> String {
             if !text.is_empty() {
                 text.push(' ');
             }
-            text.push_str(&word.text);
-            if text.len() >= TEXT_LAYER_FALLBACK_CHARS {
+            let remaining = TEXT_LAYER_FALLBACK_BYTES.saturating_sub(text.len());
+            if word.text.len() >= remaining {
+                // One word can be huge, so cut it (on a char boundary) and the byte budget
+                // is enforced before anything past it is appended.
+                text.push_str(&word.text[..floor_char_boundary(&word.text, remaining)]);
                 return text;
             }
+            text.push_str(&word.text);
         }
     }
     text

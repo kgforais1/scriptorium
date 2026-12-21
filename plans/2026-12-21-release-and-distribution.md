@@ -181,8 +181,9 @@ for a dry run), with a macOS job and a Windows job:
 - [ ] macOS: `codesign --verify --deep --strict` and `spctl -a -t exec -vv` pass;
       `xcrun stapler validate` succeeds on the DMG; a downloaded copy opens on a clean Mac
       with no Open Anyway.
-- [ ] Windows: the MSIX installs, launches, and uninstalls on a clean Windows VM; WACK
-      passes; the Store certification passes.
+- [ ] Windows: the MSIX installs, launches, recognises text on one OCR page (the smoke
+      test), and uninstalls on a clean Windows VM; WACK passes; the Store certification
+      passes.
 - [ ] The release workflow produces the same artifacts from a tag on a scratch branch.
 - [ ] `cargo test`, `pnpm test`, lint, typecheck, coverage, and local Sonar stay clean (this
       plan should add no product code).

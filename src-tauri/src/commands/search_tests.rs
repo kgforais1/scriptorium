@@ -3,6 +3,7 @@
 use super::*;
 use crate::book_format::{BookMeta, PageEntry, StorageMode};
 use crate::library::BookError;
+use crate::ocr::published::PublishedWord;
 use crate::ocr::store::PAGE_READ_MAX_BYTES;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -127,6 +128,36 @@ fn an_overloaded_page_keeps_its_text_but_no_positioned_lines() {
     let text = view.text.expect("the fallback carries the dropped words");
     assert!(text.starts_with("w0 w1"), "{}", &text[..text.len().min(20)]);
     assert!(text.ends_with("w10000"), "the whole bounded run is joined");
+}
+
+#[test]
+fn the_fallback_text_is_bounded_by_bytes_on_a_char_boundary() {
+    let ascii = PublishedLine {
+        index: 0,
+        bbox: None,
+        words: vec![PublishedWord {
+            text: "a".repeat(TEXT_LAYER_FALLBACK_BYTES + 50),
+            bbox: None,
+        }],
+    };
+    assert_eq!(bounded_words(&[ascii]).len(), TEXT_LAYER_FALLBACK_BYTES);
+
+    // Multibyte text stops at the byte budget without splitting a character.
+    let wide = PublishedLine {
+        index: 0,
+        bbox: None,
+        words: vec![PublishedWord {
+            text: "漢".repeat(TEXT_LAYER_FALLBACK_BYTES / 3 + 10),
+            bbox: None,
+        }],
+    };
+    let text = bounded_words(&[wide]);
+    assert!(text.len() <= TEXT_LAYER_FALLBACK_BYTES);
+    assert!(text.chars().all(|ch| ch == '漢'), "no broken character");
+    assert!(
+        text.len() > TEXT_LAYER_FALLBACK_BYTES - 4,
+        "the budget is used"
+    );
 }
 
 #[test]
