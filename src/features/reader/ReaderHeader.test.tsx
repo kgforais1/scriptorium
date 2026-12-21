@@ -204,6 +204,17 @@ describe("ReaderHeader OCR menu", () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it("closes when focus leaves the menu", () => {
+    mount(base);
+    const button = textButton();
+    act(() => button.click());
+    const close = [...container.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent === "Close book",
+    );
+    act(() => close?.focus());
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("closes when a pointer lands outside the menu", () => {
     mount(base);
     const button = textButton();
