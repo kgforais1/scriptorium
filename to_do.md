@@ -25,6 +25,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [M2b search and text layer](plans/2026-12-19-m2b-search-text-layer.md) | in-progress | full-text search with jump/highlight plus the hidden selectable text layer; reads published text (`curator` > `ocr` > `pdf`); phases 1–3 implemented, manual Dulac pass and close-out remain |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | draft | notarized universal macOS release, Windows MSIX + Microsoft Store, one tag-driven release workflow; needs owner approval |
+| [M2b manual-pass polish](plans/2026-12-21-m2b-manual-pass-polish.md) | draft | brighter marks, visible Select-text state, peek-end marks, merge-line clarity; the larger manual-pass items stay in the backlog |
 
 ## Unplanned / small
 
@@ -98,6 +99,10 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
   setting.
 - **Jump to a page by number** — type a page number in the reader and go straight there
   (owner request 2026-12-21).
+- **Warmth setting** — let the reader set the page warmth in a settings menu. The lamplit
+  paper is quite warm, which also lowers text contrast; it may be part of why PDF text
+  looks fainter than the source. Owner request 2026-12-21; relates to the PDF fidelity note
+  in the [manual-pass assessment](assessments/2026-12-21-m2b-manual-pass.md).
 - **Reader search/text polish (M2b manual pass)** — brighter hit marks, faint marks for the
   typed word on the current page, an option to search only the visible pages, a select-mode
   cushion and a clearer toggle, a curator line-break option, a clearer single-PDF import, and

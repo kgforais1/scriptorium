@@ -46,13 +46,25 @@ The notes below are polish requests and two suspected bugs; none blocks the plan
   viewer draws vectors at screen resolution; and the reader's warm paper shading and
   lighting lift dark glyphs further. Not investigated yet.
 
-## Suspected bugs (need a repro)
+## Suspected bugs (investigated 2026-12-21)
 
-- **Marks after a cancelled peek**: with a hit marked, start a corner turn and let it
-  fall back: the mark should reappear but reportedly does not. The overlay may stay
-  hidden if the peek end does not publish geometry.
-- **Merge next line**: the action may work without changing the rendered text, or may
-  not apply; needs a before/after check in the text panel.
+- **Marks after a cancelled peek**: not reproduced from the code. Every peek end
+  settles and publishes geometry, and the publish clears slot 2 when no leaf is up
+  (`turnMachine.ts`, `engine.ts`), so the overlay re-shows. An extended `TextLayer` test
+  now pins that a peek-end publish restores both `data-visible` and the mark class. If it
+  recurs, capture whether `data-visible` is false (overlay hidden) or the mark span lost
+  its class before fixing anything.
+- **Merge next line**: no defect found. `mergeLineWithNext` is unit tested (join order and
+  line drop), the button calls it through the same `onChange` path as the tested word
+  merge, and each edit line is a bordered block, so a successful merge removes one block.
+  If it still looks unchanged, capture the panel state (edit mode, locked) and a
+  before/after screenshot.
+
+## Quick polish landed
+
+- Brighter match marks (active 45%, other 24% of the skin accent) and a checkmark on the
+  **Select text** menu item when it is on (CSS driven by `aria-checked`). Both need a
+  by-eye confirmation on the next Dulac run.
 
 ## Routed follow-ups
 

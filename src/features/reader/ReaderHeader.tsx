@@ -240,6 +240,7 @@ export function ReaderHeader({
               type="button"
               role="menuitemcheckbox"
               aria-checked={selectText}
+              aria-label="Select text"
               className="reader__menu-item"
               onClick={() => run(onToggleSelectText)}
             >

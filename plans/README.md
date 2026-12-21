@@ -29,6 +29,7 @@ Do **not** delete archived plans. Move them; do not rewrite history in place.
 | [`2026-12-18-dockable-reader-panes.md`](2026-12-18-dockable-reader-panes.md) | Dockable reader panes: text and notes bottom/left/right, reader resizes, both open (draft) |
 | [`2026-12-19-m2b-search-text-layer.md`](2026-12-19-m2b-search-text-layer.md) | M2b: full-text search with jump/highlight and the hidden selectable text layer (approved) |
 | [`2026-12-21-release-and-distribution.md`](2026-12-21-release-and-distribution.md) | Release and distribution: notarized universal macOS build, Windows MSIX + Microsoft Store, one tag-driven release workflow (draft) |
+| [`2026-12-21-m2b-manual-pass-polish.md`](2026-12-21-m2b-manual-pass-polish.md) | M2b manual-pass polish: brighter marks, visible Select-text state, peek-end marks, merge-line clarity (draft) |
 
 Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/completed/2026-08-23-m0-tauri-foundation.md),
 [`archive/completed/2026-08-23-m1-scan-viewer.md`](archive/completed/2026-08-23-m1-scan-viewer.md),

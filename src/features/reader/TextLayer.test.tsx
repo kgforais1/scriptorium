@@ -228,25 +228,31 @@ describe("TextLayer visibility", () => {
     expect(matrixOf(words()[0]).every(Number.isFinite)).toBe(true);
   });
 
-  it("hides during a turn, a peek, and a fade, and re-shows at peek end with no onChange", async () => {
-    mount();
+  it("hides during a turn, a peek, and a fade, and re-shows marks at peek end", async () => {
+    const marks: TextLayerMarks = {
+      active: [{ page: 0, pageRevision: "page:0", line: 0, wordStart: 0, wordEnd: 0 }],
+    };
+    mount({ marks });
     await flush();
     geometry.publish(frameFor([0, 1]));
     runFrames();
     expect(layer().dataset.visible).toBe("true");
+    expect(words()[0].classList.contains("reader__text-layer-word--mark")).toBe(true);
 
     // A fade: turning is true while slot 2 is already unused.
-    render({ turning: true });
+    render({ marks, turning: true });
     expect(layer().dataset.visible).toBe("false");
 
     // A peek: turning stays false, but the leaf's face is written to slot 2.
-    render({ turning: false });
+    render({ marks, turning: false });
     geometry.publish(frameFor([0, 1], 3));
     expect(layer().dataset.visible).toBe("false");
 
     // Peek end republishes slot 2 as unused; onChange may dedupe, so the publish is the cue.
     geometry.publish(frameFor([0, 1], -1));
+    runFrames();
     expect(layer().dataset.visible).toBe("true");
+    expect(words()[0].classList.contains("reader__text-layer-word--mark")).toBe(true);
   });
 });
 

@@ -93,13 +93,14 @@
   overflow-wrap: anywhere;
 }
 
-/* Marks are the only visible part: a translucent field behind the transparent glyphs. */
+/* Marks are the only visible part: a translucent field behind the transparent glyphs. The
+   active hit stays clearly stronger than the others. */
 .reader__text-layer-word--mark {
-  background: color-mix(in srgb, var(--sk-color-accent) 30%, transparent);
+  background: color-mix(in srgb, var(--sk-color-accent) 45%, transparent);
 }
 
 .reader__text-layer-word--mark-other {
-  background: color-mix(in srgb, var(--sk-color-accent) 14%, transparent);
+  background: color-mix(in srgb, var(--sk-color-accent) 24%, transparent);
 }
 
 /* In select mode the page accepts selection, and text elements take pointer input. Wrappers
@@ -601,6 +602,13 @@
 .reader__menu-item:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* A checked menu item shows its state at a glance; the accessible state is aria-checked. */
+.reader__menu-item[aria-checked="true"]::after {
+  content: "✓";
+  margin-left: 8px;
+  color: var(--sk-color-accent);
 }
 
 /* Text panel: read-only review surface with page tabs, OCR confidence highlighting, and busy state. */
