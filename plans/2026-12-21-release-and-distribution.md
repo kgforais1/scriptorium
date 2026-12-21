@@ -66,19 +66,27 @@ Ship Scriptorium as a real release on both desktop platforms instead of a hand-b
    `spctl -a -t exec -vv` / `xcrun stapler validate`.
 3. **Universal binary**: install both targets and build with
    `--target universal-apple-darwin` (`rustup target add aarch64-apple-darwin
-   x86_64-apple-darwin`). The OCR sidecar and pdfium dylib must also be universal (or be
-   shipped per-architecture); check `lipo -info` on every nested executable before
-   notarizing. Keep the DMG as the single download.
+   x86_64-apple-darwin`). Both fetch scripts follow the host architecture, so the nested
+   binaries need target-aware fetching or assembly:
+   - `scripts/fetch_tesseract.sh` has no pinned macOS x86_64 asset today; build or fetch
+     an Intel Tesseract slice before `lipo`-ing the sidecar.
+   - `scripts/fetch_pdfium.sh` downloads the host archive; fetch both macOS archives and
+     merge the dylibs with `lipo`.
+   Check `lipo -info` on every nested executable before notarizing. Keep the DMG as the
+   single download; per-architecture downloads are the fallback if the Intel sidecar is
+   not available.
 4. **Keep the strip workaround** (`CARGO_PROFILE_RELEASE_STRIP=none`) in the release
    environment until the toolchain no longer needs it; link the `to_do.md` item.
 
 ### Windows: MSIX and the Microsoft Store
 
 1. **Confirm the packaging path.** Check whether the pinned Tauri version emits MSIX. If it
-   does, drive it from `tauri.conf.json`. If not, build the release binary and package it
-   with `makeappx` from a `Package.appxmanifest` (identity fields from Partner Center) plus
-   the Tesseract sidecar and pdfium DLL. Prefer a checked-in manifest and a small script over
-   GUI tooling, so CI can repeat it.
+   does, drive it from `tauri.conf.json`. If not, build the release binary and assemble the
+   MSIX with `makeappx` from a checked-in `Package.appxmanifest`, including everything the
+   bundle carries at the same bundle-relative paths `tauri.conf.json` uses: the executable,
+   the Tesseract sidecar, the PDFium DLL, `ocr-check.png`, `tessdata/eng.traineddata`, and
+   the licence/notice files. Prefer a checked-in manifest and a small script over GUI
+   tooling, so CI can repeat it.
 2. **Partner Center**: reserve the app name, record the identity triple
    (`Package/Identity/Name`, `Publisher`, `PublisherDisplayName`), the supported
    architectures (`x64`, `arm64`), and the minimum Windows version. The Store re-signs
@@ -86,9 +94,11 @@ Ship Scriptorium as a real release on both desktop platforms instead of a hand-b
 3. **Submit and certify**: upload the MSIX, pass the Windows App Certification Kit checks
    (no admin install, no unsupported APIs, clean uninstall), and keep the listing minimal
    (description, screenshots, privacy policy if network is ever used).
-4. **Sideload build** (optional, for the owner to test): sign the MSIX with a trusted
-   certificate, or install it with `Add-AppxPackage -AllowUnsigned` in Developer Mode on a
-   test VM.
+4. **Sideload build** (optional, for the owner to test): keep a separate test
+   `Package.appxmanifest` with its own test identity for unsigned installs
+   (`Add-AppxPackage -AllowUnsigned` in Developer Mode), or sign it with a trusted
+   certificate. The Store package keeps the Partner Center identity unchanged; never put a
+   test-only publisher OID in it.
 
 ### One release workflow
 
@@ -115,8 +125,9 @@ for a dry run), with a macOS job and a Windows job:
 
 - `docs/development.md`: how to make a signed/notarized local build, and the universal target
   prerequisites.
-- `docs/user/getting-started.md`: drop the "not notarized" caveat once a notarized release
-  ships; keep the Open Anyway text only for the old release.
+- `README.md` and `docs/user/getting-started.md`: once the universal, notarized release
+  ships, drop the "not notarized" caveat and the Intel-Mac build-from-source claim in both,
+  together; keep the Open Anyway text only for the old release.
 - A short `docs/release.md` (or a section in `docs/development.md`) covering the tag →
   workflow → Store submission path and where each secret lives.
 

@@ -24,6 +24,9 @@ const TEXT_LAYER_WORD_LIMIT: usize = 10_000;
 /// Most lines the overlay will render for one page; each line is a wrapper element.
 const TEXT_LAYER_LINE_LIMIT: usize = 5_000;
 
+/// Most characters the fallback block carries when positioned lines are dropped.
+const TEXT_LAYER_FALLBACK_CHARS: usize = 200_000;
+
 /// Why a page file could not be read for the text layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,18 +109,17 @@ fn text_layer_view(page: usize, read: Result<CappedPage, CappedReadError>) -> Te
         Some(layer) => {
             let words: usize = layer.lines.iter().map(|line| line.words.len()).sum();
             // The overlay makes one node per word and one wrapper per line; a crafted page
-            // over either cap keeps its text as a single fallback block instead.
-            let lines =
-                if words > TEXT_LAYER_WORD_LIMIT || layer.lines.len() > TEXT_LAYER_LINE_LIMIT {
-                    Vec::new()
-                } else {
-                    layer.lines
-                };
+            // over either cap keeps a single fallback block instead.
+            let over = words > TEXT_LAYER_WORD_LIMIT || layer.lines.len() > TEXT_LAYER_LINE_LIMIT;
+            // A layer with lines but empty text would leave the fallback with nothing to
+            // copy, so its words are joined (bounded) when the lines are dropped.
+            let fallback = (over && layer.text.is_empty()).then(|| bounded_words(&layer.lines));
+            let lines = if over { Vec::new() } else { layer.lines };
             TextLayerView {
                 page,
                 page_revision,
                 source: Some(layer.source),
-                text: Some(layer.text),
+                text: Some(fallback.unwrap_or(layer.text)),
                 lines,
                 invalid_reason: None,
             }
@@ -131,6 +133,23 @@ fn text_layer_view(page: usize, read: Result<CappedPage, CappedReadError>) -> Te
             invalid_reason: None,
         },
     }
+}
+
+/// The dropped words joined in order, bounded so the fallback stays cheap to send and render.
+fn bounded_words(lines: &[PublishedLine]) -> String {
+    let mut text = String::new();
+    for line in lines {
+        for word in &line.words {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&word.text);
+            if text.len() >= TEXT_LAYER_FALLBACK_CHARS {
+                return text;
+            }
+        }
+    }
+    text
 }
 
 /// Read one page's published layer for the hidden text overlay.

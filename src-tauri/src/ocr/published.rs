@@ -83,6 +83,10 @@ pub(crate) struct PublishedLayer {
     pub text: String,
     /// The layer's lines, synthesised when it has text but no usable line data.
     pub lines: Vec<PublishedLine>,
+    /// The text was too large to expand into lines safely, so `lines` is empty. Callers
+    /// that can report coverage (search) treat it like a page over the read cap; the
+    /// overlay keeps the text as its fallback block.
+    pub lines_limited: bool,
 }
 
 /// Resolve the winning layer's lines and words.
@@ -98,23 +102,36 @@ pub(crate) fn published_layer(page: &Value) -> Option<PublishedLayer> {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
+    let mut limited = false;
     let mut lines = match source {
         PublishedSource::Curator => curator_lines(layer, &text),
         PublishedSource::Ocr => ocr_lines(layer),
-        PublishedSource::Pdf => synthesised(&text).unwrap_or_default(),
+        PublishedSource::Pdf => synthesised_or(&text, &mut limited),
     };
     let needs_synthesis =
         !has_words(&lines) || (!text.is_empty() && !words_match_text(&text, &lines));
     if needs_synthesis && source != PublishedSource::Pdf {
         // Keep every word of the stored text; drop geometry the text does not back. The PDF
         // path already synthesised, and an over-limit text must not be expanded twice.
-        lines = synthesised(&text).unwrap_or_default();
+        lines = synthesised_or(&text, &mut limited);
     }
     Some(PublishedLayer {
         source,
         text,
         lines,
+        lines_limited: limited,
     })
+}
+
+/// Synthesised lines, or none when the text is too large to expand safely.
+fn synthesised_or(text: &str, limited: &mut bool) -> Vec<PublishedLine> {
+    match synthesised(text) {
+        Some(lines) => lines,
+        None => {
+            *limited = true;
+            Vec::new()
+        }
+    }
 }
 
 /// A normalised box: four finite numbers from 0 to 1. Anything else is null.
@@ -338,6 +355,7 @@ mod tests {
         assert_eq!(layer.source, PublishedSource::Pdf);
         assert_eq!(layer.text.len(), 500_001);
         assert!(layer.lines.is_empty());
+        assert!(layer.lines_limited);
     }
 
     #[test]

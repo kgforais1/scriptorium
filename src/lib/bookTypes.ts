@@ -459,7 +459,10 @@ export interface TextLayerPageView {
   pageRevision: string;
   /** Which layer won, mirroring the published text; null when none did. */
   source: PublishedSource | null;
-  /** The winning layer's text; null exactly when `source` is. */
+  /**
+   * The winning layer's text, or a bounded join of its words when too many lines were
+   * dropped to position; null exactly when `source` is.
+   */
   text: string | null;
   /** The winning layer's lines with normalised boxes. */
   lines: PublishedLine[];

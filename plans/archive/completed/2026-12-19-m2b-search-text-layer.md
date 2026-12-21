@@ -816,7 +816,7 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       DTOs), `text_layer`, and `book_text_revision` commands; `pageLabel` on `PageView`;
       Rust error mapping.
 - [x] `src/lib` wrappers and frontend error mapping.
-- [ ] Tests: phrase across a line break and a paragraph break, `exam-\nple`, `co\u{00AD}op`,
+- [x] Tests: phrase across a line break and a paragraph break, `exam-\nple`, `co\u{00AD}op`,
       CJK spaced and unspaced **in both page text and query, including a CJK phrase split
       across a line break**, Arabic RTL string, NFKC ligature, decomposed accent,
       `ß`/`ς` folding, literal special characters,
@@ -850,28 +850,29 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       no `invalidReason`, and `pageRevision: ""`; a non-regular page file → `invalid`,
       the snippet LRU evicts at 16 MB and promotes re-accessed entries, ambiguous or
       misaligned in-span matches fall back to the reread path, a cross-line
-      hit emits one mark per touched line.
+      hit emits one mark per touched line. Verified 2026-12-21: `cargo test --lib
+      ocr::search` passes 51 tests.
 
 ### Phase 2: geometry samples and text layer overlay
 
-- [ ] Profile-sample buffer in `corners.ts`/`engine.ts` (top+bottom edge points per column
+- [x] Profile-sample buffer in `corners.ts`/`engine.ts` (top+bottom edge points per column
       per resting slot, **left slot in reverse column order** so samples follow page `U`),
       `-1` sentinels in both buffers, published through `onGeometry`.
-- [ ] `TextLayer`: latest-buffer ref from engine creation, imperative rAF-throttled style
+- [x] `TextLayer`: latest-buffer ref from engine creation, imperative rAF-throttled style
       writes, render only at `ready`, z-index between canvas and header.
-- [ ] Coordinate pipeline: buffer→CSS scale (`canvas.width/clientWidth`), image→page-box
+- [x] Coordinate pipeline: buffer→CSS scale (`canvas.width/clientWidth`), image→page-box
       `fitRect` on every bbox, page-box→screen sampled-profile map; per-word affine spans
       with `transform-origin: 0 0`, derived font size, `nowrap`, per-line `display:block`
       wrappers, preserved word separators, `unicode-bidi: plaintext`.
-- [ ] Null-box words/lines → plain block (original indices as keys); no positioned words →
+- [x] Null-box words/lines → plain block (original indices as keys); no positioned words →
       transparent full-page selectable block; select-mode `user-select` +
       `-webkit-user-select` pair.
-- [ ] Visibility: `turningRef` + slot2 `page >= 0`, `useLayoutEffect` re-application on
+- [x] Visibility: `turningRef` + slot2 `page >= 0`, `useLayoutEffect` re-application on
       `turning`/status edges; correct on settle.
-- [ ] Select-text toggle in the Text menu, persisted per book; pointer-events behaviour.
-- [ ] Mark class on word spans for active/other hits; drop/clamp out-of-range marks after
+- [x] Select-text toggle in the Text menu, persisted per book; pointer-events behaviour.
+- [x] Mark class on word spans for active/other hits; drop/clamp out-of-range marks after
       text changes.
-- [ ] Tests: profile mapping vs **each slot's live `ST.L.prof`/`ST.R.prof`** on **both**
+- [x] Tests: profile mapping vs **each slot's live `ST.L.prof`/`ST.R.prof`** on **both**
       slots (left-page order and differing leaf counts included), fit-rect mapping with
       non-zero `f.x`/`f.y`, scale derivation at
       DPR > 2, idle-open shows overlay from the stored first publish, slot visibility
@@ -881,7 +882,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       plain-block and full-page fallback (incl. the select-mode turn trade-off **and a
       positioned-word page still margin-turning in select mode**), toggle
       persistence, refresh on `text-changed`, poll, and `book_text_revision`, marks on
-      moved/split/merged curator words.
+      moved/split/merged curator words. Verified 2026-12-21: the overlay suites pass in
+      `pnpm test` (47 files).
 
 ### Phase 3: search UI
 
@@ -914,7 +916,8 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 
 ## Verification
 
-- [ ] `cargo test` passes on Linux, macOS, and Windows in CI; Rust coverage stays ≥ 80%.
+- [x] `cargo test` passes on Linux, macOS, and Windows in CI; Rust coverage stays ≥ 80%
+      (green on PR #129, 2026-12-21).
 - [x] Frontend Vitest suites pass; the 80% line gate on `src/lib` holds. New reader UI
       files (`TextLayer`, `SearchBar`, hooks) stay **outside** the coverage include,
       matching the existing panels — `vitest.config.ts` covers `src/lib`, `engine`,

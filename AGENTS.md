@@ -76,6 +76,9 @@ Do not load everything. Start here, then open only what the task needs.
     request. If a commit lands on local `main` and has not been pushed, move it onto a branch
     and reset local `main` to `origin/main`. See
     [`policies/commits-and-branches.md`](policies/commits-and-branches.md).
+14. **Caps are owner decisions.** Do not raise a file-size cap or an existing `allow=` marker
+    without asking the owner; split or extract first. See
+    [`policies/file-size-and-counts.md`](policies/file-size-and-counts.md).
 
 ## Agent tooling policy
 
@@ -148,7 +151,6 @@ reusable menus and conventions here.
 - Lints enforce this: `missing_docs` for the Rust lib crate and `jsdoc/require-jsdoc` (exports only) in ESLint.
 - The complexity limit is 15: cyclomatic in ruff (`C901`) and ESLint (`complexity`), cognitive in clippy (`cognitive_complexity`).
 - Split a function that goes over the limit. Do not raise the limit or add a blanket suppression. The one existing exemption is `ci/scripts/check_gha_usage.py` in `ruff.toml`.
-- Do not raise a file-size cap or an existing `allow=` marker without asking the owner; split or extract first. See [`policies/file-size-and-counts.md`](policies/file-size-and-counts.md).
 
 ## Agent compatibility
 

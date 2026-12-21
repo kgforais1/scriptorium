@@ -123,6 +123,10 @@ fn an_overloaded_page_keeps_its_text_but_no_positioned_lines() {
         view.lines.is_empty(),
         "the overlay gets the fallback block only"
     );
+    // The dropped words still reach the fallback block for copying.
+    let text = view.text.expect("the fallback carries the dropped words");
+    assert!(text.starts_with("w0 w1"), "{}", &text[..text.len().min(20)]);
+    assert!(text.ends_with("w10000"), "the whole bounded run is joined");
 }
 
 #[test]

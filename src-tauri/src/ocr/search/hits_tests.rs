@@ -23,6 +23,7 @@ fn layer(text: &str, lines: Vec<PublishedLine>) -> PublishedLayer {
         source: PublishedSource::Curator,
         text: text.into(),
         lines,
+        lines_limited: false,
     }
 }
 

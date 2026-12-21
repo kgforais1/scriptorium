@@ -281,6 +281,15 @@ impl BookIndex {
                     self.cutoff = Some(page);
                     return ReadOutcome::Continue;
                 };
+                if layer.lines_limited {
+                    // Too large to expand safely: the same outcome as a page over the read
+                    // cap, so the response reports incomplete coverage instead of silence.
+                    self.pages[page] = PageSlot::too_large(stamp);
+                    self.boundary = Some(page);
+                    self.truncated = true;
+                    self.drop_from(page + 1);
+                    return ReadOutcome::Boundary;
+                }
                 let chars = self.limits.chars.saturating_sub(self.used_chars);
                 let records = self.limits.records.saturating_sub(self.used_records);
                 match PageEntry::build(&layer, revision, chars, records) {
@@ -537,6 +546,11 @@ impl BookIndex {
             *slot = PageSlot::empty(stamp);
             return Rebuild::Excluded;
         };
+        if layer.lines_limited {
+            *slot = PageSlot::too_large(stamp);
+            self.truncate_at(page);
+            return Rebuild::Excluded;
+        }
         // The prefix before this page is what limits it: later pages must not crowd out
         // an earlier one that the plan gives priority.
         let (chars_before, records_before) = self.usage_before(page);

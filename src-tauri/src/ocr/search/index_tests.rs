@@ -359,6 +359,19 @@ fn an_oversized_page_is_the_boundary_and_counts_unreadable() {
 }
 
 #[test]
+fn a_page_too_large_to_expand_is_the_boundary_and_counts_unreadable() {
+    let book = TestBook::new("too-expand", 2);
+    book.write_pdf_text(0, "alpha");
+    book.write_pdf_text(1, &"\n".repeat(500_001));
+    let indexes = SearchIndexes::new();
+    let response = search(&indexes, &book, "alpha");
+    assert_eq!(response.total, 1);
+    assert_eq!(response.indexed_pages, 1);
+    assert!(response.index_truncated, "coverage is reported, not silent");
+    assert_eq!(response.unreadable_pages, 1);
+}
+
+#[test]
 fn invalid_pages_are_cached_and_not_read_again() {
     let book = TestBook::new("invalid", 2);
     book.write_page(
