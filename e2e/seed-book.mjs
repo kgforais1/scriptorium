@@ -59,6 +59,20 @@ function python() {
  *   The seeded paths and the cleanup to run after the suite.
  */
 export function seedBook(repoRoot, appData) {
+  // Refused before anything is generated: a leftover backup means an earlier run was
+  // interrupted, and it may hold the only copy of a real state.
+  const stateFile = join(appData, "state.json");
+  const leftover = existsSync(appData)
+    ? readdirSync(appData).find((name) => name.startsWith(BACKUP_PREFIX))
+    : undefined;
+  if (leftover !== undefined) {
+    // Do not restore it automatically: it may be the only copy of a real state.
+    throw new Error(
+      `Found a state backup from an interrupted run: ${join(appData, leftover)}. ` +
+        "Restore it manually, then rerun.",
+    );
+  }
+
   const library = join(appData, "library");
   // Location is the ownership proof: only this directory is ever swept or removed.
   const harness = join(library, ".e2e-harness");
@@ -80,17 +94,6 @@ export function seedBook(repoRoot, appData) {
     { cwd: repoRoot, stdio: "inherit" },
   );
 
-  const stateFile = join(appData, "state.json");
-  const leftover = existsSync(appData)
-    ? readdirSync(appData).find((name) => name.startsWith(BACKUP_PREFIX))
-    : undefined;
-  if (leftover !== undefined) {
-    // Do not restore it automatically: it may be the only copy of a real state.
-    throw new Error(
-      `Found a state backup from an interrupted run: ${join(appData, leftover)}. ` +
-        "Restore it manually, then rerun.",
-    );
-  }
   // Unique per run, so cleanup only ever restores this run's own backup.
   const backup = `${stateFile}.e2e-backup-${Date.now()}-${process.pid}`;
   if (existsSync(stateFile)) {
