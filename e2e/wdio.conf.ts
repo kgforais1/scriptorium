@@ -4,6 +4,7 @@
 
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
+import { SevereServiceError } from "webdriverio";
 import { seedBook } from "./seed-book.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -59,11 +60,24 @@ export const config = {
   connectionRetryCount: 2,
   /** Seed the isolated data root once, before any worker starts. */
   onPrepare: () => {
-    seeded = seedBook(repoRoot, appData);
+    try {
+      seeded = seedBook(repoRoot, appData);
+    } catch (error) {
+      // Ordinary errors are only logged by the launcher; SevereServiceError is fatal.
+      const seedError = new SevereServiceError(
+        `Failed to seed the isolated E2E data root: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      Object.assign(seedError, { cause: error });
+      throw seedError;
+    }
   },
   /** Remove the seeded library, and put a developer's Windows state.json back. */
   onComplete: () => {
-    seeded?.cleanup();
+    // onComplete still runs from a finally when onPrepare threw before seeding.
+    if (seeded === undefined) return;
+    seeded.cleanup();
     // The default scratch root is ours; an explicit SCRIPTORIUM_E2E_DATA is left alone.
     if (!process.env.SCRIPTORIUM_E2E_DATA) {
       rmSync(dataHome, { recursive: true, force: true });

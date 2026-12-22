@@ -85,6 +85,9 @@ export function seedBook(repoRoot, appData) {
       );
       Object.assign(lockError, { cause: error });
       throw lockError;
+    } else {
+      // We created the lock; a failed write must not leave a stale one behind.
+      rmSync(lockFile, { force: true });
     }
     throw error;
   }
@@ -125,7 +128,11 @@ export function seedBook(repoRoot, appData) {
       // Atomic replace: state.json is always either the old file or the complete new one.
       renameSync(tempState, stateFile);
     } catch (error) {
-      rmSync(tempState, { force: true });
+      try {
+        rmSync(tempState, { force: true });
+      } catch {
+        // Best-effort removal; a lingering temp file must not block the restore.
+      }
       // Put the original back before failing; otherwise it is left only in the backup.
       if (existsSync(backup)) {
         renameSync(backup, stateFile);
