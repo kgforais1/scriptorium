@@ -125,25 +125,13 @@ synchronize]` guarded by the `e2e` label (`github.event.label.name == 'e2e'` for
 event, and `contains(github.event.pull_request.labels.*.name, 'e2e')` for synchronize, so
 later pushes re-run).
 
-To reuse the Bundle job's packaging, `bundle.yml` uploads the Linux and Windows bundles as
-short-retention artifacts (pinned `upload-artifact`) and `e2e.yml` downloads them (pinned
-`download-artifact`) instead of rebuilding from scratch:
-
-- download the latest successful Bundle run for the same revision, never another ref's.
-  For a PR, match the Bundle run's `head_sha` against
-  `github.event.pull_request.head.sha`: GitHub executes the run at the merge SHA
-  (`github.sha`), but the runs API reports `head_sha` as the PR branch head. Testing the
-  PR head is intended - if `main` advanced since that Bundle run, the E2E still tests the
-  PR's own head tree, which is what the PR changes;
-- if this revision has none (Bundle is path filtered on PRs, and nightly keys a different
-  head), call the reusable build below rather than silently testing a different revision;
-- make the build reusable: extract `bundle.yml`'s build and bundle steps into a
-  `workflow_call` workflow that both `bundle.yml` and `e2e.yml` invoke, so the fallback is
-  the same build rather than a drifting copy; add it to `bundle.yml`'s
-  `pull_request.paths` filter so a change to the extracted build still runs Bundle;
-- `e2e.yml` declares `actions: read` (and `contents: read`) for the cross-run download;
-- the artifacts are installers: the Linux `.deb` is installed through apt and the Windows
-  NSIS `*-setup.exe` is silently installed, not unpacked into a bare executable.
+To reuse the Bundle job's packaging, `e2e.yml` calls `bundle.yml` directly: `bundle.yml`
+gains `workflow_call`, and its Linux and Windows jobs upload the built `.deb` and NSIS
+`*-setup.exe` as short-retention artifacts (pinned `upload-artifact`). `e2e.yml` downloads
+them from the same run (pinned `download-artifact`), so there is no cross-run matching, no
+head-SHA rule, and no drifting copy of the build. The artifacts are installers: the Linux
+`.deb` is installed through apt and the Windows setup is silently installed, never unpacked
+into a bare executable. `e2e.yml` declares `actions: read` alongside `contents: read`.
 
 No budget is promised up front: the Bundle job's own Linux job is commented as a
 45-minute cold run, so Phase 3 records the measured cold and warm times and the acceptance
@@ -157,9 +145,8 @@ proposed.
 
 ## Proposed file changes
 
-- `.github/workflows/e2e.yml` (new), `.github/workflows/bundle-build.yml` (new
-  `workflow_call` build extracted from `bundle.yml`), `.github/workflows/bundle.yml`
-  (launch smoke, bundle artifact upload, and calling the reusable build).
+- `.github/workflows/e2e.yml` (new), `.github/workflows/bundle.yml` (launch smoke,
+  `workflow_call`, and bundle artifact upload).
 - `e2e/` (new): WebDriver config, specs, and a fixture-seeding helper.
 - `scripts/generate-fixture-book.py` (optional OCR layer for the E2E fixture).
 - `package.json` (dev dependency and `e2e` script), `pnpm-lock.yaml`.

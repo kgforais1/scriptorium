@@ -6,6 +6,8 @@
 name: Bundle
 
 on:
+  # Called by e2e.yml so the E2E suite tests the same build, in the same run.
+  workflow_call:
   workflow_dispatch:
   schedule:
     # Weekly, so a bundler or runner-image change shows up without a code change.
@@ -285,6 +287,14 @@ jobs:
           fi
           echo "launch canary: the app stayed up for five seconds"
 
+      - name: Upload the Linux bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-bundle
+          path: src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
   windows:
     name: Bundle (Windows)
     runs-on: windows-latest
@@ -505,3 +515,11 @@ jobs:
           # kill takes the MSYS pid; taskkill by image name is the reliable Windows fallback.
           kill "${app_pid}" 2>/dev/null || taskkill //F //IM scriptorium.exe > /dev/null 2>&1 || true
           echo "launch canary: the app stayed up for five seconds"
+
+      - name: Upload the Windows bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-bundle
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
