@@ -76,7 +76,8 @@ A new `e2e/` suite using WebdriverIO with `@wdio/tauri-service` against `tauri-d
   are new.
 - **Windows**: WebdriverIO resolves `msedgedriver` against the installed WebView2
   version at runtime; a pinned driver is wrong because the Evergreen runtime drifts with
-  the runner image.
+  the runner image. On GitHub-hosted Windows runners WebView2 refuses msedgedriver's
+  remote-debugging port, so no session can be created there (see Phase 3).
 - **tauri-driver**: a separate Rust binary (`cargo install tauri-driver --locked`, pinned
   to the Tauri 2.x line), installed by the workflow. It ships in neither the Tauri CLI nor
   the WebdriverIO service, and its version pairing with the bundled Tauri is the drift
@@ -139,9 +140,10 @@ is a measured number, with logs and screenshots uploaded on failure.
 
 ### 4. macOS stays manual
 
-Document in `docs/ci-and-hooks.md` that macOS has no WebDriver support for its webview,
-so the manual script and `pnpm shots` are the coverage there. No macOS E2E job is
-proposed.
+Document in `docs/ci-and-hooks.md` that macOS has no `tauri-driver` support for its
+webview, so the manual script and `pnpm shots` are the coverage there. No macOS E2E job is
+proposed. The service's embedded provider would cover macOS too, but it needs two Tauri
+plugins in the app - the same owner decision as the Windows blocker.
 
 ## Proposed file changes
 
@@ -168,9 +170,13 @@ Code items are ticked when implemented; items that need a CI run stay open until
 - [ ] The five scenarios pass.
 - [ ] Artifacts on failure; ten consecutive green runs before enabling the label.
 
-### Phase 3: Windows E2E
-- [x] Runtime-resolved Edge Driver and the same scenarios on a disposable runner.
-- [ ] Budget measured and recorded, warm and cold.
+### Phase 3: Windows E2E (blocked on hosted runners)
+- [ ] Blocked: on GitHub-hosted Windows runners WebView2 will not open msedgedriver's
+      remote-debugging port ("DevToolsActivePort file doesn't exist"; observed 2026-12-22
+      with a version-matched driver). It needs a self-hosted interactive Windows runner, or
+      the service's embedded provider (which needs Tauri plugins in the app) - an owner
+      decision. The Windows bundle still builds and is checked.
+- [ ] Budget measured and recorded, warm and cold (once it can run).
 
 ### Phase 4: gating and docs
 - [x] `e2e.yml` with dispatch, nightly, and the `e2e` label.
