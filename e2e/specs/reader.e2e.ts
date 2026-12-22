@@ -67,9 +67,10 @@ describe("the reader", () => {
     const panel = await $(".reader__panel--text");
     await panel.waitForDisplayed();
     assert((await panel.getAttribute("data-open")) === "true", "the text panel is open");
-    assert(
-      (await panel.getText()).includes("page 3"),
-      "the panel shows page 4's own published text, not just any fixture page",
+    // The panel appears before its text arrives, so wait for the text itself.
+    await browser.waitUntil(
+      async () => (await panel.getText()).includes("page 3"),
+      { timeoutMsg: "the panel never showed page 4's own published text" },
     );
   });
 });
