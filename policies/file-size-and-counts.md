@@ -30,6 +30,9 @@ variables (see [`hooks/README.md`](../hooks/README.md)) or the script defaults.
   Mark exempt paths in the checker's ignore list.
 - A file may exceed a soft cap with a one-line justification comment:
   `# policy:file-size allow=600 reason=<why>`.
+- Raising a cap or an existing `allow=` marker is an owner decision: ask before
+  increasing one, and prefer splitting or extracting a module first. A marker keeps a
+  known aggregate visible; it is not room for new growth.
 
 ## Function size & complexity
 

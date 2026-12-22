@@ -77,7 +77,7 @@ impl TextCommandError {
         }
     }
 
-    fn invalid(message: impl Into<String>) -> Self {
+    pub(crate) fn invalid(message: impl Into<String>) -> Self {
         Self {
             kind: "Invalid".into(),
             message: message.into(),
@@ -87,7 +87,7 @@ impl TextCommandError {
         }
     }
 
-    fn from_book(error: BookError) -> Self {
+    pub(crate) fn from_book(error: BookError) -> Self {
         let command = CommandError::from(error);
         Self {
             kind: command.kind,
@@ -381,7 +381,7 @@ fn view_at(key: &Path, page: usize, meta: &BookMeta) -> Result<TextView, TextCom
 /// Read a page's `meta.json` without re-checking every page image and original file. The
 /// schema and `BookMeta::validate` still run, so the page count stays safe for locating the
 /// page file; the read-only panel polls this every 2 seconds and must not hash whole books.
-fn light_meta(key: &Path) -> Result<BookMeta, TextCommandError> {
+pub(crate) fn light_meta(key: &Path) -> Result<BookMeta, TextCommandError> {
     let text = read_meta_text(&key.join("meta.json")).map_err(TextCommandError::from_book)?;
     parse_meta(&text).map_err(TextCommandError::from_book)
 }
@@ -658,7 +658,7 @@ fn jobs_state(app: &AppHandle) -> Result<tauri::State<'_, OcrJobs>, TextCommandE
         .ok_or_else(|| TextCommandError::internal("OCR is not available in this run"))
 }
 
-async fn blocking_text<T: Send + 'static>(
+pub(crate) async fn blocking_text<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, TextCommandError> + Send + 'static,
 ) -> Result<T, TextCommandError> {
     tauri::async_runtime::spawn_blocking(work)

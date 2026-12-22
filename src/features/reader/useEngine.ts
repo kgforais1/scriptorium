@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pageUrl } from "../../lib/api";
 import type { BookView } from "../../lib/bookTypes";
-import { FlipbookEngine, spreadOfPage, type EngineChange, type EngineError, type FlipbookController, type Scene } from "./engine";
+import { FlipbookEngine, spreadOfPage, type EngineChange, type EngineError, type GeometryFrame, type FlipbookController, type Scene } from "./engine";
 
 /** Where the engine is: starting (first spread decoding), running, or failed to start. */
 export type EngineStatus = "loading" | "ready" | "error";
@@ -16,6 +16,8 @@ type Options = {
   onPageError: (error: EngineError) => void;
   /** Called when a page loads, or (null) a resize, scene change, or restore succeeds. */
   onRecover: (page: number | null) => void;
+  /** Called with the projected page geometry on every publish. Keep a stable identity. */
+  onGeometry?: (frame: GeometryFrame) => void;
 };
 
 /**
@@ -25,7 +27,7 @@ type Options = {
  *
  * @returns The canvas ref to attach, the controller ref, the status, and the start error message.
  */
-export function useEngine({ book, scene, reduced, onChange, onPageError, onRecover }: Readonly<Options>) {
+export function useEngine({ book, scene, reduced, onChange, onPageError, onRecover, onGeometry }: Readonly<Options>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controllerRef = useRef<FlipbookController | null>(null);
   // Keyed by book, so a new book reads as loading until its own engine starts.
@@ -33,11 +35,11 @@ export function useEngine({ book, scene, reduced, onChange, onPageError, onRecov
   const status: EngineStatus = started?.book === book ? started.status : "loading";
   const error = started?.book === book ? started.error : null;
   // Read when the engine starts. Later changes go through the two effects below.
-  const latest = useRef({ scene, reduced, onChange, onPageError, onRecover });
+  const latest = useRef({ scene, reduced, onChange, onPageError, onRecover, onGeometry });
   const appliedScene = useRef(scene);
 
   useEffect(() => {
-    latest.current = { scene, reduced, onChange, onPageError, onRecover };
+    latest.current = { scene, reduced, onChange, onPageError, onRecover, onGeometry };
   });
 
   useEffect(() => {
@@ -55,6 +57,7 @@ export function useEngine({ book, scene, reduced, onChange, onPageError, onRecov
         onChange: (c) => latest.current.onChange(c),
         onError: (e) => latest.current.onPageError(e),
         onRecover: (page) => latest.current.onRecover(page),
+        onGeometry: (frame) => latest.current.onGeometry?.(frame),
       },
       ac.signal,
     ).then(

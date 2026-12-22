@@ -8,6 +8,7 @@
 pub(crate) mod library_cmd;
 pub(crate) mod library_root;
 pub(crate) mod ocr;
+pub(crate) mod search;
 pub(crate) mod session;
 pub(crate) mod state_file;
 pub(crate) mod text;
@@ -103,6 +104,8 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     app.manage(crate::ocr::job::OcrJobs::new(factory, sink));
+    // Search indexes are in-memory and per session, one per open book.
+    app.manage(crate::ocr::search::SearchIndexes::new());
     // Never a zero age: another instance may be between making its temp dir and locking it.
     std::thread::spawn(move || {
         if let Some(swept) = swept {
@@ -162,6 +165,10 @@ where
 /// fails, the session keeps the unsaved page and the view opens on it.
 fn open_and_register(app: &AppHandle, root: &Path) -> Result<BookView, CommandError> {
     let root = canonical_key(root)?;
+    // A book closed earlier may be indexed again now; this clears close_book's tombstone.
+    if let Some(indexes) = app.try_state::<crate::ocr::search::SearchIndexes>() {
+        indexes.reopen(&root);
+    }
     flush_session(app, Some(&root));
     let book = load_book(&root)?;
     let mut view = book_view(&book)?;
@@ -403,7 +410,15 @@ fn run_worker(
 pub async fn close_book(app: AppHandle, root: String) -> Result<(), CommandError> {
     blocking(move || {
         let root = canonical_key(Path::new(&root))?;
-        flush_session(&app, Some(&root)).map_or(Ok(()), Err)
+        // A failed flush keeps the reader open, and an open book must stay searchable, so
+        // the index is dropped only once the close actually succeeded.
+        let flushed = flush_session(&app, Some(&root));
+        if flushed.is_none() {
+            if let Some(indexes) = app.try_state::<crate::ocr::search::SearchIndexes>() {
+                indexes.evict(&root);
+            }
+        }
+        flushed.map_or(Ok(()), Err)
     })
     .await
 }

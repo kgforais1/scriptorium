@@ -1,6 +1,6 @@
 # Getting started with Scriptorium
 
-Last reviewed: 2026-12-19
+Last reviewed: 2026-12-20
 
 Scriptorium turns a folder of scanned pages into a virtual book. You open the book on a
 wooden desk and turn its pages like a real one. This guide is for curators who make books and
@@ -26,6 +26,9 @@ On Windows, Linux, or an Intel Mac, build the app from source:
 2. Run `pnpm install`.
 3. Run `pnpm tauri build`.
 4. The build prints the path of the finished app. Open that app.
+
+On a Mac, a release build also needs one extra setting with current Xcode versions; see
+[Release build on macOS](../development.md#release-build-on-macos).
 
 To try the app without a full build, run `pnpm tauri dev` instead.
 
@@ -108,8 +111,9 @@ Press **Close book** to return to the home screen.
 
 Text recognition is available from the release after v0.2.0, or in a build from source.
 Scriptorium recognises the text on each page after you import a book and stores it with the
-book. The text is used by features that arrive in later releases, starting with search and
-copying. Recognition runs in the background. The header can say:
+book. The text is used by search and by selecting and copying page text (see
+[Search the book and copy text](#search-the-book-and-copy-text)). Recognition runs in the
+background. The header can say:
 
 - "Reading text… N of M" — pages processed so far;
 - "Stopping…" — Stop was pressed; the page being recognised is interrupted and left
@@ -180,6 +184,54 @@ and curator layers; if nothing can be kept it writes a valid metadata-only page 
 receipt and last change id instead of deleting the record. The backup path is shown after
 repair. Repair does not run OCR: a current OCR layer stays done, and a missing or stale one
 becomes pending for the next run.
+
+## Search the book and copy text
+
+Search works on a book that has recognised text. Click the search field in the header, or
+press Cmd+F on a Mac (Ctrl+F elsewhere), and type a word or phrase. A list opens under the
+field with each match's page and a snippet, the match marked inside it.
+
+- Press Enter, click a result, or use the ‹ and › buttons to jump to a match. The book turns
+  to its page, and the match is marked on the scan. A page with no positioned words (for
+  example a PDF-only page) still jumps, but shows no mark; the snippet is the only guide
+  there.
+- The list says which match you are on, such as "3 of 12". It lists at most the first 500
+  matches and says so when there are more.
+- "Search covers the first N of M pages" means the book was too large to index in full, or a
+  page was too large to read, so indexing stopped there. Check this note before assuming the
+  rest of the book was searched.
+- "This book has no searchable text yet" means no page contributed text. If the same list
+  also says pages could not be read, repair or restore those page files instead of running
+  recognition again; otherwise run recognition first (see above).
+- A note about pages that could not be read means those page files are damaged or
+  unreadable. Other pages were still searched unless the coverage note above says indexing
+  stopped.
+- While recognition is still running, the list says results may be incomplete. It updates
+  as pages finish, so wait for "Text ready" in the header if you need the whole book.
+
+Search reads the same text the panel calls **Published**: your corrected text when one
+exists, otherwise the OCR text, otherwise text saved from a PDF. A word you corrected in the
+panel is what search finds.
+
+Matching is literal and ignores case. It rejoins a word broken across a line with a hyphen
+(`exam-\nple` matches "example"), and it matches CJK text with or without spaces. It does
+not fold Arabic letter shapes or remove diacritics, and a hyphenated query ("well-known")
+does not match text that was already joined ("wellknown"). Ligatures match through their
+expanded form. Only English recognition is bundled today, so matching is best on English.
+
+### Select and copy text
+
+Choose **Select text** from the **Text** menu to make the page text selectable. Drag over
+the scan to select, then copy as usual. The toggle is saved per book and starts off: while
+it is on, a drag that starts on text selects instead of turning the page. You can still turn
+pages from the margins around the text, the controls, the scrubber, or the keyboard.
+
+The text sits invisibly over the scan, so what you copy is the recognised text, not the
+image. On a page with no positioned words (for example a PDF-only page), the whole page is
+one selectable block.
+
+This overlay is hidden from screen readers. Open **Text → Show text** for an accessible view
+of the same text.
 
 ## Where your books live
 

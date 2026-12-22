@@ -76,6 +76,9 @@ Do not load everything. Start here, then open only what the task needs.
     request. If a commit lands on local `main` and has not been pushed, move it onto a branch
     and reset local `main` to `origin/main`. See
     [`policies/commits-and-branches.md`](policies/commits-and-branches.md).
+14. **Caps are owner decisions.** Do not raise a file-size cap or an existing `allow=` marker
+    without asking the owner; split or extract first. See
+    [`policies/file-size-and-counts.md`](policies/file-size-and-counts.md).
 
 ## Agent tooling policy
 

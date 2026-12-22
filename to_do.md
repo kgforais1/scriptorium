@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-19
+Last reviewed: 2026-12-21
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -8,7 +8,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 ## Next Up (keep 3–5; pointers only — not full checklists)
 
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
-- [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) — merged in #82; manual checks in M1 follow-ups
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 - [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) — dock either pane bottom/left/right with the reader resizing; both open at once (draft; splitters deferred)
 - [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
@@ -23,7 +22,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 | [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) | draft | dock text and notes panes bottom/left/right with the reader resizing to the remaining space; both open at once; splitters deferred |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
-| [M2b search and text layer](plans/2026-12-19-m2b-search-text-layer.md) | draft | full-text search with jump/highlight plus the hidden selectable text layer; reads published text (`curator` > `ocr` > `pdf`) |
+| [Release and distribution](plans/2026-12-21-release-and-distribution.md) | draft | notarized universal macOS release, Windows MSIX + Microsoft Store, one tag-driven release workflow; needs owner approval |
 
 ## Unplanned / small
 
@@ -95,12 +94,27 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Less intrusive reader controls** — make UI elements such as the bottom slider bar less
   intrusive. Consider hiding them when the mouse is still or away from them, possibly as a user
   setting.
+- **Jump to a page by number** — type a page number in the reader and go straight there
+  (owner request 2026-12-21).
+- **Warmth setting** — let the reader set the page warmth in a settings menu. The lamplit
+  paper is quite warm, which also lowers text contrast; it may be part of why PDF text
+  looks fainter than the source. Owner request 2026-12-21; relates to the PDF fidelity note
+  in the [manual-pass assessment](assessments/2026-12-21-m2b-manual-pass.md).
+- **Reader search/text polish (M2b manual pass)** — brighter hit marks, faint marks for the
+  typed word on the current page, an option to search only the visible pages, a select-mode
+  cushion and a clearer toggle, a curator line-break option, a clearer single-PDF import, and
+  two suspected bugs (merge-next-line display, marks not restored after a cancelled peek).
+  See the [manual-pass assessment](assessments/2026-12-21-m2b-manual-pass.md).
+- **Search results placement** — the results dropdown covers the right-hand page once there
+  are more than a few hits. It is capped short for now; a docked right panel (like notes),
+  a top panel with the book resized, or a user-resizable dropdown are the candidates.
 
 ## Icebox
 
 Pointers only — promote via [`prompts/backlog-to-plans.md`](prompts/backlog-to-plans.md) or move to
 [`plans/deferred/`](plans/deferred/) when a real plan exists.
 
+- **Printed page-number extraction** — read the page numbers printed on the scans or PDFs and show them in brackets beside the app's page numbers (or under the scrubber), so navigation can use the book's own numbering. Needs OCR of the page margin plus a per-book mapping; later (owner request 2026-12-21).
 - **OCR language manager** — 14 bundled languages (37.8 MB), plus download or install more
   from Settings, per-book languages → [M2a plan](plans/2026-11-07-m2a-ocr-pipeline.md) follow-ups
 - **PaddleOCR spike** — score PaddleOCR mobile (ONNX) against Tesseract on the hard pages and

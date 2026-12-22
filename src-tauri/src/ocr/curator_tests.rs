@@ -980,3 +980,5 @@ mod boxes;
 mod ocr_revision;
 #[path = "curator_tests/repair.rs"]
 mod repair;
+#[path = "curator_tests/synthesis.rs"]
+mod synthesis;

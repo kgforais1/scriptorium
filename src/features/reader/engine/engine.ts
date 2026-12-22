@@ -3,7 +3,8 @@
 // owns the keyboard. See docs/adr/0001-flipbook-engine.md.
 
 import {
-  clearSlot, createGeometryBuffer, leafFace, writeLeafSlot, writeStackSlot,
+  clearSlot, createGeometryBuffer, createProfileBuffer, leafFace, writeLeafSlot, writeProfileSlot, writeStackSlot,
+  type GeometryFrame,
 } from "./corners";
 import { decodeRaw, type DecodedPage, type PageDecoder, type PageSource } from "./decode";
 import { browserDecoderEnv, createPageDecoder, type PageDecoderHandle } from "./decoderClient";
@@ -46,10 +47,11 @@ export type EngineOptions = {
    */
   onRecover?: (page: number | null) => void;
   /**
-   * Called with the projected page corners while a leaf moves and once when the book settles.
-   * The same buffer every time; copy what you keep. Layout in `corners.ts`.
+   * Called with the projected page corners and sampled resting profiles while a leaf moves and
+   * once when the book settles. The same buffers every time; copy what you keep. Layouts in
+   * `corners.ts`.
    */
-  onGeometry?: (buffer: Float32Array) => void;
+  onGeometry?: (frame: GeometryFrame) => void;
   /**
    * Page decoder. Defaults to the worker decoder, which falls back to main-thread decoding where
    * a worker cannot compose pages. Tests and tools pass their own. The caller owns a decoder it
@@ -105,6 +107,8 @@ export class FlipbookEngine implements FlipbookController {
   private scene: Scene;
   private fade: { lp: number; rp: number; el: number } | null = null;
   private readonly geometry = createGeometryBuffer();
+  private readonly profile = createProfileBuffer();
+  private readonly geometryFrame: GeometryFrame = { corners: this.geometry, profile: this.profile };
   private geometryDue = true;
   private lastEmit = "";
   private dirty = true;
@@ -392,8 +396,11 @@ export class FlipbookEngine implements FlipbookController {
     if (!ST || !this.opts.onGeometry) return;
     const [w, h] = this.renderer.bufferSize, t = { VP: this.renderer.viewProjection, w, h };
     const n = this.opts.pages.length, buf = this.geometry;
-    writeStackSlot(buf, 0, pageOfSlot(ST.lp, n) ?? -1, ST.L.prof, -1, this.book, t);
-    writeStackSlot(buf, 1, pageOfSlot(ST.rp, n) ?? -1, ST.R.prof, 1, this.book, t);
+    const lp = pageOfSlot(ST.lp, n) ?? -1, rp = pageOfSlot(ST.rp, n) ?? -1;
+    writeStackSlot(buf, 0, lp, ST.L.prof, -1, this.book, t);
+    writeStackSlot(buf, 1, rp, ST.R.prof, 1, this.book, t);
+    writeProfileSlot(this.profile, 0, lp, ST.L.prof, -1, this.book, t);
+    writeProfileSlot(this.profile, 1, rp, ST.R.prof, 1, this.book, t);
     const T = this.machine.turn;
     if (T) {
       const { back, slot } = leafFace(T.leaf, T.t);
@@ -402,7 +409,7 @@ export class FlipbookEngine implements FlipbookController {
       clearSlot(buf, 2);
     }
     this.geometryDue = false;
-    this.opts.onGeometry(buf);
+    this.opts.onGeometry(this.geometryFrame);
   }
 
   // ---------- input, resize, context loss ----------

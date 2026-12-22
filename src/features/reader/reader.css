@@ -32,6 +32,84 @@
   outline-offset: -4px;
 }
 
+/* Hidden text layer: transparent DOM text over the scan, for selection and copying. It sits
+   above the canvas and below the header, and ignores pointers unless select mode is on. */
+.reader__text-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.reader__text-layer[data-visible="true"] {
+  display: block;
+}
+
+.reader__text-layer-page {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Line wrappers exist only for DOM order and line breaks. They must stay static so they never
+   become a containing block that would re-interpret the spans' container coordinates. */
+.reader__text-layer-line {
+  position: static;
+  pointer-events: none;
+  unicode-bidi: plaintext;
+}
+
+.reader__text-layer-word,
+.reader__text-layer-run,
+.reader__text-layer-block,
+.reader__text-layer-fallback {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: transparent;
+  font-family: var(--sk-font-serif);
+  line-height: 1;
+  white-space: pre;
+  transform-origin: 0 0;
+}
+
+.reader__text-layer-word {
+  z-index: 2;
+}
+
+.reader__text-layer-run,
+.reader__text-layer-block {
+  z-index: 1;
+}
+
+.reader__text-layer-fallback {
+  z-index: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Marks are the only visible part: a translucent field behind the transparent glyphs. The
+   active hit stays clearly stronger than the others. */
+.reader__text-layer-word--mark {
+  background: color-mix(in srgb, var(--sk-color-search-mark) 27%, transparent);
+}
+
+.reader__text-layer-word--mark-other {
+  background: color-mix(in srgb, var(--sk-color-search-mark) 12%, transparent);
+}
+
+/* In select mode the page accepts selection, and text elements take pointer input. Wrappers
+   stay transparent to pointers so only real text affects turning. */
+.reader__text-layer[data-select="true"] .reader__text-layer-page {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 /* Header and bar are glass. They fade while a page turns and never sit on the gutter. */
 .reader__header {
   position: fixed;
@@ -76,6 +154,183 @@
   color: var(--sk-color-ink-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* Search: a field beside the page indicator with a results dropdown under it. */
+.reader__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.reader__search-icon {
+  position: absolute;
+  left: 9px;
+  display: inline-flex;
+  color: var(--sk-color-ink-muted);
+  pointer-events: none;
+}
+
+.reader__search-input {
+  box-sizing: border-box;
+  width: 150px;
+  height: 32px;
+  padding: 0 10px 0 30px;
+  border: 0;
+  border-radius: var(--sk-radius-control);
+  background: var(--sk-color-hairline);
+  color: var(--sk-color-ink);
+  font: 400 12px/1 var(--sk-font-sans);
+  transition:
+    width var(--sk-motion-panel) var(--sk-motion-ease),
+    background var(--sk-motion-fade) var(--sk-motion-ease);
+}
+
+.reader__search-input:focus {
+  width: min(240px, 30vw);
+  outline: 2px solid var(--sk-color-focus-ring);
+  outline-offset: -1px;
+}
+
+.reader__search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 7;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 90vw);
+  /* Short on purpose: it overlays the right-hand page. A docked panel is the real fix. */
+  max-height: min(38vh, 320px);
+  overflow: hidden;
+  padding: 6px;
+  border-radius: var(--sk-radius-bar);
+  background: var(--sk-color-glass);
+  backdrop-filter: blur(var(--sk-blur-bar)) saturate(var(--sk-saturate-bar));
+  -webkit-backdrop-filter: blur(var(--sk-blur-bar)) saturate(var(--sk-saturate-bar));
+  box-shadow:
+    inset 0 0 0 1px var(--sk-color-hairline),
+    0 14px 36px var(--sk-color-shadow);
+}
+
+.reader__search-summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+}
+
+.reader__search-count {
+  flex: 1;
+  font: 500 11px/1 var(--sk-font-sans);
+  color: var(--sk-color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.reader__search-step {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--sk-radius-control);
+  background: transparent;
+  color: var(--sk-color-ink-toggle);
+  font: 500 15px/1 var(--sk-font-sans);
+  cursor: pointer;
+}
+
+.reader__search-step:hover {
+  background: var(--sk-color-hairline);
+  color: var(--sk-color-ink);
+}
+
+.reader__search-step:focus-visible {
+  outline: 2px solid var(--sk-color-focus-ring);
+  outline-offset: 1px;
+}
+
+.reader__search-note,
+.reader__search-error {
+  margin: 0;
+  padding: 3px 8px;
+  font: 400 11.5px/1.4 var(--sk-font-sans);
+  color: var(--sk-color-ink-muted);
+}
+
+.reader__search-error {
+  color: var(--sk-color-error);
+}
+
+.reader__search-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.reader__search-hit {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--sk-radius-control);
+  background: transparent;
+  color: var(--sk-color-ink);
+  font: 400 12.5px/1.4 var(--sk-font-serif);
+  text-align: left;
+  cursor: pointer;
+}
+
+.reader__search-hit:hover,
+.reader__search-hit[aria-selected="true"] {
+  background: var(--sk-color-hairline);
+}
+
+.reader__search-hit[aria-selected="true"] {
+  box-shadow: inset 2px 0 0 var(--sk-color-accent);
+}
+
+.reader__search-hit:focus-visible {
+  outline: 2px solid var(--sk-color-focus-ring);
+  outline-offset: -2px;
+}
+
+.reader__search-page {
+  flex: none;
+  min-width: 2.5em;
+  font: 500 10.5px/1.4 var(--sk-font-sans);
+  color: var(--sk-color-ink-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.reader__search-snippet {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader__search-snippet mark {
+  background: color-mix(in srgb, var(--sk-color-accent) 30%, transparent);
+  color: inherit;
+}
+
+/* Visual-only text for live regions. */
+.reader__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .reader__bar {
@@ -348,6 +603,13 @@
 .reader__menu-item:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* A checked menu item shows its state at a glance; the accessible state is aria-checked. */
+.reader__menu-item[aria-checked="true"]::after {
+  content: "✓";
+  margin-left: 8px;
+  color: var(--sk-color-accent);
 }
 
 /* Text panel: read-only review surface with page tabs, OCR confidence highlighting, and busy state. */

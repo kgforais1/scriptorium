@@ -1,6 +1,6 @@
 # OCR engine
 
-Last reviewed: 2026-12-14
+Last reviewed: 2026-12-20
 
 Scriptorium bundles **Tesseract 5.5.4** with the `tessdata_fast` English model as its OCR
 engine. M2a Phase 3 adds it as a sidecar binary, so a crash on a bad page cannot take down the
@@ -182,6 +182,26 @@ precedence, and repair backups are documented in
   new-shape curator layers are kept; legacy index skips become `curator.skipped: true`. The
   cached invalid-page `Failed { afterRunId: None }` is cleared, a current salvaged OCR layer
   rebuilds as `Done`, and a missing or stale layer as `Pending`.
+
+## Search and the hidden text layer
+
+M2b adds full-text search and a selectable text overlay; the design and decisions are in
+[M2b search and text layer](../plans/archive/completed/2026-12-19-m2b-search-text-layer.md).
+
+- Both read the **published** layer: the first layer in `curator`, `ocr`, `pdf` order with a
+  string `text` (`published_text` in `src-tauri/src/ocr/store.rs`). A curator correction is
+  what search finds and what the overlay offers.
+- The search index is in memory, per app session, keyed by canonical package root. Matching
+  is literal substring on NFKC + case-folded text (not regex, not fuzzy), with line-break
+  hyphen rejoin, soft-hyphen removal, and CJK space removal. Known limits: no Arabic
+  alef/hamza folding or diacritic/tatweel stripping; the reverse hyphenation case does not
+  match; Tesseract word segments are the mark granularity.
+- Page reads go through one size-capped helper (64 MB), so a pathological page can never
+  hold a whole oversized file. Per-book budgets (8M normalized chars and 1.5M word records)
+  bound retained memory; `indexTruncated`/`indexedPages` report the coverage when they bind.
+- The overlay is `aria-hidden` and pointer-transparent unless **Select text** is on; the
+  text panel remains the accessible view. Marks are applied only when the hit's page
+  revision matches the freshly loaded layer, so stale marks cannot show after a text change.
 
 ## Single-page dev tool
 

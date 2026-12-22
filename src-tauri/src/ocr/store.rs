@@ -5,7 +5,14 @@
 //! `docs/ocr.v1.schema.json` first. A page file that cannot be parsed and validated is never
 //! rewritten, so a damaged file that still holds curator text survives as it is.
 
+mod capped;
+
+#[cfg(test)]
+pub(crate) use capped::PAGE_READ_MAX_BYTES;
+pub(crate) use capped::{read_page_capped, CappedPage, CappedReadError};
+
 use super::engine::{normalise, EngineId, PageOcr, StoredLine};
+use super::published::winning_layer;
 use crate::book_format::BookMeta;
 use crate::library::create::numbered;
 use crate::library::{io_error, now_rfc3339, write_atomic_io, BookError};
@@ -94,31 +101,35 @@ pub(crate) fn read_page(path: &Path) -> Result<PageRead, BookError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(PageRead::Missing),
         Err(e) => return Err(io_error(path, &e)),
     };
+    Ok(parse_page(bytes))
+}
+
+/// Parse and validate page bytes. [`read_page`] and [`read_page_capped`] share this so the
+/// uncapped panel path and the capped search path accept exactly the same files.
+fn parse_page(bytes: Vec<u8>) -> PageRead {
     let text = match String::from_utf8(bytes) {
         Ok(t) => t,
-        Err(e) => return Ok(PageRead::Invalid(format!("not UTF-8 text ({e})"))),
+        Err(e) => return PageRead::Invalid(format!("not UTF-8 text ({e})")),
     };
     let value: Value = match serde_json::from_str(&text) {
         Ok(v) => v,
-        Err(e) => return Ok(PageRead::Invalid(format!("not JSON ({e})"))),
+        Err(e) => return PageRead::Invalid(format!("not JSON ({e})")),
     };
     if value.get("layers").is_some() {
-        return Ok(match validate_v1(&value) {
+        return match validate_v1(&value) {
             Ok(()) => PageRead::Valid(value),
             Err(e) => PageRead::Invalid(format!("fails the ocr v1 schema: {e}")),
-        });
+        };
     }
     if value.get("source").is_some() && validate_v0(&value).is_ok() {
-        return Ok(PageRead::Valid(
+        return PageRead::Valid(
             json!({ "schema": 1, "layers": { "pdf": { "text": value["text"] } } }),
-        ));
+        );
     }
     let reason = validate_v1(&value)
         .err()
         .unwrap_or_else(|| "it is a v1 index or forced file, not a page".into());
-    Ok(PageRead::Invalid(format!(
-        "is neither a v0 nor a v1 page file: {reason}"
-    )))
+    PageRead::Invalid(format!("is neither a v0 nor a v1 page file: {reason}"))
 }
 
 /// The `ocr` layer of a page file.
@@ -166,11 +177,11 @@ pub(crate) fn ocr_layer(page: &Value) -> Option<OcrLayer> {
 
 /// The published text of a page: the first layer present in the order `curator`, `ocr`,
 /// `pdf`. A `curator` layer counts once it has a string `text`, since M2c sets its shape.
+///
+/// This stays string-only: [`super::published::published_layer`] resolves the same winner's
+/// lines and boxes, and `count_text_pages` must not parse them.
 pub(crate) fn published_text(page: &Value) -> Option<&str> {
-    let layers = page.get("layers")?;
-    ["curator", "ocr", "pdf"]
-        .iter()
-        .find_map(|name| layers.get(name)?.get("text")?.as_str())
+    winning_layer(page).and_then(|(_, layer)| layer.get("text").and_then(Value::as_str))
 }
 
 /// What happened to an OCR write.

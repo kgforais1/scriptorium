@@ -1,20 +1,23 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import lamplitRaw from "../../../design/skins/lamplit/scene.json";
 import type { BookView } from "../../lib/bookTypes";
-import { parseScene, spreadCount, spreadOfPage, type EngineChange, type Scene } from "./engine";
-import { canvasLabel, pageIndicator, pageRange } from "./labels";
+import { parseScene, pagesOfSpread, spreadCount, spreadOfPage, type EngineChange, type Scene } from "./engine";
+import { canvasLabel, pageIndicator, pageLabel, pageRange } from "./labels";
 import { NotesPanel } from "./NotesPanel";
 import { ReaderBar } from "./ReaderBar";
 import { ReaderHeader } from "./ReaderHeader";
 import { ReaderStatus } from "./ReaderStatus";
+import { TextLayer } from "./TextLayer";
 import { TextPanel } from "./TextPanel";
 import { useBookSession } from "./useBookSession";
 import { useEngine } from "./useEngine";
+import { useGeometryFrame } from "./useGeometryFrame";
 import { useOcrStatus } from "./useOcrStatus";
 import { usePageNotes } from "./usePageNotes";
 import { useEscape, usePageKeys } from "./useReaderKeys";
 import { useReducedMotion } from "./useReducedMotion";
 import { useReaderPanels } from "./useReaderPanels";
+import { useSearch } from "./useSearch";
 import "./reader.css";
 
 type Props = {
@@ -24,6 +27,16 @@ type Props = {
   /** The scene to draw. Defaults to the lamplit scene. */
   scene?: Scene;
 };
+
+/** The spread the engine has settled on, or the opening one before the first change. */
+function settledSpread(change: EngineChange | null, opened: number): number {
+  return change?.spread ?? opened;
+}
+
+/** The spread on show, including a scrubber hold while a jump runs. */
+function shownSpread(scrub: number | null, settled: number): number {
+  return scrub ?? settled;
+}
 
 /**
  * The reader: the flipbook canvas with its chrome. Give it a `key` per book. It saves the first
@@ -36,22 +49,12 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
   const reduced = useReducedMotion();
   const [change, setChange] = useState<EngineChange | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
-  const {
-    notesOpen,
-    textSettings,
-    anyOpen,
-    closeNotes,
-    closeText,
-    closePanels,
-    showText,
-    toggleNotes,
-    updateTextSettings,
-  } = useReaderPanels(book.root, book.id);
   const session = useBookSession(book.root, openedSpread, onClose);
   const { save } = session;
   const notes = usePageNotes(pageCount, openedSpread, change);
   const { spreadChanged } = notes;
   const ocr = useOcrStatus(book.root);
+  const geometry = useGeometryFrame();
 
   const onChange = useCallback(
     (next: EngineChange) => {
@@ -71,12 +74,50 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
     onChange,
     onPageError: notes.pageFailed,
     onRecover: notes.recovered,
+    onGeometry: geometry.onGeometry,
   });
 
+  // A hit activated while the engine still decodes is replayed once it is ready, not lost.
+  const pendingJump = useRef<number | null>(null);
+  const jumpToPage = useCallback(
+    (page: number) => {
+      const controller = controllerRef.current;
+      if (controller) {
+        controller.goTo(spreadOfPage(page));
+      } else {
+        pendingJump.current = page;
+      }
+    },
+    [controllerRef],
+  );
+  useEffect(() => {
+    if (status !== "ready" || pendingJump.current === null) return;
+    const page = pendingJump.current;
+    pendingJump.current = null;
+    controllerRef.current?.goTo(spreadOfPage(page));
+  }, [controllerRef, status]);
+  const search = useSearch(book.root, jumpToPage);
+  const {
+    notesOpen,
+    textSettings,
+    anyOpen,
+    closeNotes,
+    closeText,
+    closePanels,
+    showText,
+    toggleNotes,
+    updateTextSettings,
+  } = useReaderPanels(book.root, book.id, search);
+
   const spreads = change?.spreads ?? spreadCount(pageCount);
-  const shown = scrub ?? change?.spread ?? openedSpread;
+  const settled = settledSpread(change, openedSpread);
+  const shown = shownSpread(scrub, settled);
   const ready = status === "ready" && change !== null;
   const turning = change?.turning ?? false;
+  const labelForPage = useCallback(
+    (page: number) => pageLabel(book.pages[page]?.pageLabel, page),
+    [book.pages],
+  );
 
   usePageKeys(controllerRef, spreads);
   useEscape(anyOpen, closePanels);
@@ -97,17 +138,34 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
           className="reader__canvas"
           data-ready={ready}
           tabIndex={0}
-          aria-label={canvasLabel(change?.spread ?? openedSpread, pageCount)}
+          aria-label={canvasLabel(settled, pageCount)}
         />
       )}
+      <TextLayer
+        book={book}
+        canvasRef={canvasRef}
+        geometry={geometry}
+        pages={pagesOfSpread(settled, pageCount)}
+        ready={ready}
+        turning={turning}
+        selectText={textSettings.selectText}
+        marks={search.marks}
+      />
       <ReaderStatus empty={pageCount === 0} loading={status === "loading"} error={status === "error" ? error : null} />
       <ReaderHeader
         title={book.title}
         indicator={indicator}
+        search={search}
+        labelForPage={labelForPage}
+        pageCount={pageCount}
         closing={session.closing}
         onClose={() => void session.close()}
         ocr={ocr.view}
         ocrError={ocr.error}
+        selectText={textSettings.selectText}
+        onToggleSelectText={() =>
+          updateTextSettings({ selectText: !textSettings.selectText })
+        }
         onShowText={showText}
         onRerun={ocr.rerun}
         onStop={ocr.stop}

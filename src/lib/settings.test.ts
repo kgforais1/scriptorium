@@ -23,6 +23,7 @@ describe("text settings", () => {
     expect(DEFAULT_THRESHOLD).toBeCloseTo(0.9313, 4);
     expect(DEFAULT_TEXT_SETTINGS).toMatchObject({
       open: false,
+      selectText: false,
       highlight: false,
       view: "published",
     });
@@ -63,9 +64,15 @@ describe("text settings", () => {
     expect(loadTextSettings("/srv/A/B", "one", store)).toEqual(DEFAULT_TEXT_SETTINGS);
   });
 
-  it("round-trips threshold and view", () => {
+  it("round-trips threshold, view, and the select-text toggle", () => {
     const store = memoryStorage();
-    const settings = { open: true, highlight: true, threshold: 0.75, view: "ocr" as const };
+    const settings = {
+      open: true,
+      selectText: true,
+      highlight: true,
+      threshold: 0.75,
+      view: "ocr" as const,
+    };
     saveTextSettings("/r", "b", settings, store);
     expect(loadTextSettings("/r", "b", store)).toEqual(settings);
   });

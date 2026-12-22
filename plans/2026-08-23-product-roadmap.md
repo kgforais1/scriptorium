@@ -116,8 +116,8 @@ and M2d page export with embedded text.
       overwrites curator corrections
 - [ ] Store per-page OCR: plain text + word/line `bbox` JSON (one JSON per page under `ocr/`,
       per the layout M1 reserves in `docs/book-format.md`)
-- [ ] Full-text search UI; jump to page/highlight hit
-- [ ] Hidden text layer aligned to every scan, whatever its image format (select + copy +
+- [x] Full-text search UI; jump to page/highlight hit (M2b)
+- [x] Hidden text layer aligned to every scan, whatever its image format (select + copy +
       search), not only PDFs with an embedded text layer. The book is a WebGL canvas, so the layer
       is a DOM overlay placed from the engine's projected page geometry; boxes are stored in
       normalized page coordinates (0–1)

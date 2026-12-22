@@ -5,19 +5,27 @@ import {
   type TextSettings,
 } from "../../lib/settings";
 
-/** The reader's side-panel state: notes and the text panel's persisted settings. */
+/** The search results, so the reader's Escape order can close them before the panels. */
+export interface SearchSurface {
+  /** Whether the results are open. */
+  open: boolean;
+  /** Close the results. */
+  close: () => void;
+}
+
+/** The reader's side-panel state: notes, the text panel's persisted settings, and search. */
 export interface ReaderPanels {
   /** Whether the notes panel is open. */
   notesOpen: boolean;
   /** The text panel's persisted settings. */
   textSettings: TextSettings;
-  /** Whether either side panel is open. */
+  /** Whether the search results or either side panel is open. */
   anyOpen: boolean;
   /** Close the notes panel. */
   closeNotes: () => void;
   /** Close the text panel. */
   closeText: () => void;
-  /** Close both side panels. */
+  /** Close one open surface, in order: search results, notes, then the text panel. */
   closePanels: () => void;
   /** Open the text panel and close notes. */
   showText: () => void;
@@ -29,12 +37,18 @@ export interface ReaderPanels {
 
 /**
  * Keeps the reader's notes and text panel states and persists the text settings per package.
+ * It also folds the search results into the Escape order, so one press closes one surface.
  *
  * @param root - The book's canonical root.
  * @param bookId - The book id.
+ * @param search - The search results surface.
  * @returns The panel state and actions.
  */
-export function useReaderPanels(root: string, bookId: string): ReaderPanels {
+export function useReaderPanels(
+  root: string,
+  bookId: string,
+  search: SearchSurface,
+): ReaderPanels {
   const [notesOpen, setNotesOpen] = useState(false);
   const [textSettings, setTextSettings] = useState<TextSettings>(() =>
     loadTextSettings(root, bookId),
@@ -50,10 +64,16 @@ export function useReaderPanels(root: string, bookId: string): ReaderPanels {
     () => updateTextSettings({ open: false }),
     [updateTextSettings],
   );
+  const { open: searchOpen, close: closeSearch } = search;
   const closePanels = useCallback(() => {
-    setNotesOpen(false);
-    updateTextSettings({ open: false });
-  }, [updateTextSettings]);
+    if (searchOpen) {
+      closeSearch();
+    } else if (notesOpen) {
+      setNotesOpen(false);
+    } else if (textSettings.open) {
+      updateTextSettings({ open: false });
+    }
+  }, [closeSearch, notesOpen, searchOpen, textSettings.open, updateTextSettings]);
   const showText = useCallback(() => {
     setNotesOpen(false);
     updateTextSettings({ open: true });
@@ -65,7 +85,7 @@ export function useReaderPanels(root: string, bookId: string): ReaderPanels {
   return {
     notesOpen,
     textSettings,
-    anyOpen: notesOpen || textSettings.open,
+    anyOpen: searchOpen || notesOpen || textSettings.open,
     closeNotes,
     closeText,
     closePanels,

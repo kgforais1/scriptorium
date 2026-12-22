@@ -53,6 +53,17 @@ export function pageToSave(savedSpread: number, spread: number): number | null {
 }
 
 /**
+ * The label for one page in search results.
+ *
+ * @param label - The page's `pageLabel` from the book metadata, when it has one.
+ * @param page - The zero-based page index.
+ * @returns The printed label, or the one-based page number when there is none.
+ */
+export function pageLabel(label: string | null | undefined, page: number): string {
+  return label !== null && label !== undefined && label !== "" ? label : String(page + 1);
+}
+
+/**
  * The note for pages of the open spread that failed to load.
  *
  * @param failed - The zero-based scan indexes that failed, over the whole book.

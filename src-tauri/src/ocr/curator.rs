@@ -4,7 +4,7 @@
 //! "curator-v1"`; an object without the marker is the open legacy shape M2a allowed. This module
 //! computes word boxes from source references in the request, never from a text diff, and keeps
 //! the lock and command layers outside so the pure mutations can be tested directly.
-// policy:file-size allow=840 reason=curator wire types, revision rules, and mutations share one contract; the two reviewed-transcript identity fields and the effective-state snapshot share it too
+// policy:file-size allow=900 reason=curator wire types, revision rules, mutations, and the bounded text synthesis used by search and the text layer share one contract; the two reviewed-transcript identity fields and the effective-state snapshot share it too
 
 use super::store::{ocr_layer, read_page, write_json, PageRead};
 use crate::library::{now_rfc3339, BookError};
@@ -370,32 +370,72 @@ pub(crate) fn invalid_revision(path: &Path) -> Result<String, CuratorError> {
     }
 }
 
+/// Most lines and words one text-only layer may synthesise. The page read cap bounds bytes,
+/// not expansion: a file of millions of newlines would otherwise cost far more than its size.
+/// The word limit matches the search index's per-book record budget, so a page the index
+/// could hold is not dropped here; past either limit the layer keeps its text but no lines.
+const SYNTHESIS_LINE_LIMIT: usize = 500_000;
+const SYNTHESIS_WORD_LIMIT: usize = 1_500_000;
+
+/// One editor line from one line of text. Boxes are null.
+fn synthesised_line(line: &str) -> CuratorLine {
+    let words: Vec<CuratorWord> = line
+        .split_whitespace()
+        .map(|word| CuratorWord {
+            text: word.to_string(),
+            bbox: None,
+        })
+        .collect();
+    let text = words
+        .iter()
+        .map(|word| word.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    CuratorLine {
+        text,
+        bbox: None,
+        words,
+    }
+}
+
 /// Synthesize editor lines for a legacy string text. Boxes are null.
 pub(crate) fn synthesised_lines(text: &str) -> Vec<CuratorLine> {
     if text.is_empty() {
         return Vec::new();
     }
-    text.split('\n')
-        .map(|line| {
-            let words: Vec<CuratorWord> = line
-                .split_whitespace()
-                .map(|word| CuratorWord {
-                    text: word.to_string(),
-                    bbox: None,
-                })
-                .collect();
-            let text = words
-                .iter()
-                .map(|word| word.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
-            CuratorLine {
-                text,
-                bbox: None,
-                words,
-            }
-        })
-        .collect()
+    text.split('\n').map(synthesised_line).collect()
+}
+
+/// Like [`synthesised_lines`], but `None` when the text expands past the limits. Callers that
+/// treat a page as untrusted (search and the text layer) use this rather than trust its size.
+pub(crate) fn synthesised_lines_within(text: &str) -> Option<Vec<CuratorLine>> {
+    synthesised_lines_bounded(text, SYNTHESIS_LINE_LIMIT, SYNTHESIS_WORD_LIMIT)
+}
+
+/// The bounded synthesis with explicit limits, so both boundaries are testable cheaply.
+pub(crate) fn synthesised_lines_bounded(
+    text: &str,
+    line_limit: usize,
+    word_limit: usize,
+) -> Option<Vec<CuratorLine>> {
+    if text.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut lines = Vec::new();
+    let mut words = 0usize;
+    for line in text.split('\n') {
+        if lines.len() >= line_limit {
+            return None;
+        }
+        // Count before building: one pathological line must not allocate past the limit.
+        let line_words = line.split_whitespace().count();
+        if words + line_words > word_limit {
+            return None;
+        }
+        words += line_words;
+        lines.push(synthesised_line(line));
+    }
+    Some(lines)
 }
 
 /// Legacy curator text, when the open-shape object has a string `text`.

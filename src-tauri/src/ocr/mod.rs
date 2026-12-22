@@ -16,6 +16,10 @@ pub(crate) mod input;
 mod input_tests;
 // Phase 4 Chunk 5's `ocr_status` is the consumer.
 pub(crate) mod job;
+// M2b's search and text layer read the published layer.
+pub(crate) mod published;
+// M2b's search index and text layer share the capped page read.
+pub(crate) mod search;
 pub(crate) mod store;
 // Phase 4's job is the consumer.
 pub(crate) mod tesseract;

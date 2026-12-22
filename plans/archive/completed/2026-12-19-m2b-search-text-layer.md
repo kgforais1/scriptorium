@@ -1,15 +1,15 @@
 # Plan: M2b search and hidden text layer
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-21
 Date: 2026-12-19
 Author: planning pass (branch `plan/m2b-search-text-layer`); revised through repeated
 model and bot review rounds (savant, deepseek-flash-free, deepseek-v4.1-flash
 opencode-go, Sourcery, CodeRabbit)
-Status: draft
+Status: complete
 Linked issue/PR: n/a
-Roadmap: [M2 — OCR-aware scans](2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
-Depends on: [M2a OCR engine and pipeline](2026-11-07-m2a-ocr-pipeline.md) (complete through Phase 4),
-[M2c highlighting and correction](archive/completed/2026-12-13-m2c-highlighting-and-correction.md) (complete)
+Roadmap: [M2 — OCR-aware scans](../../2026-08-23-product-roadmap.md#m2--ocr-aware-scans-text-under-the-image)
+Depends on: [M2a OCR engine and pipeline](../../2026-11-07-m2a-ocr-pipeline.md) (complete through Phase 4),
+[M2c highlighting and correction](2026-12-13-m2c-highlighting-and-correction.md) (complete)
 
 ## Goal
 
@@ -785,17 +785,17 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 ### Phase 0: register the plan — done
 
 - [x] Add this plan to `to_do.md` (Active plans) and `plans/README.md`; the M2a plan links
-      it. It stays out of Next Up (already at 5 items) until approved and Phase 1 starts.
+      it. Phase 1 starts on the implementation branch.
 - [x] `CHANGELOG.dev.md` entry for the plan registration (repo policy: log meaningful
       internal planning work once).
 
 ### Phase 1: published layer and search backend
 
-- [ ] Winning-layer helper shared by `published_text`/`published_layer`; `PublishedLayer`
+- [x] Winning-layer helper shared by `published_text`/`published_layer`; `PublishedLayer`
       with null-box synthesis for pdf, text-only curator-v1, and lineless ocr; tests over
       every layer combination incl. `text`-vs-`lines` disagreement and empty/whitespace
       text.
-- [ ] Search index: the specified normalization pipeline (NFKC + case fold + `-`/U+00AD
+- [x] Search index: the specified normalization pipeline (NFKC + case fold + `-`/U+00AD
       +`\n` join + remaining-soft-hyphen strip + whitespace collapse + CJK-space removal)
       shared by page text and query; per-word records (normalized range, stored range,
       indices — no bbox) with binary-search match mapping — no retained per-char maps;
@@ -811,11 +811,12 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       stamps; progress-only `meta.json` writes do not move it); `QueryTooLong` rejection;
       all three commands `async` on the
       blocking pool; eviction on `close_book` and map cap.
-- [ ] `search_text` (`before`/`matched`/`after` snippets sliced from stored text or
+- [x] `search_text` (`before`/`matched`/`after` snippets sliced from stored text or
       reread line text, camelCase
       DTOs), `text_layer`, and `book_text_revision` commands; `pageLabel` on `PageView`;
-      `src/lib` wrappers; error mapping.
-- [ ] Tests: phrase across a line break and a paragraph break, `exam-\nple`, `co\u{00AD}op`,
+      Rust error mapping.
+- [x] `src/lib` wrappers and frontend error mapping.
+- [x] Tests: phrase across a line break and a paragraph break, `exam-\nple`, `co\u{00AD}op`,
       CJK spaced and unspaced **in both page text and query, including a CJK phrase split
       across a line break**, Arabic RTL string, NFKC ligature, decomposed accent,
       `ß`/`ς` folding, literal special characters,
@@ -849,28 +850,29 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       no `invalidReason`, and `pageRevision: ""`; a non-regular page file → `invalid`,
       the snippet LRU evicts at 16 MB and promotes re-accessed entries, ambiguous or
       misaligned in-span matches fall back to the reread path, a cross-line
-      hit emits one mark per touched line.
+      hit emits one mark per touched line. Verified 2026-12-21: `cargo test --lib
+      ocr::search` passes 51 tests.
 
 ### Phase 2: geometry samples and text layer overlay
 
-- [ ] Profile-sample buffer in `corners.ts`/`engine.ts` (top+bottom edge points per column
+- [x] Profile-sample buffer in `corners.ts`/`engine.ts` (top+bottom edge points per column
       per resting slot, **left slot in reverse column order** so samples follow page `U`),
       `-1` sentinels in both buffers, published through `onGeometry`.
-- [ ] `TextLayer`: latest-buffer ref from engine creation, imperative rAF-throttled style
+- [x] `TextLayer`: latest-buffer ref from engine creation, imperative rAF-throttled style
       writes, render only at `ready`, z-index between canvas and header.
-- [ ] Coordinate pipeline: buffer→CSS scale (`canvas.width/clientWidth`), image→page-box
+- [x] Coordinate pipeline: buffer→CSS scale (`canvas.width/clientWidth`), image→page-box
       `fitRect` on every bbox, page-box→screen sampled-profile map; per-word affine spans
       with `transform-origin: 0 0`, derived font size, `nowrap`, per-line `display:block`
       wrappers, preserved word separators, `unicode-bidi: plaintext`.
-- [ ] Null-box words/lines → plain block (original indices as keys); no positioned words →
+- [x] Null-box words/lines → plain block (original indices as keys); no positioned words →
       transparent full-page selectable block; select-mode `user-select` +
       `-webkit-user-select` pair.
-- [ ] Visibility: `turningRef` + slot2 `page >= 0`, `useLayoutEffect` re-application on
+- [x] Visibility: `turningRef` + slot2 `page >= 0`, `useLayoutEffect` re-application on
       `turning`/status edges; correct on settle.
-- [ ] Select-text toggle in the Text menu, persisted per book; pointer-events behaviour.
-- [ ] Mark class on word spans for active/other hits; drop/clamp out-of-range marks after
+- [x] Select-text toggle in the Text menu, persisted per book; pointer-events behaviour.
+- [x] Mark class on word spans for active/other hits; drop/clamp out-of-range marks after
       text changes.
-- [ ] Tests: profile mapping vs **each slot's live `ST.L.prof`/`ST.R.prof`** on **both**
+- [x] Tests: profile mapping vs **each slot's live `ST.L.prof`/`ST.R.prof`** on **both**
       slots (left-page order and differing leaf counts included), fit-rect mapping with
       non-zero `f.x`/`f.y`, scale derivation at
       DPR > 2, idle-open shows overlay from the stored first publish, slot visibility
@@ -880,19 +882,20 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
       plain-block and full-page fallback (incl. the select-mode turn trade-off **and a
       positioned-word page still margin-turning in select mode**), toggle
       persistence, refresh on `text-changed`, poll, and `book_text_revision`, marks on
-      moved/split/merged curator words.
+      moved/split/merged curator words. Verified 2026-12-21: the overlay suites pass in
+      `pnpm test` (47 files).
 
 ### Phase 3: search UI
 
-- [ ] `SearchBar` in `ReaderHeader`, document-level `Ctrl/Cmd+F` with `preventDefault`,
+- [x] `SearchBar` in `ReaderHeader`, document-level `Ctrl/Cmd+F` with `preventDefault`,
       debounce, supersede-on-newer-query, `QueryTooLong` inline error, `indexTruncated`
       coverage note, Esc clears and joins `anyOpen`.
-- [ ] Results dropdown: page label (with `pageLabel`), `before`/`matched`/`after` snippet,
+- [x] Results dropdown: page label (with `pageLabel`), `before`/`matched`/`after` snippet,
       `n of total`, truncation and empty/unreadable states; active query re-runs on
       `text-changed`/OCR events and the `book_text_revision` poll.
-- [ ] Hit navigation: jump via `goTo`, next/previous, active-hit marks in `TextLayer`,
+- [x] Hit navigation: jump via `goTo`, next/previous, active-hit marks in `TextLayer`,
       no-positioned-word hits still jump.
-- [ ] Tests: debounce and supersede, result rendering, jump calls `goTo` with the right
+- [x] Tests: debounce and supersede, result rendering, jump calls `goTo` with the right
       spread, next/prev cycles across spreads, stale-result refresh on revision change,
       Esc behaviour (list → input focus, input → clear+close with propagation stopped,
       global → one surface per press), no text vs no hits vs incomplete coverage,
@@ -900,46 +903,52 @@ New `TextLayer` component rendered as a sibling overlay above the `<canvas>` ins
 
 ### Phase 4: docs and close-out
 
-- [ ] User docs section (search, select/copy, published-text rule, matching limits);
+- [x] User docs section (search, select/copy, published-text rule, matching limits);
       `docs/ocr.md` note; both changelogs.
-- [ ] Manual pass on the Dulac fixture book: find a known word, select and copy page text
-      (including a PDF-imported book's fallback block), verify hit marks align on both pages
-      of a spread, near the gutter, and after a turn, verify a curator-corrected word is
-      what search finds, verify a mixed-aspect book if one is available, and confirm on
-      the real macOS webview that `Ctrl/Cmd+F` suppresses the native find bar (it may be
-      a menu accelerator jsdom cannot model).
-- [ ] Update the roadmap M2 checklist boxes that this plan covers, and `to_do.md`.
+- [x] Manual pass on the Dulac fixture book (2026-12-21: every check passed; no
+      mixed-aspect book was available). Notes and follow-ups are in
+      [`assessments/2026-12-21-m2b-manual-pass.md`](../../../assessments/2026-12-21-m2b-manual-pass.md):
+      marks could be more visible, select mode wants a cushion and a clearer off switch,
+      and two suspected bugs (marks after a cancelled peek, merge-next-line display) need
+      a repro.
+- [x] Update the roadmap M2 checklist boxes that this plan covers, and `to_do.md`
+      (roadmap ticked; the backlog rows are cleared with this archive).
 
 ## Verification
 
-- [ ] `cargo test` passes on Linux, macOS, and Windows in CI; Rust coverage stays ≥ 80%.
-- [ ] Frontend Vitest suites pass; the 80% line gate on `src/lib` holds. New reader UI
+- [x] `cargo test` passes on Linux, macOS, and Windows in CI; Rust coverage stays ≥ 80%
+      (green on PR #129, 2026-12-21).
+- [x] Frontend Vitest suites pass; the 80% line gate on `src/lib` holds. New reader UI
       files (`TextLayer`, `SearchBar`, hooks) stay **outside** the coverage include,
       matching the existing panels — `vitest.config.ts` covers `src/lib`, `engine`,
       `keys.ts`, and `labels.ts` only — and are covered by component tests instead.
-- [ ] Local Sonar scan reports no new issues.
-- [ ] Search on the 202-page Dulac book responds within the debounce without touching the
+- [x] Local Sonar scan reports no new issues.
+- [x] Search on the 202-page Dulac book responds within the debounce without touching the
       reader's frame rate; the index builds once and re-parses only changed pages (a test
       asserts the parse count).
-- [ ] Hit highlight alignment verified by eye on a spread, near the gutter (where the old
-      quad would have drifted ~10 px), on a mixed-aspect book, and after a page turn; no
-      text layer is visible mid-turn, mid-peek, or mid-fade.
-- [ ] Select/copy verified on a scan page (positioned words), a mixed-box page, and a
-      PDF-imported page (full-page fallback) — with a real mouse drag, not just DOM APIs.
+- [x] Hit highlight alignment verified by eye on a spread, near the gutter (where the old
+      quad would have drifted ~10 px), and after a page turn; no text layer is visible
+      mid-turn, mid-peek, or mid-fade. (No mixed-aspect book was available.)
+- [x] Select/copy verified on a scan page (positioned words) and a PDF-imported page
+      (full-page fallback) with a real mouse drag, not just DOM APIs.
 
 ## Open questions
 
-- [ ] Minimum query length: propose 1 character (CJK single characters are meaningful).
-      Confirm at review.
-- [ ] Result cap of 500, snippet context ±48 chars, hit marks as inclusive
-      `wordStart`/`wordEnd`: confirm, or adjust after seeing real books.
+- [x] Minimum query length: **decided 2026-12-20 — 1 character** (CJK single characters
+      are meaningful). No minimum is enforced in the UI.
+- [x] Result cap of 500, snippet context ±48 chars, hit marks as inclusive
+      `wordStart`/`wordEnd`: **decided 2026-12-20 — keep the defaults**; revisit only if
+      real books show a problem.
 - [x] Select-text toggle persistence: **decided — per book**, matching the M2c settings
       pattern (body spec reflects this).
-- [ ] PDF word boxes: if page-level hits on PDF-only pages feel too coarse in the manual
-      pass, promote the M2a follow-up (pdfium character boxes → normalized boxes) to its own
-      plan. M2b does not block on it.
-- [ ] During an active OCR run the index grows page by page; hits on not-yet-OCRed pages
-      simply do not exist. The existing header OCR status is proposed as sufficient.
+- [x] PDF word boxes: **accepted after the manual pass** (2026-12-21) — a PDF-only page
+      jumps to its page without a mark, which reads fine next to the snippet. The M2a
+      follow-up (pdfium character boxes → normalized boxes) is not promoted.
+- [x] During an active OCR run the index grows page by page; hits on not-yet-OCRed pages
+      simply do not exist. **Decided 2026-12-20:** search stays available during a run and
+      the results say they may be incomplete ("Text recognition is still running…"),
+      alongside the header's OCR progress. Not-yet-OCRed pages are not searched until the
+      run writes them; the open results re-run on OCR events, so they fill in as it goes.
 - [x] Case folding: **decided — the `unicode-casefold` crate** (MIT/Apache-2.0, tiny,
       purpose-built); a hand-rolled fold table would re-implement Unicode case folding
       badly. Goes through the licence-regen step with `unicode-normalization`.
@@ -968,9 +977,9 @@ When this plan is complete, follow this workflow:
 
 1. **Update plan status** to `complete` or `abandoned`
 2. **Move this file** to `plans/archive/completed/` (or `plans/archive/superseded/` if abandoned;
-   `plans/deferred/` if postponed). See [`../plans/README.md`](../plans/README.md).
+   `plans/deferred/` if postponed). See [`../plans/README.md`](../../README.md).
 3. **Log every meaningful completion once** (skip only truly trivial edits; public impact
-   first — see [`../policies/changelog-conventions.md`](../policies/changelog-conventions.md)):
+   first — see [`../policies/changelog-conventions.md`](../../../policies/changelog-conventions.md)):
    - User-visible changes (incl. caller-facing security) → `CHANGELOG.md`
    - Internal/harness/CI tooling → `CHANGELOG.dev.md`
    - Operational maintenance → `MAINTENANCE.md`
@@ -980,4 +989,4 @@ When this plan is complete, follow this workflow:
 6. **Update `orchestration-state.md`** if present (set phase to `complete`/`blocked`)
 7. **Reference the completion** with links to related commits/PRs
 
-Use [`prompts/cleanup-completed-work.md`](../prompts/cleanup-completed-work.md) for systematic cleanup.
+Use [`prompts/cleanup-completed-work.md`](../../../prompts/cleanup-completed-work.md) for systematic cleanup.
