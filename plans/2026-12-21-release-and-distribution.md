@@ -56,9 +56,12 @@ Ship Scriptorium as a real release on both desktop platforms instead of a hand-b
 
 1. **Sign with Developer ID Application** (not ad-hoc). Tauri signs the app and nested code
    (the `scriptorium-tesseract` sidecar, `libpdfium.dylib`, and any framework) with the
-   configured identity. Enable the hardened runtime and keep the existing
+   configured identity. Enable the hardened runtime and shrink the existing
    `src-tauri/Entitlements.plist` (already wired through
-   `src-tauri/tauri.macos.conf.json`) minimal; add `macOS.hardenedRuntime` where the macOS
+   `src-tauri/tauri.macos.conf.json`): remove
+   `com.apple.security.cs.disable-library-validation`, whose own comment says it only covers
+   ad-hoc signing and should go once the bundle has a Developer ID (keep it only if
+   notarization proves it still needed). Add `macOS.hardenedRuntime` where the macOS
    configuration lives. The sidecar must carry the same identity and runtime, or
    notarization rejects the bundle.
 2. **Notarize** with `xcrun notarytool submit ... --wait` using either an app-specific
@@ -139,13 +142,14 @@ for a dry run), with a macOS job and a Windows job:
 ## Proposed file changes
 
 - `src-tauri/tauri.macos.conf.json` (signing identity, hardened runtime, using the existing
-  `Entitlements.plist`), `src-tauri/tauri.conf.json` (bundle targets),
-  `src-tauri/Info.plist` additions if any.
+  `Entitlements.plist`), `src-tauri/Entitlements.plist` (drop the ad-hoc-only library
+  validation), `src-tauri/tauri.conf.json` (bundle targets), `src-tauri/Info.plist`
+  additions if any.
 - `.github/workflows/release.yml` (new); possibly `bundle.yml` untouched.
 - `scripts/package-msix.sh` or `.ps1` (new) plus `src-tauri/msix/Package.appxmanifest` (new)
   if Tauri cannot emit MSIX directly.
-- `docs/development.md`, `docs/user/getting-started.md`, `docs/release.md` (new),
-  `CHANGELOG.md`, `CHANGELOG.dev.md`, `to_do.md`, this plan.
+- `docs/development.md`, `README.md`, `docs/user/getting-started.md`, `docs/release.md`
+  (new), `CHANGELOG.md`, `CHANGELOG.dev.md`, `to_do.md`, this plan.
 
 ## Phases & checklist
 
