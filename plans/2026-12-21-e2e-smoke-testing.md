@@ -187,6 +187,24 @@ Code items are ticked when implemented; items that need a CI run stay open until
 - [x] Document local runs, the macOS limitation, and the runtime budget.
 - [ ] Close-out: changelogs, `to_do.md`, archive this plan (after a green CI run).
 
+### Phase 5: seeding failure-path tests
+The seeding helper is safety-critical I/O whose guards so far are protected only by
+review. Add `e2e/seed-book.test.mjs`, run by Vitest after `vitest.config.ts` includes
+`e2e/**/*.test.mjs`, with real files in a temp directory and no mocks:
+
+- a held lock is refused with an error naming it, and the lock is left in place;
+- a leftover `state.json.e2e-backup-*` is refused before a library is generated;
+- an existing `state.json` is backed up and restored by cleanup;
+- cleanup removes this run's book and leaves a pre-existing book in the library;
+- a harness book older than a day is swept while a fresh one is kept.
+
+Fault injection for write/unlink errors is out of scope: it is brittle and proves little
+beyond the guarded code. Each case gets its own temp app-data root and cleans up.
+
+- [x] The five cases in `e2e/seed-book.test.mjs`.
+- [x] `vitest.config.ts` include extended.
+- [x] `pnpm test` passes, and each case fails when its guard is removed (checked by hand).
+
 ## Verification
 
 - [ ] The launch smoke fails when the binary is removed or broken (a deliberate mutation).
