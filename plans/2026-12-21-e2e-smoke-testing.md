@@ -48,35 +48,63 @@ No CI job launches the app.
 
 ### 1. Built-bundle launch smoke (always in Bundle)
 
-After the existing Bundle job builds the package, launch the binary with an isolated
-app-data directory, wait a few seconds, quit, and fail if it exited early or never
-started. Linux needs `xvfb-run` and the WebKitGTK dependencies the job already installs;
-Windows starts the `.exe` and stops it. This proves the bundle starts with its sidecar and
-resources in place, without driving it. It stays in `bundle.yml`, which is already path
-filtered and weekly.
+After the existing Bundle job builds the package, launch the binary under `xvfb-run`
+(Linux) or start the `.exe` (Windows) with a temp data root, wait five seconds, assert the
+process is still alive, then terminate it (SIGTERM / `taskkill`). This is a canary, not a
+clean close: it asserts the bundle starts with its sidecar and resources in place, and it
+does not assert the close flush. It stays in `bundle.yml`, which is already path filtered
+and weekly, and the Windows run uses the runner's disposable profile.
 
 ### 2. Gated end-to-end with `tauri-driver`
 
-A new `e2e/` suite using WebdriverIO (or the raw WebDriver protocol if the dependency is
-not worth it) against `tauri-driver`:
+A new `e2e/` suite using WebdriverIO with `@wdio/tauri-service` against `tauri-driver`:
 
-- **Linux**: WebKitWebDriver under `xvfb-run`.
-- **Windows**: Edge WebDriver (`msedgedriver`) against the built `.exe`.
+- **Linux**: install `webkit2gtk-driver` (the WebKitWebDriver binary, matched to the
+  installed `libwebkit2gtk-4.1`) plus `xvfb` and Mesa's software GL, and run under
+  `xvfb-run` with `LIBGL_ALWAYS_SOFTWARE=1`. The current CI deps install only `-dev`
+  packages, so these are new.
+- **Windows**: WebdriverIO resolves `msedgedriver` against the installed WebView2
+  version at runtime; a pinned driver is wrong because the Evergreen runtime drifts with
+  the runner image.
 
-Each run seeds an isolated app-data directory with the generated fixture book, so it
-never touches a real library. Scenarios, in one session:
+**Isolation and seeding.** Books are opened by path from `state.json`, not from app-data,
+so each run writes its own `state.json` in an isolated data root before launch:
 
-1. Open the fixture book (last book or the Open dialog path, whichever is drivable).
+- copy the fixture book to `<temp>/library/<id>`;
+- write `{ "libraryRoot": "<temp>/library", "lastBook": "<temp>/library/<id>" }`;
+- on Linux, point the app at it with `XDG_DATA_HOME` (and a temp `HOME`), which the app
+  honors through `dirs`;
+- on Windows, Known Folders ignore `APPDATA`, so the suite runs only on a disposable
+  runner or VM, never against a developer's real profile. A local Windows run needs an
+  app-level data-dir override, which this plan does not add.
+
+**Fixture text.** The generated fixture book has no `ocr/` layer, so search cannot find
+anything in it. Extend `scripts/generate-fixture-book.py` (or the E2E helper) to write
+`ocr/<NNNN>.json` schema-v1 pages with known text on the pages the scenarios use, or use a
+real OCRed book slice. The plan proposes extending the generator, so the Rust tests and
+the E2E share one fixture.
+
+Scenarios, in one session:
+
+1. The fixture book auto-opens from `lastBook` (the only drivable open path: the Open
+   dialog is a native picker).
 2. Turn a page and confirm the page indicator changes.
-3. Search a word that exists in the fixture's OCR text and jump to its hit.
+3. Search a known fixture word and jump to its hit.
 4. Open **Text → Show text** and confirm the panel shows the page.
 5. Toggle **Select text** and confirm the state is reflected.
+
+A first step probes WebGL2: the reader requires it, headless WebKitGTK only has it
+through Mesa llvmpipe, so the suite fails with a clear message rather than a mystery
+engine error if the runner cannot provide it.
 
 ### 3. Trigger and budget
 
 A new `.github/workflows/e2e.yml`, on `workflow_dispatch`, a nightly schedule, and PRs
-labeled `e2e` - never every push. Target budget: under 15 minutes on Linux and under 20
-on Windows including the app build; the job uploads logs and screenshots on failure.
+labeled `e2e` - never every push. It reuses the Bundle job's packaging where it can
+instead of rebuilding from scratch. No budget is promised up front: the Bundle job's own
+Linux job is commented as a 45-minute cold run, so Phase 3 records the measured cold and
+warm times and the acceptance is a measured number, with logs and screenshots uploaded on
+failure.
 
 ### 4. macOS stays manual
 
@@ -95,17 +123,19 @@ proposed.
 ## Phases & checklist
 
 ### Phase 1: launch smoke
-- [ ] Launch the bundled binary on Linux (xvfb) and Windows, assert it stays up, quit cleanly.
+- [ ] Launch the bundled binary on Linux (xvfb) and Windows, assert it stays up five
+      seconds, then terminate it.
 - [ ] Fail the job with logs when the launch fails.
 
 ### Phase 2: Linux E2E
-- [ ] Harness with the isolated data dir and fixture book.
+- [ ] Install `webkit2gtk-driver`, `xvfb`, and Mesa software GL; add the WebGL2 probe.
+- [ ] Harness with the seeded `state.json`, isolated data root, and an OCR-bearing fixture.
 - [ ] The five scenarios pass.
-- [ ] Artifacts on failure; a 3-run flake check.
+- [ ] Artifacts on failure; ten consecutive green runs before enabling the label.
 
 ### Phase 3: Windows E2E
-- [ ] Edge Driver setup and the same scenarios.
-- [ ] Budget measured and recorded.
+- [ ] Runtime-resolved Edge Driver and the same scenarios on a disposable runner.
+- [ ] Budget measured and recorded, warm and cold.
 
 ### Phase 4: gating and docs
 - [ ] `e2e.yml` with dispatch, nightly, and the `e2e` label.
@@ -117,18 +147,20 @@ proposed.
 - [ ] The launch smoke fails when the binary is removed or broken (a deliberate mutation).
 - [ ] The E2E suite fails when a scenario's command is broken (for example, search returns
       nothing) rather than passing on a missing element.
-- [ ] Three consecutive green runs on Linux and Windows.
-- [ ] The runtime budget holds, and nothing runs on an ordinary push.
+- [ ] Ten consecutive green nightly runs on Linux and Windows before the label is
+      enabled; after that, any failure is investigated rather than silently retried.
+- [ ] The measured runtime is recorded, and nothing runs on an ordinary push.
 
 ## Open questions
 
-- WebdriverIO or the raw WebDriver protocol? Pick after a spike; WebdriverIO brings a
-  large dependency tree.
-- Which fixture book: the deterministic generated one, or a small Dulac slice? The
-  generated book has known OCR text, so it is proposed.
+- WebdriverIO (for runtime driver matching) or the raw WebDriver protocol with a small
+  resolver? WebdriverIO is proposed despite its dependency tree.
 - On Windows, drive the raw `.exe` or the MSIX once it exists?
 - Should the `e2e` label require owner approval to run on a PR?
 - Do we want the screenshots kept as artifacts for a manual glance, or only on failure?
+- Should the app gain a test-only data-dir environment override so the suite can run on a
+  developer's Windows machine without touching their real profile? Proposed: only if local
+  Windows runs are wanted; CI runners are disposable.
 
 ## Risks
 
@@ -137,5 +169,6 @@ proposed.
 | WebDriver flakes on startup | med | med | One bounded retry for launch only, artifacts, and a 3-run stability check before enabling. |
 | WebKitGTK/Edge Driver versions drift on runners | med | med | Pin the driver setup step and log versions; nightly catches drift. |
 | tauri-driver loses support for a Tauri upgrade | low | med | The suite is gated; a broken run is a signal, not a blocked release. |
-| Fixture book drifts from the app's format | low | low | Use the generator the Rust tests already use. |
+| Fixture book drifts from the app's format | low | low | Extend the shared generator (with its OCR layer) rather than a second fixture. |
+| WebGL2 unavailable under Xvfb | med | high | Install Mesa software GL, set `LIBGL_ALWAYS_SOFTWARE`, and probe before the scenarios so a failure reads as an environment problem, not an app bug. |
 | Cost: minutes per run | med | low | Label, nightly, and dispatch only; measured budget in the plan. |
