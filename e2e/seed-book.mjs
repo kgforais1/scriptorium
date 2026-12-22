@@ -15,8 +15,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-/** The fixture book's id, which is also its library folder name. */
-export const BOOK_ID = "e2e-fixture";
+/** The fixture book's id prefix; each run gets its own library folder from it. */
+const BOOK_ID = "e2e-fixture";
 
 /** Text written into every page's OCR layer; page N gets "page N" appended. */
 export const OCR_TEXT = "the quick brown fox";
@@ -29,8 +29,8 @@ function python() {
 
 /**
  * Generates the fixture book into an isolated library and points state.json at it.
- * On Windows, where the app-data folder cannot be redirected, an existing state.json
- * is kept aside and restored by the returned cleanup.
+ * An existing state.json is kept aside and restored by the returned cleanup, and the
+ * book lives in a per-run directory, so nothing pre-existing is modified or deleted.
  *
  * @param {string} repoRoot - The repository root.
  * @param {string} appData - The app-data directory the app will read.
@@ -39,7 +39,9 @@ function python() {
  */
 export function seedBook(repoRoot, appData) {
   const library = join(appData, "library");
-  const book = join(library, BOOK_ID);
+  // Unique per run: an earlier run's book (or a user's) is never regenerated over or
+  // deleted by this run's cleanup.
+  const book = join(library, `${BOOK_ID}-${Date.now()}-${process.pid}`);
   mkdirSync(library, { recursive: true });
   execFileSync(
     python(),
@@ -58,7 +60,9 @@ export function seedBook(repoRoot, appData) {
   // Unique per run, so a backup left by an interrupted run is never restored over
   // newer state; cleanup only ever restores this run's own backup.
   const backup = `${stateFile}.e2e-backup-${Date.now()}-${process.pid}`;
-  if (process.platform === "win32" && existsSync(stateFile)) {
+  // Backed up on every platform: an explicit data root may be a real profile, and
+  // cleanup would otherwise delete its state.json.
+  if (existsSync(stateFile)) {
     renameSync(stateFile, backup);
   }
   writeFileSync(
