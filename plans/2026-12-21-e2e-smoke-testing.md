@@ -130,14 +130,17 @@ short-retention artifacts (pinned `upload-artifact`) and `e2e.yml` downloads the
 `download-artifact`) instead of rebuilding from scratch:
 
 - download the latest successful Bundle run for the same revision, never another ref's.
-  For a PR, key on the branch head: GitHub records `pull_request` runs under the merge SHA
-  (`github.sha`), so match the Bundle run's `head_sha` against
-  `github.event.pull_request.head.sha`, not `github.sha`;
+  For a PR, match the Bundle run's `head_sha` against
+  `github.event.pull_request.head.sha`: GitHub executes the run at the merge SHA
+  (`github.sha`), but the runs API reports `head_sha` as the PR branch head. Testing the
+  PR head is intended - if `main` advanced since that Bundle run, the E2E still tests the
+  PR's own head tree, which is what the PR changes;
 - if this revision has none (Bundle is path filtered on PRs, and nightly keys a different
   head), call the reusable build below rather than silently testing a different revision;
 - make the build reusable: extract `bundle.yml`'s build and bundle steps into a
   `workflow_call` workflow that both `bundle.yml` and `e2e.yml` invoke, so the fallback is
-  the same build rather than a drifting copy;
+  the same build rather than a drifting copy; add it to `bundle.yml`'s
+  `pull_request.paths` filter so a change to the extracted build still runs Bundle;
 - `e2e.yml` declares `actions: read` (and `contents: read`) for the cross-run download;
 - the artifacts are installers: the Linux `.deb` is installed through apt and the Windows
   NSIS `*-setup.exe` is silently installed, not unpacked into a bare executable.
