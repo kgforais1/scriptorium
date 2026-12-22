@@ -19,7 +19,7 @@ function skinIds() {
   return readdirSync(skinsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory() && existsSync(join(skinsDir, e.name, "tokens.json")))
     .map((e) => e.name)
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 }
 
 // Returns the CSS for one skin, or throws with every problem found.
