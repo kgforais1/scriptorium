@@ -57,7 +57,23 @@ describe("seedBook failure paths", () => {
     expect(existsSync(lock)).toBe(true);
   });
 
-  it("refuses a leftover state backup before generating a library", () => {
+  it("reports a held lock ahead of a leftover backup", () => {
+    const appData = makeAppData();
+    const lock = join(appData, "state.json.e2e-lock");
+    const backup = join(appData, "state.json.e2e-backup-123-456");
+    writeFileSync(lock, "999999\n");
+    writeFileSync(backup, '{"lastBook":"/real/book"}\n');
+
+    const error = seedError(appData);
+
+    expect(error.message).toContain(lock);
+    expect(error.message).toContain("stale");
+    expect(error.message).not.toContain("backup");
+    expect(existsSync(lock)).toBe(true);
+    expect(existsSync(backup)).toBe(true);
+  });
+
+  it("refuses a leftover state backup and releases the lock before generating a library", () => {
     const appData = makeAppData();
     const backup = join(appData, "state.json.e2e-backup-123-456");
     writeFileSync(backup, '{"lastBook":"/real/book"}\n');
@@ -66,6 +82,7 @@ describe("seedBook failure paths", () => {
 
     expect(error.message).toContain(backup);
     expect(existsSync(backup)).toBe(true);
+    expect(existsSync(join(appData, "state.json.e2e-lock"))).toBe(false);
     expect(existsSync(join(appData, "library"))).toBe(false);
   });
 

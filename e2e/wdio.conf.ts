@@ -15,10 +15,22 @@ const repoRoot = resolve(import.meta.dirname, "..");
 // profile and must never run on a dev machine.
 const dataHome =
   process.env.SCRIPTORIUM_E2E_DATA ?? resolve(repoRoot, "tmp/e2e-data");
-const appData =
-  process.platform === "win32"
-    ? resolve(process.env.APPDATA ?? "", "dev.scriptorium.app")
-    : resolve(dataHome, "dev.scriptorium.app");
+
+/** Resolve the app-data directory; Windows needs APPDATA rather than a local fallback. */
+function resolveAppData() {
+  if (process.platform === "win32") {
+    const appData = process.env.APPDATA;
+    if (!appData) {
+      throw new Error(
+        "APPDATA is not set; a Windows E2E run needs the application-data folder.",
+      );
+    }
+    return resolve(appData, "dev.scriptorium.app");
+  }
+  return resolve(dataHome, "dev.scriptorium.app");
+}
+
+const appData = resolveAppData();
 // Workers re-import this config too, so seeding happens once, in the launcher's onPrepare.
 let seeded: ReturnType<typeof seedBook> | undefined;
 

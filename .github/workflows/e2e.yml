@@ -17,10 +17,9 @@ on:
 # No workflow-level permissions: each job declares only what it needs.
 
 concurrency:
-  # Each label gets its own group, so adding an unrelated label cannot cancel the
-  # active run (the new one would be rejected by the guard and neither suite would run).
-  # The e2e label and ordinary pushes still cancel their own older runs.
-  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ github.event.label.name || github.event.action || github.event_name }}
+  # Admitted runs (the e2e label and synchronize) share one group, so a push cancels the
+  # older admitted run. Rejected labels get their own group and never cancel an active run.
+  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ (github.event.label.name && github.event.label.name != 'e2e') && 'rejected' || 'active' }}
   cancel-in-progress: true
 
 jobs:
@@ -34,6 +33,9 @@ jobs:
       (github.event.action == 'labeled' && github.event.label.name == 'e2e') ||
       (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'e2e'))
     uses: ./.github/workflows/bundle.yml
+    with:
+      # The E2E suite has no Windows job, so this call builds only the Linux bundle.
+      windows: false
 
   linux:
     name: E2E (Linux)

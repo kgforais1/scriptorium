@@ -35,7 +35,9 @@ describe("the reader", () => {
 
   it("opens the seeded book", async () => {
     await (await indicator()).waitForDisplayed();
-    assert(/page/.test(await (await indicator()).getText()), "the indicator names a page");
+    const text = await (await indicator()).getText();
+    assert(/page/.test(text), "the indicator names a page");
+    assert(text.includes("of 4"), `the indicator shows the seeded book's 4 pages: ${text}`);
   });
 
   it("turns a page", async () => {
@@ -63,14 +65,16 @@ describe("the reader", () => {
     const toggle = await $('[role="menuitemcheckbox"]');
     const before = await toggle.getAttribute("aria-checked");
     const expected = before === "true" ? "false" : "true";
+    const layer = await $(".reader__text-layer");
     await toggle.click();
-    // The click closes the menu, so reopen it and wait for the state to read back.
+    // The click closes the menu, so reopen it and wait for the state to read back on the
+    // menu and the reader's text layer.
     await (await textButton()).click();
     await browser.waitUntil(
       async () =>
         (await (await $('[role="menuitemcheckbox"]')).getAttribute("aria-checked")) ===
-        expected,
-      { timeoutMsg: "the select state did not flip" },
+          expected && (await layer.getAttribute("data-select")) === expected,
+      { timeoutMsg: "the select state did not flip on the menu and text layer" },
     );
     // Close the menu again so the next scenario starts from a known state.
     await browser.keys(["Escape"]);

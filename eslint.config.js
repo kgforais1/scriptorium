@@ -55,6 +55,12 @@ export default tseslint.config(
     rules: { complexity: ["error", 15] },
   },
   {
+    // E2E helpers and their tests run in Node. Same complexity limit as the app code.
+    files: ["e2e/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node } },
+    rules: { complexity: ["error", 15] },
+  },
+  {
     // Config files run in Node.
     files: ["*.config.{js,ts}"],
     languageOptions: { globals: { ...globals.node } },
