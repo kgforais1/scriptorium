@@ -5,7 +5,7 @@
 // so lastBook is the only path the suite uses.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** The fixture book's id, which is also its library folder name. */
@@ -22,10 +22,13 @@ function python() {
 
 /**
  * Generates the fixture book into an isolated library and points state.json at it.
+ * On Windows, where the app-data folder cannot be redirected, an existing state.json
+ * is kept aside and restored by the returned cleanup.
  *
  * @param {string} repoRoot - The repository root.
  * @param {string} appData - The app-data directory the app will read.
- * @returns {{ book: string, library: string, stateFile: string }} The seeded paths.
+ * @returns {{ book: string, library: string, stateFile: string, cleanup: () => void }}
+ *   The seeded paths and the cleanup to run after the suite.
  */
 export function seedBook(repoRoot, appData) {
   const library = join(appData, "library");
@@ -45,9 +48,19 @@ export function seedBook(repoRoot, appData) {
     { cwd: repoRoot, stdio: "inherit" },
   );
   const stateFile = join(appData, "state.json");
+  const backup = `${stateFile}.e2e-backup`;
+  if (process.platform === "win32" && existsSync(stateFile) && !existsSync(backup)) {
+    renameSync(stateFile, backup);
+  }
   writeFileSync(
     stateFile,
     `${JSON.stringify({ lastBook: book, libraryRoot: library }, null, 2)}\n`,
   );
-  return { book, library, stateFile };
+  const cleanup = () => {
+    rmSync(book, { recursive: true, force: true });
+    if (existsSync(backup)) {
+      renameSync(backup, stateFile);
+    }
+  };
+  return { book, library, stateFile, cleanup };
 }

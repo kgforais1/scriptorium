@@ -116,9 +116,12 @@ The first run needs `pnpm exec playwright install chromium`.
 `pnpm e2e` drives the built app through WebdriverIO and `tauri-driver`. On Linux it needs the
 WebKitGTK driver, Xvfb, and Mesa software GL; the suite seeds an isolated data root under
 `tmp/e2e-data/` and never touches your real library. Set `SCRIPTORIUM_E2E_APP` to the app
-binary to test a specific build, and `SCRIPTORIUM_E2E_DATA` to change the data root. On
-Windows it writes the disposable runner profile, so do not run it where the state matters.
-The gated CI job is described in [`ci-and-hooks.md`](ci-and-hooks.md#e2e-e2eyml).
+binary to test a specific build, and `SCRIPTORIUM_E2E_DATA` (Linux) to change the data root.
+On Windows the app-data folder cannot be redirected, so the suite uses the real
+`%APPDATA%\dev.scriptorium.app`: it backs up an existing `state.json`, restores it after the
+run, and deletes the seeded library, but it should still only run where that state does not
+matter (CI runners, VMs). The gated CI job is described in
+[`ci-and-hooks.md`](ci-and-hooks.md#e2e-e2eyml).
 
 ## Checks and CI
 

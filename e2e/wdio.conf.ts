@@ -17,7 +17,7 @@ const appData =
   process.platform === "win32"
     ? resolve(process.env.APPDATA ?? "", "dev.scriptorium.app")
     : resolve(dataHome, "dev.scriptorium.app");
-seedBook(repoRoot, appData);
+const seeded = seedBook(repoRoot, appData);
 
 // The installed app by default, or the release binary the bundle tests already inspect.
 const appBinary =
@@ -53,4 +53,6 @@ export const config = {
   waitforTimeout: 20_000,
   connectionRetryTimeout: 120_000,
   connectionRetryCount: 2,
+  /** Remove the seeded library, and put a developer's Windows state.json back. */
+  onComplete: () => seeded.cleanup(),
 };

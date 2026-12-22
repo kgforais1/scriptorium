@@ -1,5 +1,6 @@
 // The reader scenarios from plans/2026-12-21-e2e-smoke-testing.md, driven through the real
-// Tauri IPC on Linux and Windows. They assert DOM state, not screenshots.
+// Tauri IPC on Linux and Windows. They assert DOM state, not screenshots. Order matters:
+// each scenario builds on the page or panel the previous one leaves.
 
 import { $, browser } from "@wdio/globals";
 // Loads WebdriverIO's type augmentation for the browser commands.
@@ -34,24 +35,18 @@ describe("the reader", () => {
     await browser.waitUntil(async () => (await (await indicator()).getText()) !== before);
   });
 
-  it("searches and jumps to a hit", async () => {
-    const before = await (await indicator()).getText();
+  it("searches and jumps to the hit's page", async () => {
     const field = await $(".reader__search-input");
     await field.click();
-    // Page 3 is one spread past the page-2 spread the previous scenario shows.
+    // Page 3 sits alone on the last spread, one spread past the page-2 spread above.
     await field.setValue("page 3");
     const option = await $('[role="option"]');
     await option.waitForDisplayed();
     await option.click();
-    await browser.waitUntil(async () => (await (await indicator()).getText()) !== before);
-  });
-
-  it("opens the text panel", async () => {
-    await (await textButton()).click();
-    await (await $('[role="menuitem"]')).click();
-    const panel = await $(".reader__panel--text");
-    await panel.waitForDisplayed();
-    assert((await panel.getAttribute("data-open")) === "true", "the text panel is open");
+    await browser.waitUntil(
+      async () => (await (await indicator()).getText()) === "page 4 of 4",
+      { timeoutMsg: "the jump did not land on page 4's spread" },
+    );
   });
 
   it("toggles select text", async () => {
@@ -62,5 +57,17 @@ describe("the reader", () => {
     await (await textButton()).click();
     const after = await (await $('[role="menuitemcheckbox"]')).getAttribute("aria-checked");
     assert(after !== before, "the select state flipped");
+  });
+
+  it("opens the text panel on the page", async () => {
+    await (await textButton()).click();
+    await (await $('[role="menuitem"]')).click();
+    const panel = await $(".reader__panel--text");
+    await panel.waitForDisplayed();
+    assert((await panel.getAttribute("data-open")) === "true", "the text panel is open");
+    assert(
+      (await panel.getText()).includes("quick"),
+      "the panel shows the fixture page's published text",
+    );
   });
 });
