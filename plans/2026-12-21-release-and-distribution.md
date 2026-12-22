@@ -56,10 +56,11 @@ Ship Scriptorium as a real release on both desktop platforms instead of a hand-b
 
 1. **Sign with Developer ID Application** (not ad-hoc). Tauri signs the app and nested code
    (the `scriptorium-tesseract` sidecar, `libpdfium.dylib`, and any framework) with the
-   configured identity. Enable the hardened runtime and an `entitlements.plist`
-   (`src-tauri/entitlements.plist`) with only what the app needs; Tauri's `macOS.entitlements`
-   and `macOS.hardenedRuntime` settings wire it in. The sidecar must carry the same identity
-   and runtime, or notarization rejects the bundle.
+   configured identity. Enable the hardened runtime and keep the existing
+   `src-tauri/Entitlements.plist` (already wired through
+   `src-tauri/tauri.macos.conf.json`) minimal; add `macOS.hardenedRuntime` where the macOS
+   configuration lives. The sidecar must carry the same identity and runtime, or
+   notarization rejects the bundle.
 2. **Notarize** with `xcrun notarytool submit ... --wait` using either an app-specific
    password + team id or an App Store Connect API key. Prefer the API key for CI. Then
    `xcrun stapler staple` the `.app` and the DMG, and verify with
@@ -127,16 +128,19 @@ for a dry run), with a macOS job and a Windows job:
 - `docs/development.md`: how to make a signed/notarized local build, and the universal target
   prerequisites.
 - `README.md` and `docs/user/getting-started.md`: once the notarized release ships, drop the
-  "not notarized" caveat in both (either architecture). Drop the Intel-Mac build-from-source
-  guidance only when an Intel-capable artifact ships; keep it for an Apple-silicon-only
-  release. Keep the Open Anyway text only for the old release.
+  "not notarized" caveat in both (either architecture). Intel macOS build-from-source fails
+  today (`tesseract:fetch` has no Intel macOS asset, and `build_tesseract.sh` does not
+  support that host), so for an Apple-silicon-only release say Intel is unsupported until an
+  Intel sidecar ships instead of keeping a command that fails; restore the guidance only
+  when that path exists. Keep the Open Anyway text only for the old release.
 - A short `docs/release.md` (or a section in `docs/development.md`) covering the tag →
   workflow → Store submission path and where each secret lives.
 
 ## Proposed file changes
 
-- `src-tauri/tauri.conf.json` (signing identity, hardened runtime, entitlements, bundle
-  targets), `src-tauri/entitlements.plist` (new), `src-tauri/Info.plist` additions if any.
+- `src-tauri/tauri.macos.conf.json` (signing identity, hardened runtime, using the existing
+  `Entitlements.plist`), `src-tauri/tauri.conf.json` (bundle targets),
+  `src-tauri/Info.plist` additions if any.
 - `.github/workflows/release.yml` (new); possibly `bundle.yml` untouched.
 - `scripts/package-msix.sh` or `.ps1` (new) plus `src-tauri/msix/Package.appxmanifest` (new)
   if Tauri cannot emit MSIX directly.
