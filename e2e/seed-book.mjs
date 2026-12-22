@@ -8,9 +8,11 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +22,27 @@ const BOOK_ID = "e2e-fixture";
 
 /** Text written into every page's OCR layer; page N gets "page N" appended. */
 export const OCR_TEXT = "the quick brown fox";
+
+/** Older than a day: a leftover is from an interrupted run, not a concurrent one. */
+const STALE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Removes generated fixture books left by an interrupted run. State backups are kept:
+ * a stale one may hold the only copy of a real profile's state, so it is never deleted
+ * automatically.
+ *
+ * @param {string} library - The library directory.
+ */
+function sweepStaleBooks(library) {
+  const now = Date.now();
+  for (const name of readdirSync(library)) {
+    if (!name.startsWith(`${BOOK_ID}-`)) continue;
+    const path = join(library, name);
+    if (now - statSync(path).mtimeMs > STALE_MS) {
+      rmSync(path, { recursive: true, force: true });
+    }
+  }
+}
 
 /** The interpreter that runs the Python fixture generator. */
 function python() {
@@ -43,6 +66,7 @@ export function seedBook(repoRoot, appData) {
   // deleted by this run's cleanup.
   const book = join(library, `${BOOK_ID}-${Date.now()}-${process.pid}`);
   mkdirSync(library, { recursive: true });
+  sweepStaleBooks(library);
   execFileSync(
     python(),
     [
