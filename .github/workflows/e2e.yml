@@ -31,9 +31,6 @@ jobs:
       (github.event.action == 'labeled' && github.event.label.name == 'e2e') ||
       (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'e2e'))
     uses: ./.github/workflows/bundle.yml
-    with:
-      # No Windows E2E job exists yet; Phase 3 adds it.
-      windows: false
 
   linux:
     name: E2E (Linux)
@@ -84,3 +81,57 @@ jobs:
           SCRIPTORIUM_E2E_APP: /usr/bin/scriptorium
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a -s "-screen 0 1280x900x24" pnpm e2e
+
+  windows:
+    name: E2E (Windows)
+    needs: bundle
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Enable corepack (pnpm)
+        run: corepack enable
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Rust toolchain
+        run: |
+          # Respects rust-toolchain.toml (pinned channel) for the tauri-driver install.
+          rustup show
+
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --locked
+
+      - name: Download the Windows bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-bundle
+          path: tmp/e2e-bundle
+
+      - name: Install the app
+        run: |
+          set -euo pipefail
+          setup="$(find tmp/e2e-bundle -maxdepth 1 -name '*-setup.exe' -print -quit)"
+          install="${RUNNER_TEMP}/scriptorium-e2e"
+          rm -rf "${install}"
+          mkdir -p "${install}"
+          install_win="$(cygpath -w "${install}")"
+          # /D=<path> must be the last argument and unquoted as a whole switch, and
+          # MSYS_NO_PATHCONV keeps Git Bash from rewriting the switches as paths.
+          # shellcheck disable=SC2086
+          MSYS_NO_PATHCONV=1 "./${setup}" /S /D=${install_win}
+          app="$(find "${install}" -maxdepth 2 -iname 'scriptorium.exe' -print -quit)"
+          echo "SCRIPTORIUM_E2E_APP=$(cygpath -w "${app}")" >> "${GITHUB_ENV}"
+
+      - name: Run the E2E suite
+        # The runner's desktop session is available, and its profile is disposable.
+        run: pnpm e2e

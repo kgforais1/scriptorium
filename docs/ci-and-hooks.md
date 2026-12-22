@@ -131,6 +131,16 @@ and `Cargo.toml` when step 2 applied.
 
 Worked example: RUSTSEC-2026-0382/0383, lockfile-only, PR #49.
 
+## E2E (`e2e.yml`)
+
+The `E2E` workflow drives the built app through `tauri-driver` with WebdriverIO. It runs on
+`workflow_dispatch`, nightly, and on a PR labeled `e2e` - never on every push. It calls the
+Bundle workflow in the same run, downloads its Linux `.deb` / Windows NSIS setup, installs
+the app, and runs `pnpm e2e`. Linux uses WebKitWebDriver under Xvfb with Mesa software GL;
+Windows uses the runtime-matched Edge Driver. macOS is not automated: `tauri-driver` does
+not support it, so the manual pass and `pnpm shots` cover that webview. A run is a smoke of
+the real IPC seam, not a replacement for the manual script.
+
 ## Bundled C library CVEs
 
 `cargo audit`, Dependabot and OSV match advisories to crate versions, so they cannot see C

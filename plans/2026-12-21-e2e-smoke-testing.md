@@ -155,25 +155,27 @@ proposed.
 
 ## Phases & checklist
 
+Code items are ticked when implemented; items that need a CI run stay open until one is green.
+
 ### Phase 1: launch smoke
-- [ ] Launch the bundled binary on Linux (xvfb) and Windows, assert it stays up five
+- [x] Launch the bundled binary on Linux (xvfb) and Windows, assert it stays up five
       seconds, then terminate it.
-- [ ] Fail the job with logs when the launch fails.
+- [x] Fail the job with logs when the launch fails.
 
 ### Phase 2: Linux E2E
-- [ ] Install `webkit2gtk-driver`, `xvfb`, and Mesa software GL; add the WebGL2 probe.
-- [ ] Harness with the seeded `state.json`, isolated data root, and an OCR-bearing fixture.
+- [x] Install `webkit2gtk-driver`, `xvfb`, and Mesa software GL; add the WebGL2 probe.
+- [x] Harness with the seeded `state.json`, isolated data root, and an OCR-bearing fixture.
 - [ ] The five scenarios pass.
 - [ ] Artifacts on failure; ten consecutive green runs before enabling the label.
 
 ### Phase 3: Windows E2E
-- [ ] Runtime-resolved Edge Driver and the same scenarios on a disposable runner.
+- [x] Runtime-resolved Edge Driver and the same scenarios on a disposable runner.
 - [ ] Budget measured and recorded, warm and cold.
 
 ### Phase 4: gating and docs
-- [ ] `e2e.yml` with dispatch, nightly, and the `e2e` label.
-- [ ] Document local runs, the macOS limitation, and the runtime budget.
-- [ ] Close-out: changelogs, `to_do.md`, archive this plan.
+- [x] `e2e.yml` with dispatch, nightly, and the `e2e` label.
+- [x] Document local runs, the macOS limitation, and the runtime budget.
+- [ ] Close-out: changelogs, `to_do.md`, archive this plan (after a green CI run).
 
 ## Verification
 

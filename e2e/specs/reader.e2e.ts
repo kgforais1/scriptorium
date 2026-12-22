@@ -14,6 +14,15 @@ const indicator = () => $(".reader__indicator");
 const textButton = () => $(".reader__ocr > button");
 
 describe("the reader", () => {
+  before(async () => {
+    // The reader needs WebGL2; headless WebKitGTK only has it through Mesa llvmpipe.
+    const supported = await browser.execute(() => {
+      const canvas = document.createElement("canvas");
+      return canvas.getContext("webgl2") !== null;
+    });
+    assert(supported === true, "no WebGL2 on this runner (needs Mesa software GL under Xvfb)");
+  });
+
   it("opens the seeded book", async () => {
     await (await indicator()).waitForDisplayed();
     assert(/page/.test(await (await indicator()).getText()), "the indicator names a page");
