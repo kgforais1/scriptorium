@@ -87,7 +87,11 @@ export function seedBook(repoRoot, appData) {
       throw lockError;
     } else {
       // We created the lock; a failed write must not leave a stale one behind.
-      rmSync(lockFile, { force: true });
+      try {
+        rmSync(lockFile, { force: true });
+      } catch {
+        // Best effort; do not mask the write failure.
+      }
     }
     throw error;
   }
@@ -168,7 +172,11 @@ export function seedBook(repoRoot, appData) {
     };
     return { book, library, stateFile, cleanup };
   } catch (error) {
-    rmSync(lockFile, { force: true });
+    try {
+      rmSync(lockFile, { force: true });
+    } catch {
+      // Best effort; do not mask the seeding failure.
+    }
     throw error;
   }
 }
