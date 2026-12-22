@@ -14,9 +14,7 @@ on:
   pull_request:
     types: [labeled, synchronize]
 
-permissions:
-  contents: read
-  actions: read
+# No workflow-level permissions: each job declares only what it needs.
 
 concurrency:
   group: e2e-${{ github.workflow }}-${{ github.ref }}
@@ -26,6 +24,8 @@ jobs:
   bundle:
     # The same build Bundle verifies: called, not copied. Guarded like the suite below,
     # or every push to every PR would pay for a full Bundle before the suite skips.
+    permissions:
+      contents: read
     if: >-
       github.event_name != 'pull_request' ||
       (github.event.action == 'labeled' && github.event.label.name == 'e2e') ||
@@ -35,6 +35,9 @@ jobs:
   linux:
     name: E2E (Linux)
     needs: bundle
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -85,6 +88,9 @@ jobs:
   windows:
     name: E2E (Windows)
     needs: bundle
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
