@@ -29,7 +29,7 @@ describe("the reader", () => {
     const before = await (await indicator()).getText();
     const field = await $(".reader__search-input");
     await field.click();
-    // Page 3 is two spreads away from the page-2 spread the previous scenario shows.
+    // Page 3 is one spread past the page-2 spread the previous scenario shows.
     await field.setValue("page 3");
     const option = await $('[role="option"]');
     await option.waitForDisplayed();
