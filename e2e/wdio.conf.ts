@@ -1,0 +1,53 @@
+// WebdriverIO configuration for the gated E2E suite. It drives the built Tauri app through
+// tauri-driver (the external provider) on Linux and Windows; macOS stays manual because
+// tauri-driver does not support it. See plans/2026-12-21-e2e-smoke-testing.md.
+
+import { resolve } from "node:path";
+import { seedBook } from "./seed-book.mjs";
+
+const repoRoot = resolve(import.meta.dirname, "..");
+
+// Linux can be pointed at an isolated data home. Windows Known Folders cannot, so a
+// Windows run writes the runner's disposable profile and must never run on a dev machine.
+const dataHome = process.env.XDG_DATA_HOME ?? resolve(repoRoot, "tmp/e2e-data");
+const appData =
+  process.platform === "win32"
+    ? resolve(process.env.APPDATA ?? "", "dev.scriptorium.app")
+    : resolve(dataHome, "dev.scriptorium.app");
+seedBook(repoRoot, appData);
+
+// The installed app by default, or the release binary the bundle tests already inspect.
+const appBinary =
+  process.env.SCRIPTORIUM_E2E_APP ??
+  resolve(
+    repoRoot,
+    `src-tauri/target/release/scriptorium${process.platform === "win32" ? ".exe" : ""}`,
+  );
+
+export const config = {
+  runner: "local",
+  specs: ["./specs/**/*.e2e.ts"],
+  maxInstances: 1,
+  services: [
+    [
+      "@wdio/tauri-service",
+      {
+        driverProvider: "external",
+        autoInstallTauriDriver: true,
+        env: process.platform === "win32" ? {} : { XDG_DATA_HOME: dataHome },
+      },
+    ],
+  ],
+  capabilities: [
+    {
+      browserName: "tauri",
+      "tauri:options": { application: appBinary },
+    },
+  ],
+  framework: "mocha",
+  mochaOpts: { ui: "bdd", timeout: 180_000 },
+  logLevel: "info",
+  waitforTimeout: 20_000,
+  connectionRetryTimeout: 120_000,
+  connectionRetryCount: 2,
+};

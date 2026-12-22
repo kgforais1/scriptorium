@@ -1,0 +1,53 @@
+/* global process */
+// Seeds an isolated data root for the E2E suite: generates the fixture book (with a known
+// OCR layer) into a temp library and points state.json at it, so the app auto-opens it and
+// never touches a real library. The Open dialog is a native picker WebDriver cannot drive,
+// so lastBook is the only path the suite uses.
+
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** The fixture book's id, which is also its library folder name. */
+export const BOOK_ID = "e2e-fixture";
+
+/** Text written into every page's OCR layer; page N gets "page N" appended. */
+export const OCR_TEXT = "the quick brown fox";
+
+/** The interpreter that runs the Python fixture generator. */
+function python() {
+  if (process.env.PYTHON) return process.env.PYTHON;
+  return process.platform === "win32" ? "python" : "python3";
+}
+
+/**
+ * Generates the fixture book into an isolated library and points state.json at it.
+ *
+ * @param {string} repoRoot - The repository root.
+ * @param {string} appData - The app-data directory the app will read.
+ * @returns {{ book: string, library: string, stateFile: string }} The seeded paths.
+ */
+export function seedBook(repoRoot, appData) {
+  const library = join(appData, "library");
+  const book = join(library, BOOK_ID);
+  mkdirSync(library, { recursive: true });
+  execFileSync(
+    python(),
+    [
+      join(repoRoot, "scripts", "generate-fixture-book.py"),
+      "--out",
+      book,
+      "--pages",
+      "4",
+      "--ocr-text",
+      OCR_TEXT,
+    ],
+    { cwd: repoRoot, stdio: "inherit" },
+  );
+  const stateFile = join(appData, "state.json");
+  writeFileSync(
+    stateFile,
+    `${JSON.stringify({ lastBook: book, libraryRoot: library }, null, 2)}\n`,
+  );
+  return { book, library, stateFile };
+}

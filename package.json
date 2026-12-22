@@ -24,7 +24,8 @@
     "test:coverage": "vitest run --coverage",
     "licenses:gen": "node scripts/gen-licenses.mjs",
     "licenses:check": "node scripts/gen-licenses.mjs --check",
-    "shots": "node scripts/reader-shots.mjs"
+    "shots": "node scripts/reader-shots.mjs",
+    "e2e": "wdio run e2e/wdio.conf.ts"
   },
   "config": {
     "cargoAboutVersion": "0.9.3"
@@ -42,9 +43,15 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.6.0",
     "@vitest/coverage-v8": "^5.1.1",
+    "@wdio/cli": "^10.2.0",
+    "@wdio/globals": "^10.2.0",
+    "@wdio/local-runner": "^10.2.0",
+    "@wdio/mocha-framework": "^10.2.0",
+    "@wdio/tauri-service": "^2.0.0",
     "eslint": "^10.15.0",
     "eslint-plugin-jsdoc": "^65.5.4",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "expect-webdriverio": "^8.1.0",
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",
     "playwright": "^1.65.1",
