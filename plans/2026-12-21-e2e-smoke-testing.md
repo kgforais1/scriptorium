@@ -50,10 +50,15 @@ No CI job launches the app.
 
 After the existing Bundle job builds the package, launch the binary under `xvfb-run`
 (Linux) or start the `.exe` (Windows) with a temp data root, wait five seconds, assert the
-process is still alive, then terminate it (SIGTERM / `taskkill`). This is a canary, not a
-clean close: it asserts the bundle starts with its sidecar and resources in place, and it
-does not assert the close flush. It stays in `bundle.yml`, which is already path filtered
-and weekly, and the Windows run uses the runner's disposable profile.
+process is still alive, then terminate it (SIGTERM / `taskkill`). The launched artifact is
+the one the job already produces: on Linux the binary unpacked from the `.deb`
+(`dpkg-deb -x`, as in the workflow) and on Windows the built `scriptorium.exe` (the
+AppImage would need `APPIMAGE_EXTRACT_AND_RUN=1`). This is a canary, not a clean close: it
+asserts the app binary and webview runtime start and stay alive (missing shared libraries,
+startup crashes), not that the sidecar or resources are exercised - the Tesseract engine is
+located lazily when an OCR job starts, and `bundle.yml`'s file-layout checks already cover
+their presence. It does not assert the close flush. It stays in `bundle.yml`, which is already path filtered and weekly, and
+the Windows run uses the runner's disposable profile.
 
 ### 2. Gated end-to-end with `tauri-driver`
 
@@ -66,6 +71,10 @@ A new `e2e/` suite using WebdriverIO with `@wdio/tauri-service` against `tauri-d
 - **Windows**: WebdriverIO resolves `msedgedriver` against the installed WebView2
   version at runtime; a pinned driver is wrong because the Evergreen runtime drifts with
   the runner image.
+- **tauri-driver**: a separate Rust binary (`cargo install tauri-driver --locked`, pinned
+  to the Tauri 2.x line), installed by the workflow. It ships in neither the Tauri CLI nor
+  the WebdriverIO service, and its version pairing with the bundled Tauri is the drift
+  risk the risk table names.
 
 **Isolation and seeding.** Books are opened by path from `state.json`, not from app-data,
 so each run writes its own `state.json` in an isolated data root before launch:
@@ -82,7 +91,10 @@ so each run writes its own `state.json` in an isolated data root before launch:
 anything in it. Extend `scripts/generate-fixture-book.py` (or the E2E helper) to write
 `ocr/<NNNN>.json` schema-v1 pages with known text on the pages the scenarios use, or use a
 real OCRed book slice. The plan proposes extending the generator, so the Rust tests and
-the E2E share one fixture.
+the E2E share one fixture. Each written page must satisfy `ocr.v1.schema.json` in full
+(`engine`, `generatedAt`, `runId`, `imageSha256`, `text`, `lines`); `imageSha256` need not
+match the PNG, but it must be a schema-valid value. Page files are numbered with at least
+four digits (`<NNNN>`).
 
 Scenarios, in one session:
 
@@ -100,11 +112,12 @@ engine error if the runner cannot provide it.
 ### 3. Trigger and budget
 
 A new `.github/workflows/e2e.yml`, on `workflow_dispatch`, a nightly schedule, and PRs
-labeled `e2e` - never every push. It reuses the Bundle job's packaging where it can
-instead of rebuilding from scratch. No budget is promised up front: the Bundle job's own
-Linux job is commented as a 45-minute cold run, so Phase 3 records the measured cold and
-warm times and the acceptance is a measured number, with logs and screenshots uploaded on
-failure.
+labeled `e2e` - never every push. To reuse the Bundle job's packaging, `bundle.yml` uploads
+the Linux and Windows bundles as short-retention artifacts (pinned `upload-artifact`) and
+`e2e.yml` downloads them (pinned `download-artifact`) instead of rebuilding from scratch.
+No budget is promised up front: the Bundle job's own Linux job is commented as a
+45-minute cold run, so Phase 3 records the measured cold and warm times and the acceptance
+is a measured number, with logs and screenshots uploaded on failure.
 
 ### 4. macOS stays manual
 
@@ -114,8 +127,10 @@ proposed.
 
 ## Proposed file changes
 
-- `.github/workflows/e2e.yml` (new), `.github/workflows/bundle.yml` (launch smoke).
+- `.github/workflows/e2e.yml` (new), `.github/workflows/bundle.yml` (launch smoke and
+  bundle artifact upload).
 - `e2e/` (new): WebDriver config, specs, and a fixture-seeding helper.
+- `scripts/generate-fixture-book.py` (optional OCR layer for the E2E fixture).
 - `package.json` (dev dependency and `e2e` script), `pnpm-lock.yaml`.
 - `docs/ci-and-hooks.md`, `docs/development.md` (how to run the E2E suite locally).
 - `to_do.md`, this plan.
@@ -166,8 +181,8 @@ proposed.
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| WebDriver flakes on startup | med | med | One bounded retry for launch only, artifacts, and a 3-run stability check before enabling. |
-| WebKitGTK/Edge Driver versions drift on runners | med | med | Pin the driver setup step and log versions; nightly catches drift. |
+| WebDriver flakes on startup | med | med | One bounded retry for launch only, artifacts, and ten consecutive green runs before enabling. |
+| WebKitGTK/Edge Driver versions drift on runners | med | med | Resolve msedgedriver against the installed WebView2 at runtime (WebdriverIO), pin only the Linux driver package, log versions, and let the nightly catch drift. |
 | tauri-driver loses support for a Tauri upgrade | low | med | The suite is gated; a broken run is a signal, not a blocked release. |
 | Fixture book drifts from the app's format | low | low | Extend the shared generator (with its OCR layer) rather than a second fixture. |
 | WebGL2 unavailable under Xvfb | med | high | Install Mesa software GL, set `LIBGL_ALWAYS_SOFTWARE`, and probe before the scenarios so a failure reads as an environment problem, not an app bug. |
