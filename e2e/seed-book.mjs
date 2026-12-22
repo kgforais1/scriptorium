@@ -1,8 +1,8 @@
 /* global process */
 // Seeds an isolated data root for the E2E suite: generates the fixture book (with a known
-// OCR layer) into a temp library and points state.json at it, so the app auto-opens it and
-// never touches a real library. The Open dialog is a native picker WebDriver cannot drive,
-// so lastBook is the only path the suite uses.
+// OCR layer) into a harness directory and points state.json at it, so the app auto-opens it
+// and never touches a real library. The Open dialog is a native picker WebDriver cannot
+// drive, so lastBook is the only path the suite uses.
 
 import { execFileSync } from "node:child_process";
 import {
@@ -17,27 +17,25 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-/** The fixture book's id prefix; each run gets its own library folder from it. */
-const BOOK_ID = "e2e-fixture";
-
 /** Text written into every page's OCR layer; page N gets "page N" appended. */
 export const OCR_TEXT = "the quick brown fox";
 
 /** Older than a day: a leftover is from an interrupted run, not a concurrent one. */
 const STALE_MS = 24 * 60 * 60 * 1000;
 
+/** The backup prefix; a leftover one means an earlier run was interrupted. */
+const BACKUP_PREFIX = "state.json.e2e-backup-";
+
 /**
- * Removes generated fixture books left by an interrupted run. State backups are kept:
- * a stale one may hold the only copy of a real profile's state, so it is never deleted
- * automatically.
+ * Removes books left in the harness directory by an interrupted run. State backups are
+ * kept: a stale one may hold the only copy of a real profile's state.
  *
- * @param {string} library - The library directory.
+ * @param {string} harness - The harness-owned book directory.
  */
-function sweepStaleBooks(library) {
+function sweepStaleBooks(harness) {
   const now = Date.now();
-  for (const name of readdirSync(library)) {
-    if (!name.startsWith(`${BOOK_ID}-`)) continue;
-    const path = join(library, name);
+  for (const name of readdirSync(harness)) {
+    const path = join(harness, name);
     if (now - statSync(path).mtimeMs > STALE_MS) {
       rmSync(path, { recursive: true, force: true });
     }
@@ -51,9 +49,9 @@ function python() {
 }
 
 /**
- * Generates the fixture book into an isolated library and points state.json at it.
- * An existing state.json is kept aside and restored by the returned cleanup, and the
- * book lives in a per-run directory, so nothing pre-existing is modified or deleted.
+ * Generates the fixture book into an isolated harness directory and points state.json at
+ * it. An existing state.json is kept aside and restored by the returned cleanup; if an
+ * earlier run left a backup behind, this stops instead of risking the wrong state.
  *
  * @param {string} repoRoot - The repository root.
  * @param {string} appData - The app-data directory the app will read.
@@ -62,11 +60,12 @@ function python() {
  */
 export function seedBook(repoRoot, appData) {
   const library = join(appData, "library");
-  // Unique per run: an earlier run's book (or a user's) is never regenerated over or
-  // deleted by this run's cleanup.
-  const book = join(library, `${BOOK_ID}-${Date.now()}-${process.pid}`);
-  mkdirSync(library, { recursive: true });
-  sweepStaleBooks(library);
+  // Location is the ownership proof: only this directory is ever swept or removed.
+  const harness = join(library, ".e2e-harness");
+  mkdirSync(harness, { recursive: true });
+  sweepStaleBooks(harness);
+
+  const book = join(harness, `${Date.now()}-${process.pid}`);
   execFileSync(
     python(),
     [
@@ -80,26 +79,48 @@ export function seedBook(repoRoot, appData) {
     ],
     { cwd: repoRoot, stdio: "inherit" },
   );
+
   const stateFile = join(appData, "state.json");
-  // Unique per run, so a backup left by an interrupted run is never restored over
-  // newer state; cleanup only ever restores this run's own backup.
+  const leftover = existsSync(appData)
+    ? readdirSync(appData).find((name) => name.startsWith(BACKUP_PREFIX))
+    : undefined;
+  if (leftover !== undefined) {
+    // Do not restore it automatically: it may be the only copy of a real state.
+    throw new Error(
+      `Found a state backup from an interrupted run: ${join(appData, leftover)}. ` +
+        "Restore it manually, then rerun.",
+    );
+  }
+  // Unique per run, so cleanup only ever restores this run's own backup.
   const backup = `${stateFile}.e2e-backup-${Date.now()}-${process.pid}`;
-  // Backed up on every platform: an explicit data root may be a real profile, and
-  // cleanup would otherwise delete its state.json.
   if (existsSync(stateFile)) {
     renameSync(stateFile, backup);
   }
-  writeFileSync(
-    stateFile,
-    `${JSON.stringify({ lastBook: book, libraryRoot: library }, null, 2)}\n`,
-  );
+  try {
+    writeFileSync(
+      stateFile,
+      `${JSON.stringify({ lastBook: book, libraryRoot: library }, null, 2)}\n`,
+    );
+  } catch (error) {
+    // Put the original back before failing; otherwise it is left only in the backup.
+    if (existsSync(backup)) {
+      renameSync(backup, stateFile);
+    }
+    throw error;
+  }
+
   const cleanup = () => {
     rmSync(book, { recursive: true, force: true });
     try {
-      // Only removes it when the fixture was its only content.
+      rmdirSync(harness);
+    } catch {
+      // Another run's book is still there; it is swept later.
+    }
+    try {
+      // Only removes it when the harness was its only content.
       rmdirSync(library);
     } catch {
-      // A non-empty library (another book) is left alone.
+      // A real book keeps the library, which is correct.
     }
     if (existsSync(backup)) {
       renameSync(backup, stateFile);
