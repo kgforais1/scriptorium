@@ -55,8 +55,10 @@ export function seedBook(repoRoot, appData) {
     { cwd: repoRoot, stdio: "inherit" },
   );
   const stateFile = join(appData, "state.json");
-  const backup = `${stateFile}.e2e-backup`;
-  if (process.platform === "win32" && existsSync(stateFile) && !existsSync(backup)) {
+  // Unique per run, so a backup left by an interrupted run is never restored over
+  // newer state; cleanup only ever restores this run's own backup.
+  const backup = `${stateFile}.e2e-backup-${Date.now()}-${process.pid}`;
+  if (process.platform === "win32" && existsSync(stateFile)) {
     renameSync(stateFile, backup);
   }
   writeFileSync(

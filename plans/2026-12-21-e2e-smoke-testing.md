@@ -134,14 +134,18 @@ head-SHA rule, and no drifting copy of the build. The artifacts are installers: 
 `.deb` is installed through apt and the Windows setup is silently installed, never unpacked
 into a bare executable. `e2e.yml` declares `actions: read` alongside `contents: read`.
 
-No budget is promised up front: the Bundle job's own Linux job is commented as a
-45-minute cold run, so Phase 3 records the measured cold and warm times and the acceptance
-is a measured number, with logs and screenshots uploaded on failure.
+Preliminary usage estimate (rough, per [GitHub Actions usage policy](../policies/github-actions-usage.md); calibrate
+with real runs): a nightly run repeats both Bundle jobs (~6 min Linux, ~8 min Windows) and
+the Linux E2E (~5 min), so about 570 runner-minutes, or ~9.5 hours, a month. The uploaded
+installers (~26 MB per run) with 7-day retention hold well under 0.5 GB. Public-repo
+runners are free; a private fork would pay those minutes. The acceptance is a measured
+cold and warm number, recorded in Phase 3, with logs and screenshots uploaded on failure.
 
 ### 4. macOS stays manual
 
 Document in `docs/ci-and-hooks.md` that macOS has no `tauri-driver` support for its
-webview, so the manual script and `pnpm shots` are the coverage there. No macOS E2E job is
+webview, so the manual script covers the native macOS webview there; `pnpm shots` is a
+browser screenshot check with a stubbed bridge, not webview coverage. No macOS E2E job is
 proposed. The service's embedded provider would cover macOS too, but it needs two Tauri
 plugins in the app - the same owner decision as the Windows blocker.
 

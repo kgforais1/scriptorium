@@ -17,7 +17,10 @@ on:
 # No workflow-level permissions: each job declares only what it needs.
 
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  # Each label gets its own group, so adding an unrelated label cannot cancel the
+  # active run (the new one would be rejected by the guard and neither suite would run).
+  # The e2e label and ordinary pushes still cancel their own older runs.
+  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ github.event.label.name || github.event.action || 'scheduled' }}
   cancel-in-progress: true
 
 jobs:

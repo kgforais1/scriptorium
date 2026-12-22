@@ -15,6 +15,8 @@ export default tseslint.config(
       ".venv/**",
       "src-tauri/**",
       "tmp/**",
+      // The local Sonar scanner's cache holds a huge bundled server.cjs.
+      ".scannerwork/**",
       "**/*.d.ts",
     ],
   },
