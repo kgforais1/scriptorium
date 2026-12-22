@@ -114,7 +114,15 @@ engine error if the runner cannot provide it.
 A new `.github/workflows/e2e.yml`, on `workflow_dispatch`, a nightly schedule, and PRs
 labeled `e2e` - never every push. To reuse the Bundle job's packaging, `bundle.yml` uploads
 the Linux and Windows bundles as short-retention artifacts (pinned `upload-artifact`) and
-`e2e.yml` downloads them (pinned `download-artifact`) instead of rebuilding from scratch.
+`e2e.yml` downloads them (pinned `download-artifact`) instead of rebuilding from scratch:
+
+- download the latest successful Bundle run for the same ref (head SHA), never another
+  ref's; if this ref has none (Bundle is path filtered on PRs), build the bundle inside
+  `e2e.yml` rather than silently testing a different revision;
+- `e2e.yml` declares `actions: read` (and `contents: read`) for the cross-run download;
+- the artifacts are installers, so the job unpacks them before launching (the
+  `dpkg-deb -x` binary on Linux, the extracted `.exe` on Windows).
+
 No budget is promised up front: the Bundle job's own Linux job is commented as a
 45-minute cold run, so Phase 3 records the measured cold and warm times and the acceptance
 is a measured number, with logs and screenshots uploaded on failure.
