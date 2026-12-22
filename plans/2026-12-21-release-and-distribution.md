@@ -52,7 +52,7 @@ Ship Scriptorium as a real release on both desktop platforms instead of a hand-b
 
 ## Approach
 
-### macOS: sign, notarize, staple, universal
+### macOS: sign, notarize, staple (universal when possible)
 
 1. **Sign with Developer ID Application** (not ad-hoc). Tauri signs the app and nested code
    (the `scriptorium-tesseract` sidecar, `libpdfium.dylib`, and any framework) with the
@@ -149,14 +149,15 @@ for a dry run), with a macOS job and a Windows job:
 - [ ] Confirm the Apple team id, certificate name, and notarization credential type.
 - [ ] Create the Partner Center account; reserve the Store name and record the identity.
 - [ ] Check the Tauri version's MSIX support; pick the packaging path.
-- [ ] Decide universal DMG versus per-architecture downloads, and whether the NSIS/MSI
-      installer still ships beside the MSIX.
+- [ ] Decide universal DMG, per-architecture downloads, or aarch64-only when no Intel
+      sidecar exists, and whether the NSIS/MSI installer still ships beside the MSIX.
 
 ### Phase 2: macOS signed and notarized build
 - [ ] Developer ID signing with hardened runtime and a minimal entitlements file; nested
       sidecar/dylib signed too.
 - [ ] notarytool submit + wait + staple the app and DMG; spctl/stapler verification.
-- [ ] Universal binary, with `lipo -info` checked on every nested executable.
+- [ ] Universal binary when the Intel Tesseract slice exists (otherwise aarch64-only, said
+      in the release notes), with `lipo -info` checked on every nested executable.
 - [ ] Document the local command in `docs/development.md`.
 
 ### Phase 3: Windows MSIX
@@ -210,7 +211,7 @@ for a dry run), with a macOS job and a Windows job:
 | Notarization rejects a nested binary (sidecar/dylib) | med | med | Sign every nested executable with the same identity + runtime; `lipo` and `codesign` checks before submitting. |
 | MSIX identity does not match Partner Center | med | high | Copy the identity triple from Partner Center into the manifest verbatim and check it in CI. |
 | Signing secrets leak into logs | low | high | GitHub encrypted secrets only; never echo the certificate or password; mask in the workflow. |
-| Universal build breaks the sidecar | med | med | Verify each nested binary's architectures; build the sidecar universal or ship per-arch if needed. |
+| Universal build breaks the sidecar | med | med | Verify each nested binary's architectures; build the sidecar universal, or fall back to an aarch64-only release when no Intel slice can be built. |
 | macOS strip bug returns with a new runner image | med | low | Keep `CARGO_PROFILE_RELEASE_STRIP=none` until the toolchain fix; the `to_do.md` item tracks it. |
 | Store certification rejects the package | med | low | Run WACK locally first; keep the package a plain desktop app with no privileged install. |
 
