@@ -8,6 +8,11 @@ name: Bundle
 on:
   # Called by e2e.yml so the E2E suite tests the same build, in the same run.
   workflow_call:
+    inputs:
+      windows:
+        description: Also build and verify the Windows bundle
+        type: boolean
+        default: true
   workflow_dispatch:
   schedule:
     # Weekly, so a bundler or runner-image change shows up without a code change.
@@ -297,6 +302,8 @@ jobs:
 
   windows:
     name: Bundle (Windows)
+    # The input exists only for callers; outside workflow_call it is null, which runs.
+    if: ${{ inputs.windows != false }}
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
