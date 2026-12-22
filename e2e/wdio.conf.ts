@@ -18,7 +18,8 @@ const appData =
   process.platform === "win32"
     ? resolve(process.env.APPDATA ?? "", "dev.scriptorium.app")
     : resolve(dataHome, "dev.scriptorium.app");
-const seeded = seedBook(repoRoot, appData);
+// Workers re-import this config too, so seeding happens once, in the launcher's onPrepare.
+let seeded: ReturnType<typeof seedBook> | undefined;
 
 // The installed app by default, or the release binary the bundle tests already inspect.
 const appBinary =
@@ -56,9 +57,13 @@ export const config = {
   waitforTimeout: 20_000,
   connectionRetryTimeout: 120_000,
   connectionRetryCount: 2,
+  /** Seed the isolated data root once, before any worker starts. */
+  onPrepare: () => {
+    seeded = seedBook(repoRoot, appData);
+  },
   /** Remove the seeded library, and put a developer's Windows state.json back. */
   onComplete: () => {
-    seeded.cleanup();
+    seeded?.cleanup();
     // The default scratch root is ours; an explicit SCRIPTORIUM_E2E_DATA is left alone.
     if (!process.env.SCRIPTORIUM_E2E_DATA) {
       rmSync(dataHome, { recursive: true, force: true });
