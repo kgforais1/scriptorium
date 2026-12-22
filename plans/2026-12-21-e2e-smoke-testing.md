@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-21
 Date: 2026-12-21
 Author: drafted with the owner after the M2b manual pass
-Status: draft
+Status: in-progress
 Linked issue/PR: n/a
 Roadmap: cross-cutting test harness (see [`docs/ci-and-hooks.md`](../docs/ci-and-hooks.md))
 Depends on: the existing CI and Bundle workflows
