@@ -162,7 +162,11 @@ export function seedBook(repoRoot, appData) {
       } else {
         rmSync(stateFile, { force: true });
       }
-      rmSync(lockFile, { force: true });
+      try {
+        rmSync(lockFile, { force: true });
+      } catch {
+        // Best effort; teardown succeeds even if the lock file cannot be removed.
+      }
       try {
         // On a disposable runner this folder is ours; remove it once empty.
         rmdirSync(appData);
