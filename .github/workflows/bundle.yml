@@ -277,7 +277,7 @@ jobs:
           export XDG_DATA_HOME="${work}/data"
           export LIBGL_ALWAYS_SOFTWARE=1
           status=0
-          timeout --signal=TERM 5 xvfb-run -a -s "-screen 0 1280x900x24" scriptorium || status=$?
+          timeout --signal=TERM --kill-after=5 5 xvfb-run -a -s "-screen 0 1280x900x24" scriptorium || status=$?
           # 124 is timeout's "still running when the five seconds ended", the pass case.
           if [ "${status}" -ne 124 ]; then
             echo "the app exited with ${status} instead of staying up for five seconds" >&2
@@ -502,6 +502,6 @@ jobs:
             echo "the app exited instead of staying up for five seconds" >&2
             exit 1
           fi
-          # taskkill needs the Windows PID; the MSYS pid usually matches, and kill is a fallback.
-          taskkill //F //PID "${app_pid}" > /dev/null 2>&1 || kill "${app_pid}" 2>/dev/null || true
+          # kill takes the MSYS pid; taskkill by image name is the reliable Windows fallback.
+          kill "${app_pid}" 2>/dev/null || taskkill //F //IM scriptorium.exe > /dev/null 2>&1 || true
           echo "launch canary: the app stayed up for five seconds"
