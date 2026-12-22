@@ -170,6 +170,8 @@ def build_book_package(
         shutil.rmtree(pages_dir)
     pages_dir.mkdir(parents=True, exist_ok=True)
     ocr_dir = out_dir / "ocr"
+    # The app numbers page files with max(4, digits of count - 1); mirror it.
+    ocr_width = max(4, len(str(page_count - 1)))
     if ocr_text is not None:
         # Only managed when requested: a run without --ocr-text leaves any ocr/ alone.
         if ocr_dir.exists():
@@ -186,8 +188,7 @@ def build_book_package(
         file_path.write_bytes(png)
         digest = sha256_hex(png)
         if ocr_text is not None:
-            # Minimum four digits, matching the app's page-file numbering.
-            (ocr_dir / f"{index:04d}.json").write_bytes(
+            (ocr_dir / f"{index:0{ocr_width}d}.json").write_bytes(
                 make_ocr_page(f"{ocr_text} page {index}", digest)
             )
 

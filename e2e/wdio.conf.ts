@@ -7,9 +7,12 @@ import { seedBook } from "./seed-book.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 
-// Linux can be pointed at an isolated data home. Windows Known Folders cannot, so a
-// Windows run writes the runner's disposable profile and must never run on a dev machine.
-const dataHome = process.env.XDG_DATA_HOME ?? resolve(repoRoot, "tmp/e2e-data");
+// Always an isolated data home: an ambient XDG_DATA_HOME is the developer's real app data,
+// and seeding there would clobber it. Only an explicit E2E override is honored. Windows
+// Known Folders cannot be redirected, so a Windows run writes the runner's disposable
+// profile and must never run on a dev machine.
+const dataHome =
+  process.env.SCRIPTORIUM_E2E_DATA ?? resolve(repoRoot, "tmp/e2e-data");
 const appData =
   process.platform === "win32"
     ? resolve(process.env.APPDATA ?? "", "dev.scriptorium.app")

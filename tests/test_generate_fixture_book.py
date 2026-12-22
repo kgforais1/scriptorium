@@ -126,8 +126,9 @@ class FixtureBookTests(unittest.TestCase):
             meta = gen.build_book_package(
                 out, "OCR Book", page_count=2, seed=5, ocr_text="hello world"
             )
+            width = max(4, len(str(len(meta["pages"]) - 1)))
             for index, page in enumerate(meta["pages"]):
-                layer = json.loads((out / "ocr" / f"{index:04d}.json").read_text())
+                layer = json.loads((out / "ocr" / f"{index:0{width}d}.json").read_text())
                 jsonschema.validate(layer, schema)
                 ocr = layer["layers"]["ocr"]
                 self.assertEqual(ocr["text"], f"hello world page {index}")

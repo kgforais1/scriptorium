@@ -1,7 +1,14 @@
 // The reader scenarios from plans/2026-12-21-e2e-smoke-testing.md, driven through the real
 // Tauri IPC on Linux and Windows. They assert DOM state, not screenshots.
 
-import { $, browser, expect } from "@wdio/globals";
+import { $, browser } from "@wdio/globals";
+// Loads WebdriverIO's type augmentation for the browser commands.
+import type {} from "webdriverio";
+
+/** A plain assertion: the runner's expect is not typed as callable here. */
+function assert(condition: boolean, message: string): void {
+  if (!condition) throw new Error(message);
+}
 
 const indicator = () => $(".reader__indicator");
 const textButton = () => $(".reader__ocr > button");
@@ -9,7 +16,7 @@ const textButton = () => $(".reader__ocr > button");
 describe("the reader", () => {
   it("opens the seeded book", async () => {
     await (await indicator()).waitForDisplayed();
-    expect(await (await indicator()).getText()).toMatch(/page/);
+    assert(/page/.test(await (await indicator()).getText()), "the indicator names a page");
   });
 
   it("turns a page", async () => {
@@ -22,7 +29,8 @@ describe("the reader", () => {
     const before = await (await indicator()).getText();
     const field = await $(".reader__search-input");
     await field.click();
-    await field.setValue("page 2");
+    // Page 3 is two spreads away from the page-2 spread the previous scenario shows.
+    await field.setValue("page 3");
     const option = await $('[role="option"]');
     await option.waitForDisplayed();
     await option.click();
@@ -34,7 +42,7 @@ describe("the reader", () => {
     await (await $('[role="menuitem"]')).click();
     const panel = await $(".reader__panel--text");
     await panel.waitForDisplayed();
-    expect(await panel.getAttribute("data-open")).toBe("true");
+    assert((await panel.getAttribute("data-open")) === "true", "the text panel is open");
   });
 
   it("toggles select text", async () => {
@@ -44,6 +52,6 @@ describe("the reader", () => {
     await toggle.click();
     await (await textButton()).click();
     const after = await (await $('[role="menuitemcheckbox"]')).getAttribute("aria-checked");
-    expect(after).not.toBe(before);
+    assert(after !== before, "the select state flipped");
   });
 });

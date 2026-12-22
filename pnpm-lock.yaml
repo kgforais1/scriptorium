@@ -31,6 +31,9 @@ importers:
       '@tauri-apps/cli':
         specifier: ^2
         version: 2.12.6
+      '@types/mocha':
+        specifier: ^10.0.10
+        version: 10.0.10
       '@types/react':
         specifier: ^19.3.1
         version: 19.3.1
@@ -91,6 +94,9 @@ importers:
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(jsdom@31.0.1)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      webdriverio:
+        specifier: ^10.2.0
+        version: 10.2.0(bare-buffer@3.7.4)(supports-color@8.1.1)
 
 packages:
 
@@ -1545,9 +1551,6 @@ packages:
     resolution: {integrity: sha512-LcDSEP6Oclb9sTiSyG0MpG0RuKvLDRxCOOt+2sIk+kdk1rMkFU8SRnT0qaNt5zvU0LOV1YXXOvIoZL/sKwabvw==}
     engines: {node: '>=0.12.18'}
     hasBin: true
-
-  electron-to-chromium@1.5.412:
-    resolution: {integrity: sha512-z4rMe3esBzlzovKHj4gxJnsCGZRK5l4baUvm+gCGJBPE+gsyUMKsuU9tnEUtI1dOebXz1ytAPGjvXhmQ7rIPwA==}
 
   electron-to-chromium@1.5.513:
     resolution: {integrity: sha512-JVZ/CPo464h3W7kSoNzxEa4ddkBcHN+7g7Fb0TggXL/pWBDrAVqs01AH3eYrvUIsRxARl05Y2C42QYVVqFgYvA==}
@@ -3514,13 +3517,13 @@ snapshots:
 
   '@types/split2@4.2.3':
     dependencies:
-      '@types/node': 22.20.8
+      '@types/node': 26.6.12
 
   '@types/stack-utils@2.0.3': {}
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 22.20.8
+      '@types/node': 26.6.12
 
   '@types/yargs-parser@21.0.3': {}
 
@@ -4083,7 +4086,7 @@ snapshots:
     dependencies:
       baseline-browser-mapping: 2.11.18
       caniuse-lite: 1.0.30001809
-      electron-to-chromium: 1.5.412
+      electron-to-chromium: 1.5.513
       node-releases: 2.0.53
       update-browserslist-db: 1.3.1(browserslist@4.28.8)
 
@@ -4279,8 +4282,6 @@ snapshots:
       undici: 8.14.0
 
   ejs@7.0.2: {}
-
-  electron-to-chromium@1.5.412: {}
 
   electron-to-chromium@1.5.513: {}
 
