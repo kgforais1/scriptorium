@@ -11,11 +11,16 @@ const repoRoot = resolve(import.meta.dirname, "..");
 
 // Always an isolated data home: an ambient XDG_DATA_HOME is the developer's real app data,
 // and seeding there would clobber it. Only an explicit E2E override is honored; the default
-// is unique per run, so teardown can only delete this run's root. Windows Known Folders
-// cannot be redirected, so a Windows run writes the runner's disposable profile and must
-// never run on a dev machine.
-const defaultDataHome = resolve(repoRoot, `tmp/e2e-data-${process.pid}-${Date.now()}`);
-const dataHome = process.env.SCRIPTORIUM_E2E_DATA ?? defaultDataHome;
+// is unique per run, so teardown can only delete this run's root. Workers re-import this
+// config, so the launcher's choice is pinned in SCRIPTORIUM_E2E_RUN_ROOT for them to inherit.
+// Windows Known Folders cannot be redirected, so a Windows run writes the runner's disposable
+// profile and must never run on a dev machine.
+const ownedDataHome = !process.env.SCRIPTORIUM_E2E_DATA;
+const dataHome =
+  process.env.SCRIPTORIUM_E2E_DATA ??
+  process.env.SCRIPTORIUM_E2E_RUN_ROOT ??
+  resolve(repoRoot, `tmp/e2e-data-${process.pid}-${Date.now()}`);
+process.env.SCRIPTORIUM_E2E_RUN_ROOT = dataHome;
 
 /** Resolve the app-data directory; Windows needs APPDATA rather than a local fallback. */
 function resolveAppData() {
@@ -93,7 +98,7 @@ export const config = {
     seeded.cleanup();
     // The default per-run scratch root is ours; an explicit SCRIPTORIUM_E2E_DATA is shared
     // and protected by the seed lock, so it is never removed here.
-    if (!process.env.SCRIPTORIUM_E2E_DATA) {
+    if (ownedDataHome) {
       rmSync(dataHome, { recursive: true, force: true });
     }
   },
