@@ -23,6 +23,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) | draft | dock text and notes panes bottom/left/right with the reader resizing to the remaining space; both open at once; splitters deferred |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | draft | notarized universal macOS release, Windows MSIX + Microsoft Store, one tag-driven release workflow; needs owner approval |
+| [E2E and built-app smoke testing](plans/2026-12-21-e2e-smoke-testing.md) | draft | launch smoke of the packaged binary plus gated WebDriver E2E on Linux/Windows; macOS stays manual |
 
 ## Unplanned / small
 

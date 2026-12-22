@@ -28,6 +28,7 @@ Do **not** delete archived plans. Move them; do not rewrite history in place.
 | [`2026-11-07-m2a-ocr-pipeline.md`](2026-11-07-m2a-ocr-pipeline.md) | M2a OCR engine and pipeline (in progress; Phase 4 done, follow-ups remain) |
 | [`2026-12-18-dockable-reader-panes.md`](2026-12-18-dockable-reader-panes.md) | Dockable reader panes: text and notes bottom/left/right, reader resizes, both open (draft) |
 | [`2026-12-21-release-and-distribution.md`](2026-12-21-release-and-distribution.md) | Release and distribution: notarized universal macOS build, Windows MSIX + Microsoft Store, one tag-driven release workflow (draft) |
+| [`2026-12-21-e2e-smoke-testing.md`](2026-12-21-e2e-smoke-testing.md) | End-to-end and built-app smoke testing: launch smoke, gated WebDriver E2E on Linux/Windows, macOS manual (draft) |
 
 Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/completed/2026-08-23-m0-tauri-foundation.md),
 [`archive/completed/2026-08-23-m1-scan-viewer.md`](archive/completed/2026-08-23-m1-scan-viewer.md),
