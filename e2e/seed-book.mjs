@@ -5,7 +5,14 @@
 // so lastBook is the only path the suite uses.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 /** The fixture book's id, which is also its library folder name. */
@@ -58,8 +65,16 @@ export function seedBook(repoRoot, appData) {
   );
   const cleanup = () => {
     rmSync(book, { recursive: true, force: true });
+    try {
+      // Only removes it when the fixture was its only content.
+      rmdirSync(library);
+    } catch {
+      // A non-empty library (another book) is left alone.
+    }
     if (existsSync(backup)) {
       renameSync(backup, stateFile);
+    } else {
+      rmSync(stateFile, { force: true });
     }
   };
   return { book, library, stateFile, cleanup };

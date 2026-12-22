@@ -57,6 +57,8 @@ describe("the reader", () => {
     await (await textButton()).click();
     const after = await (await $('[role="menuitemcheckbox"]')).getAttribute("aria-checked");
     assert(after !== before, "the select state flipped");
+    // Close the menu again so the next scenario starts from a known state.
+    await browser.keys(["Escape"]);
   });
 
   it("opens the text panel on the page", async () => {
@@ -66,8 +68,8 @@ describe("the reader", () => {
     await panel.waitForDisplayed();
     assert((await panel.getAttribute("data-open")) === "true", "the text panel is open");
     assert(
-      (await panel.getText()).includes("quick"),
-      "the panel shows the fixture page's published text",
+      (await panel.getText()).includes("page 3"),
+      "the panel shows page 4's own published text, not just any fixture page",
     );
   });
 });
