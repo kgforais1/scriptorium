@@ -107,8 +107,9 @@ for a dry run), with a macOS job and a Windows job:
 
 - Gate on the same checks as a PR (tests, lint, typecheck) plus a clean Sonar scan and the
   release checklist.
-- macOS: build universal with the strip override, sign, notarize, staple, verify, and keep
-  the DMG.
+- macOS: build universal with the strip override when the Intel Tesseract slice exists;
+  otherwise build aarch64 only and say so in the release notes. Then sign, notarize, staple,
+  verify, and keep the DMG.
 - Windows: build, assemble MSIX, and keep it as an artifact (Store submission can stay
   manual at first).
 - Upload both to a GitHub Release with checksums, and attach the generated licence notices
@@ -125,9 +126,10 @@ for a dry run), with a macOS job and a Windows job:
 
 - `docs/development.md`: how to make a signed/notarized local build, and the universal target
   prerequisites.
-- `README.md` and `docs/user/getting-started.md`: once the universal, notarized release
-  ships, drop the "not notarized" caveat and the Intel-Mac build-from-source claim in both,
-  together; keep the Open Anyway text only for the old release.
+- `README.md` and `docs/user/getting-started.md`: once the notarized release ships, drop the
+  "not notarized" caveat in both (either architecture). Drop the Intel-Mac build-from-source
+  guidance only when an Intel-capable artifact ships; keep it for an Apple-silicon-only
+  release. Keep the Open Anyway text only for the old release.
 - A short `docs/release.md` (or a section in `docs/development.md`) covering the tag →
   workflow → Store submission path and where each secret lives.
 
@@ -168,7 +170,8 @@ for a dry run), with a macOS job and a Windows job:
 
 ### Phase 5: Automated release workflow
 - [ ] `release.yml` on tags with macOS and Windows jobs, secrets documented, checksums and
-      artifacts uploaded.
+      artifacts uploaded; the macOS job takes the universal path only when the Intel
+      Tesseract slice exists, and says so otherwise.
 - [ ] One version source with a CI consistency check.
 - [ ] One dry-run tag on a scratch branch proves the workflow.
 
@@ -180,7 +183,8 @@ for a dry run), with a macOS job and a Windows job:
 
 - [ ] macOS: `codesign --verify --deep --strict` and `spctl -a -t exec -vv` pass;
       `xcrun stapler validate` succeeds on the DMG; a downloaded copy opens on a clean Mac
-      with no Open Anyway.
+      with no Open Anyway. Check Apple silicon always, and Intel too when the release is
+      universal.
 - [ ] Windows: the MSIX installs, launches, recognises text on one OCR page (the smoke
       test), and uninstalls on a clean Windows VM; WACK passes; the Store certification
       passes.
