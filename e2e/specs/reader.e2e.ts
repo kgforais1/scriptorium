@@ -2,7 +2,7 @@
 // Tauri IPC on Linux and Windows. They assert DOM state, not screenshots. Order matters:
 // each scenario builds on the page or panel the previous one leaves.
 
-import { $, browser } from "@wdio/globals";
+import { $, $$, browser } from "@wdio/globals";
 // Loads WebdriverIO's type augmentation for the browser commands.
 import type {} from "webdriverio";
 
@@ -13,6 +13,15 @@ function assert(condition: boolean, message: string): void {
 
 const indicator = () => $(".reader__indicator");
 const textButton = () => $(".reader__ocr > button");
+
+/** The Text menu's item with this visible label; the menu has several menu items. */
+async function menuItem(label: string) {
+  const items = await $$('[role="menuitem"]');
+  for (let index = 0; index < items.length; index += 1) {
+    if ((await items[index].getText()) === label) return items[index];
+  }
+  throw new Error(`menu item not found: ${label}`);
+}
 
 describe("the reader", () => {
   before(async () => {
@@ -63,7 +72,7 @@ describe("the reader", () => {
 
   it("opens the text panel on the page", async () => {
     await (await textButton()).click();
-    await (await $('[role="menuitem"]')).click();
+    await (await menuItem("Show text")).click();
     const panel = await $(".reader__panel--text");
     await panel.waitForDisplayed();
     assert((await panel.getAttribute("data-open")) === "true", "the text panel is open");
