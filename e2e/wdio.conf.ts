@@ -10,11 +10,12 @@ import { seedBook } from "./seed-book.mjs";
 const repoRoot = resolve(import.meta.dirname, "..");
 
 // Always an isolated data home: an ambient XDG_DATA_HOME is the developer's real app data,
-// and seeding there would clobber it. Only an explicit E2E override is honored. Windows
-// Known Folders cannot be redirected, so a Windows run writes the runner's disposable
-// profile and must never run on a dev machine.
-const dataHome =
-  process.env.SCRIPTORIUM_E2E_DATA ?? resolve(repoRoot, "tmp/e2e-data");
+// and seeding there would clobber it. Only an explicit E2E override is honored; the default
+// is unique per run, so teardown can only delete this run's root. Windows Known Folders
+// cannot be redirected, so a Windows run writes the runner's disposable profile and must
+// never run on a dev machine.
+const defaultDataHome = resolve(repoRoot, `tmp/e2e-data-${process.pid}-${Date.now()}`);
+const dataHome = process.env.SCRIPTORIUM_E2E_DATA ?? defaultDataHome;
 
 /** Resolve the app-data directory; Windows needs APPDATA rather than a local fallback. */
 function resolveAppData() {
@@ -90,7 +91,8 @@ export const config = {
     // onComplete still runs from a finally when onPrepare threw before seeding.
     if (seeded === undefined) return;
     seeded.cleanup();
-    // The default scratch root is ours; an explicit SCRIPTORIUM_E2E_DATA is left alone.
+    // The default per-run scratch root is ours; an explicit SCRIPTORIUM_E2E_DATA is shared
+    // and protected by the seed lock, so it is never removed here.
     if (!process.env.SCRIPTORIUM_E2E_DATA) {
       rmSync(dataHome, { recursive: true, force: true });
     }

@@ -303,7 +303,9 @@ jobs:
 
   windows:
     name: Bundle (Windows)
-    if: ${{ github.event_name != 'workflow_call' || inputs.windows }}
+    # Reusable calls keep the caller's github context, so test the input itself; direct
+    # Bundle triggers have no inputs (toJSON null), which keeps Windows enabled.
+    if: ${{ toJSON(inputs.windows) != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
