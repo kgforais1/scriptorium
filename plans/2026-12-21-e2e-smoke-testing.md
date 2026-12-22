@@ -48,12 +48,17 @@ No CI job launches the app.
 
 ### 1. Built-bundle launch smoke (always in Bundle)
 
-After the existing Bundle job builds the package, launch the binary under `xvfb-run`
-(Linux) or start the `.exe` (Windows) with a temp data root, wait five seconds, assert the
-process is still alive, then terminate it (SIGTERM / `taskkill`). The launched artifact is
-the one the job already produces: on Linux the binary unpacked from the `.deb`
-(`dpkg-deb -x`, as in the workflow) and on Windows the built `scriptorium.exe` (the
-AppImage would need `APPIMAGE_EXTRACT_AND_RUN=1`). This is a canary, not a clean close: it
+After the existing Bundle job builds the package, launch it and assert it stays up for
+five seconds, then terminate it (SIGTERM / `taskkill`).
+
+- **Linux**: install the built `.deb` with `apt-get install ./<deb>` so its `Depends`
+  resolve (`dpkg-deb -x` bypasses them), and launch the installed binary under `xvfb-run`.
+  `xvfb` and Mesa software GL join the Bundle job's packages.
+- **Windows**: run the NSIS `*-setup.exe` silently (the job already installs it for its
+  tree check), then start the installed `scriptorium.exe`.
+
+The AppImage would need `APPIMAGE_EXTRACT_AND_RUN=1` and is not the launch artifact. This
+is a canary, not a clean close: it
 asserts the app binary and webview runtime start and stay alive (missing shared libraries,
 startup crashes), not that the sidecar or resources are exercised - the Tesseract engine is
 located lazily when an OCR job starts, and `bundle.yml`'s file-layout checks already cover
@@ -64,10 +69,11 @@ the Windows run uses the runner's disposable profile.
 
 A new `e2e/` suite using WebdriverIO with `@wdio/tauri-service` against `tauri-driver`:
 
-- **Linux**: install `webkit2gtk-driver` (the WebKitWebDriver binary, matched to the
-  installed `libwebkit2gtk-4.1`) plus `xvfb` and Mesa's software GL, and run under
-  `xvfb-run` with `LIBGL_ALWAYS_SOFTWARE=1`. The current CI deps install only `-dev`
-  packages, so these are new.
+- **Linux**: install the app's `.deb` through apt so its runtime deps resolve, plus
+  `webkit2gtk-driver` (the WebKitWebDriver binary, matched to the installed
+  `libwebkit2gtk-4.1`), `xvfb`, and Mesa's software GL, and run under `xvfb-run` with
+  `LIBGL_ALWAYS_SOFTWARE=1`. The current CI deps install only `-dev` packages, so these
+  are new.
 - **Windows**: WebdriverIO resolves `msedgedriver` against the installed WebView2
   version at runtime; a pinned driver is wrong because the Evergreen runtime drifts with
   the runner image.
@@ -83,9 +89,11 @@ so each run writes its own `state.json` in an isolated data root before launch:
 - write `{ "libraryRoot": "<temp>/library", "lastBook": "<temp>/library/<id>" }`;
 - on Linux, point the app at it with `XDG_DATA_HOME` (and a temp `HOME`), which the app
   honors through `dirs`;
-- on Windows, Known Folders ignore `APPDATA`, so the suite runs only on a disposable
-  runner or VM, never against a developer's real profile. A local Windows run needs an
-  app-level data-dir override, which this plan does not add.
+- on Windows, Known Folders ignore `APPDATA`, so the seeding helper writes the real
+  `%APPDATA%\dev.scriptorium.app\state.json` (with the fixture in a temp library) and
+  removes both afterwards. That runs only on a disposable runner or VM, never against a
+  developer's real profile; a local Windows run needs an app-level data-dir override,
+  which this plan does not add.
 
 **Fixture text.** The generated fixture book has no `ocr/` layer, so search cannot find
 anything in it. Extend `scripts/generate-fixture-book.py` (or the E2E helper) to write
@@ -111,17 +119,28 @@ engine error if the runner cannot provide it.
 
 ### 3. Trigger and budget
 
-A new `.github/workflows/e2e.yml`, on `workflow_dispatch`, a nightly schedule, and PRs
-labeled `e2e` - never every push. To reuse the Bundle job's packaging, `bundle.yml` uploads
-the Linux and Windows bundles as short-retention artifacts (pinned `upload-artifact`) and
-`e2e.yml` downloads them (pinned `download-artifact`) instead of rebuilding from scratch:
+A new `.github/workflows/e2e.yml`, never on every push. Triggers are explicit:
+`workflow_dispatch`, a nightly `schedule`, and `pull_request: types: [labeled,
+synchronize]` guarded by the `e2e` label (`github.event.label.name == 'e2e'` for a labeled
+event, and `contains(github.event.pull_request.labels.*.name, 'e2e')` for synchronize, so
+later pushes re-run).
 
-- download the latest successful Bundle run for the same ref (head SHA), never another
-  ref's; if this ref has none (Bundle is path filtered on PRs), build the bundle inside
-  `e2e.yml` rather than silently testing a different revision;
+To reuse the Bundle job's packaging, `bundle.yml` uploads the Linux and Windows bundles as
+short-retention artifacts (pinned `upload-artifact`) and `e2e.yml` downloads them (pinned
+`download-artifact`) instead of rebuilding from scratch:
+
+- download the latest successful Bundle run for the same revision, never another ref's.
+  For a PR, key on the branch head: GitHub records `pull_request` runs under the merge SHA
+  (`github.sha`), so match the Bundle run's `head_sha` against
+  `github.event.pull_request.head.sha`, not `github.sha`;
+- if this revision has none (Bundle is path filtered on PRs, and nightly keys a different
+  head), call the reusable build below rather than silently testing a different revision;
+- make the build reusable: extract `bundle.yml`'s build and bundle steps into a
+  `workflow_call` workflow that both `bundle.yml` and `e2e.yml` invoke, so the fallback is
+  the same build rather than a drifting copy;
 - `e2e.yml` declares `actions: read` (and `contents: read`) for the cross-run download;
-- the artifacts are installers, so the job unpacks them before launching (the
-  `dpkg-deb -x` binary on Linux, the extracted `.exe` on Windows).
+- the artifacts are installers: the Linux `.deb` is installed through apt and the Windows
+  NSIS `*-setup.exe` is silently installed, not unpacked into a bare executable.
 
 No budget is promised up front: the Bundle job's own Linux job is commented as a
 45-minute cold run, so Phase 3 records the measured cold and warm times and the acceptance
@@ -135,8 +154,9 @@ proposed.
 
 ## Proposed file changes
 
-- `.github/workflows/e2e.yml` (new), `.github/workflows/bundle.yml` (launch smoke and
-  bundle artifact upload).
+- `.github/workflows/e2e.yml` (new), `.github/workflows/bundle-build.yml` (new
+  `workflow_call` build extracted from `bundle.yml`), `.github/workflows/bundle.yml`
+  (launch smoke, bundle artifact upload, and calling the reusable build).
 - `e2e/` (new): WebDriver config, specs, and a fixture-seeding helper.
 - `scripts/generate-fixture-book.py` (optional OCR layer for the E2E fixture).
 - `package.json` (dev dependency and `e2e` script), `pnpm-lock.yaml`.
