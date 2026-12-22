@@ -2,6 +2,7 @@
 // tauri-driver (the external provider) on Linux and Windows; macOS stays manual because
 // tauri-driver does not support it. See plans/2026-12-21-e2e-smoke-testing.md.
 
+import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { seedBook } from "./seed-book.mjs";
 
@@ -56,5 +57,11 @@ export const config = {
   connectionRetryTimeout: 120_000,
   connectionRetryCount: 2,
   /** Remove the seeded library, and put a developer's Windows state.json back. */
-  onComplete: () => seeded.cleanup(),
+  onComplete: () => {
+    seeded.cleanup();
+    // The default scratch root is ours; an explicit SCRIPTORIUM_E2E_DATA is left alone.
+    if (!process.env.SCRIPTORIUM_E2E_DATA) {
+      rmSync(dataHome, { recursive: true, force: true });
+    }
+  },
 };

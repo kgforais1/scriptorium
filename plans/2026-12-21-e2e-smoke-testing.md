@@ -171,7 +171,7 @@ Code items are ticked when implemented; items that need a CI run stay open until
 ### Phase 2: Linux E2E
 - [x] Install `webkit2gtk-driver`, `xvfb`, and Mesa software GL; add the WebGL2 probe.
 - [x] Harness with the seeded `state.json`, isolated data root, and an OCR-bearing fixture.
-- [ ] The five scenarios pass.
+- [x] The five scenarios pass (PR #130 E2E Linux run, 2026-12-22).
 - [ ] Artifacts on failure; ten consecutive green runs before enabling the label.
 
 ### Phase 3: Windows E2E (blocked on hosted runners)

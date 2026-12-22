@@ -20,7 +20,7 @@ concurrency:
   # Each label gets its own group, so adding an unrelated label cannot cancel the
   # active run (the new one would be rejected by the guard and neither suite would run).
   # The e2e label and ordinary pushes still cancel their own older runs.
-  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ github.event.label.name || github.event.action || 'scheduled' }}
+  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ github.event.label.name || github.event.action || github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -70,7 +70,8 @@ jobs:
           rustup show
 
       - name: Install tauri-driver
-        run: cargo install tauri-driver --locked
+        # The Tauri 2.x line, so the driver stays in step with the app's Tauri.
+        run: cargo install tauri-driver --version "^2" --locked
 
       - name: Download the Linux bundle
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

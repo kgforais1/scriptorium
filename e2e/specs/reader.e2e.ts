@@ -62,10 +62,16 @@ describe("the reader", () => {
     await (await textButton()).click();
     const toggle = await $('[role="menuitemcheckbox"]');
     const before = await toggle.getAttribute("aria-checked");
+    const expected = before === "true" ? "false" : "true";
     await toggle.click();
+    // The click closes the menu, so reopen it and wait for the state to read back.
     await (await textButton()).click();
-    const after = await (await $('[role="menuitemcheckbox"]')).getAttribute("aria-checked");
-    assert(after !== before, "the select state flipped");
+    await browser.waitUntil(
+      async () =>
+        (await (await $('[role="menuitemcheckbox"]')).getAttribute("aria-checked")) ===
+        expected,
+      { timeoutMsg: "the select state did not flip" },
+    );
     // Close the menu again so the next scenario starts from a known state.
     await browser.keys(["Escape"]);
   });
@@ -79,7 +85,7 @@ describe("the reader", () => {
     // The panel appears before its text arrives, so wait for the text itself.
     await browser.waitUntil(
       async () => (await panel.getText()).includes("page 3"),
-      { timeoutMsg: "the panel never showed page 4's own published text" },
+      { timeoutMsg: "the panel never showed the jumped page's text (\"page 3\")" },
     );
   });
 });

@@ -78,6 +78,12 @@ export function seedBook(repoRoot, appData) {
     } else {
       rmSync(stateFile, { force: true });
     }
+    try {
+      // On a disposable runner this folder is ours; remove it once empty.
+      rmdirSync(appData);
+    } catch {
+      // A real profile's other files keep it, which is correct.
+    }
   };
   return { book, library, stateFile, cleanup };
 }
