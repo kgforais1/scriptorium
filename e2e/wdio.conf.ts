@@ -37,6 +37,8 @@ export const config = {
       {
         driverProvider: "external",
         autoInstallTauriDriver: true,
+        // Surfaces the app's own output when a WebDriver session fails to start.
+        captureBackendLogs: true,
         env: process.platform === "win32" ? {} : { XDG_DATA_HOME: dataHome },
       },
     ],
