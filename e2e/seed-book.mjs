@@ -62,6 +62,7 @@ export function seedBook(repoRoot, appData) {
   // Refused before anything is generated: a leftover backup means an earlier run was
   // interrupted, and it may hold the only copy of a real state.
   const stateFile = join(appData, "state.json");
+  const lockFile = `${stateFile}.e2e-lock`;
   const leftover = existsSync(appData)
     ? readdirSync(appData).find((name) => name.startsWith(BACKUP_PREFIX))
     : undefined;
@@ -73,69 +74,94 @@ export function seedBook(repoRoot, appData) {
     );
   }
 
-  const library = join(appData, "library");
-  // Location is the ownership proof: only this directory is ever swept or removed.
-  const harness = join(library, ".e2e-harness");
-  mkdirSync(harness, { recursive: true });
-  sweepStaleBooks(harness);
-
-  const book = join(harness, `${Date.now()}-${process.pid}`);
-  execFileSync(
-    python(),
-    [
-      join(repoRoot, "scripts", "generate-fixture-book.py"),
-      "--out",
-      book,
-      "--pages",
-      "4",
-      "--ocr-text",
-      OCR_TEXT,
-    ],
-    { cwd: repoRoot, stdio: "inherit" },
-  );
-
-  // Unique per run, so cleanup only ever restores this run's own backup.
-  const backup = `${stateFile}.e2e-backup-${Date.now()}-${process.pid}`;
-  if (existsSync(stateFile)) {
-    renameSync(stateFile, backup);
-  }
+  mkdirSync(appData, { recursive: true });
   try {
-    writeFileSync(
-      stateFile,
-      `${JSON.stringify({ lastBook: book, libraryRoot: library }, null, 2)}\n`,
-    );
+    // Atomic create: two concurrent runs cannot both hold the lock.
+    writeFileSync(lockFile, `${process.pid}\n`, { flag: "wx" });
   } catch (error) {
-    // Put the original back before failing; otherwise it is left only in the backup.
-    if (existsSync(backup)) {
-      renameSync(backup, stateFile);
+    if (error?.code === "EEXIST") {
+      const lockError = new Error(
+        `Another e2e run holds the seed lock: ${lockFile}. Remove it if stale.`,
+      );
+      Object.assign(lockError, { cause: error });
+      throw lockError;
     }
     throw error;
   }
 
-  const cleanup = () => {
-    rmSync(book, { recursive: true, force: true });
+  try {
+    const library = join(appData, "library");
+    // Location is the ownership proof: only this directory is ever swept or removed.
+    const harness = join(library, ".e2e-harness");
+    mkdirSync(harness, { recursive: true });
+    sweepStaleBooks(harness);
+
+    const book = join(harness, `${Date.now()}-${process.pid}`);
+    execFileSync(
+      python(),
+      [
+        join(repoRoot, "scripts", "generate-fixture-book.py"),
+        "--out",
+        book,
+        "--pages",
+        "4",
+        "--ocr-text",
+        OCR_TEXT,
+      ],
+      { cwd: repoRoot, stdio: "inherit" },
+    );
+
+    // Unique per run, so cleanup only ever restores this run's own backup.
+    const backup = `${stateFile}.e2e-backup-${Date.now()}-${process.pid}`;
+    if (existsSync(stateFile)) {
+      renameSync(stateFile, backup);
+    }
+    const tempState = `${stateFile}.tmp-${process.pid}`;
     try {
-      rmdirSync(harness);
-    } catch {
-      // Another run's book is still there; it is swept later.
+      writeFileSync(
+        tempState,
+        `${JSON.stringify({ lastBook: book, libraryRoot: library }, null, 2)}\n`,
+      );
+      // Atomic replace: state.json is always either the old file or the complete new one.
+      renameSync(tempState, stateFile);
+    } catch (error) {
+      rmSync(tempState, { force: true });
+      // Put the original back before failing; otherwise it is left only in the backup.
+      if (existsSync(backup)) {
+        renameSync(backup, stateFile);
+      }
+      throw error;
     }
-    try {
-      // Only removes it when the harness was its only content.
-      rmdirSync(library);
-    } catch {
-      // A real book keeps the library, which is correct.
-    }
-    if (existsSync(backup)) {
-      renameSync(backup, stateFile);
-    } else {
-      rmSync(stateFile, { force: true });
-    }
-    try {
-      // On a disposable runner this folder is ours; remove it once empty.
-      rmdirSync(appData);
-    } catch {
-      // A real profile's other files keep it, which is correct.
-    }
-  };
-  return { book, library, stateFile, cleanup };
+
+    const cleanup = () => {
+      rmSync(book, { recursive: true, force: true });
+      try {
+        rmdirSync(harness);
+      } catch {
+        // Another run's book is still there; it is swept later.
+      }
+      try {
+        // Only removes it when the harness was its only content.
+        rmdirSync(library);
+      } catch {
+        // A real book keeps the library, which is correct.
+      }
+      if (existsSync(backup)) {
+        renameSync(backup, stateFile);
+      } else {
+        rmSync(stateFile, { force: true });
+      }
+      rmSync(lockFile, { force: true });
+      try {
+        // On a disposable runner this folder is ours; remove it once empty.
+        rmdirSync(appData);
+      } catch {
+        // A real profile's other files keep it, which is correct.
+      }
+    };
+    return { book, library, stateFile, cleanup };
+  } catch (error) {
+    rmSync(lockFile, { force: true });
+    throw error;
+  }
 }
