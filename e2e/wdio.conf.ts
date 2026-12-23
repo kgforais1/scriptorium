@@ -1,6 +1,6 @@
 // WebdriverIO configuration for the gated E2E suite. It drives the built Tauri app through
 // tauri-driver (the external provider) on Linux and Windows; macOS stays manual because
-// tauri-driver does not support it. See plans/2026-12-21-e2e-smoke-testing.md.
+// tauri-driver does not support it. See plans/archive/completed/2026-12-21-e2e-smoke-testing.md.
 
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";

@@ -28,7 +28,6 @@ Do **not** delete archived plans. Move them; do not rewrite history in place.
 | [`2026-11-07-m2a-ocr-pipeline.md`](2026-11-07-m2a-ocr-pipeline.md) | M2a OCR engine and pipeline (in progress; Phase 4 done, follow-ups remain) |
 | [`2026-12-18-dockable-reader-panes.md`](2026-12-18-dockable-reader-panes.md) | Dockable reader panes: text and notes bottom/left/right, reader resizes, both open (in progress) |
 | [`2026-12-21-release-and-distribution.md`](2026-12-21-release-and-distribution.md) | Release and distribution: notarized universal macOS build, Windows MSIX + Microsoft Store, one tag-driven release workflow (in progress) |
-| [`2026-12-21-e2e-smoke-testing.md`](2026-12-21-e2e-smoke-testing.md) | End-to-end and built-app smoke testing: launch smoke, gated WebDriver E2E on Linux (Windows blocked on hosted runners), macOS manual (in progress) |
 
 Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/completed/2026-08-23-m0-tauri-foundation.md),
 [`archive/completed/2026-08-23-m1-scan-viewer.md`](archive/completed/2026-08-23-m1-scan-viewer.md),
@@ -41,6 +40,7 @@ Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/compl
 [`archive/completed/2026-12-19-m2b-search-text-layer.md`](archive/completed/2026-12-19-m2b-search-text-layer.md),
 [`archive/completed/2026-12-21-m2b-manual-pass-polish.md`](archive/completed/2026-12-21-m2b-manual-pass-polish.md),
 [`archive/completed/2026-12-21-persistent-search-marks.md`](archive/completed/2026-12-21-persistent-search-marks.md),
+[`archive/completed/2026-12-21-e2e-smoke-testing.md`](archive/completed/2026-12-21-e2e-smoke-testing.md),
 [`archive/completed/2026-08-23-pre-m1-flipbook-spike.md`](archive/completed/2026-08-23-pre-m1-flipbook-spike.md) ([ADR-0001](../docs/adr/0001-flipbook-engine.md)).
 Superseded: [`archive/superseded/2026-08-23-mvp-scaffold.md`](archive/superseded/2026-08-23-mvp-scaffold.md).
 Backlog index: [`to_do.md`](../to_do.md) — **Next Up** (3–5 pointers) → **Active plans** → **Icebox**.

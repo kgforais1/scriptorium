@@ -3,8 +3,9 @@
 Last reviewed: 2026-12-21
 Date: 2026-12-21
 Author: drafted with the owner after the M2b manual pass
-Status: in-progress
-Linked issue/PR: n/a
+Status: complete
+Linked issue/PR: PR #130
+Completed: 2026-12-23
 Roadmap: cross-cutting test harness (see [`docs/ci-and-hooks.md`](../docs/ci-and-hooks.md))
 Depends on: the existing CI and Bundle workflows
 
@@ -235,3 +236,13 @@ beyond the guarded code. Each case gets its own temp app-data root and cleans up
 | Fixture book drifts from the app's format | low | low | Extend the shared generator (with its OCR layer) rather than a second fixture. |
 | WebGL2 unavailable under Xvfb | med | high | Install Mesa software GL, set `LIBGL_ALWAYS_SOFTWARE`, and probe before the scenarios so a failure reads as an environment problem, not an app bug. |
 | Cost: minutes per run | med | low | Label, nightly, and dispatch only; measured budget in the plan. |
+
+## Carried forward (after completion)
+
+- **Ten consecutive green runs**: the `e2e` label is active and the nightly run
+  accumulates the record; the suite is green on Linux (PR #130 run, 5m22s).
+- **Measured budget**: record warm and cold times as runs accumulate.
+- **Windows E2E is blocked on hosted runners**: WebView2 there refuses msedgedriver's
+  remote-debugging port. It needs a self-hosted interactive Windows runner, or the
+  service's embedded provider (which requires Tauri plugins in the app) - an owner
+  decision, tracked in `to_do.md`.
