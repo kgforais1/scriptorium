@@ -255,8 +255,10 @@ them is satisfied by this archive.
 ## Carried forward (after completion)
 
 - **Ten consecutive green runs**: the `e2e` label is active and runs
-  accumulate the record; the suite is green on Linux (PR #130 run, 5m22s).
-- **Measured budget**: record warm and cold times as runs accumulate.
+  accumulate the record; the suite is green on Linux (PR #130 run, 5m22s). Deferred to
+  the `to_do.md` Icebox entry "E2E stability gate and budget".
+- **Measured budget**: warm times are recorded (8m04s + 5m17s); cold times as runs
+  accumulate. Deferred to the same Icebox entry.
 - **Windows E2E is blocked on hosted runners**: WebView2 there refuses msedgedriver's
   remote-debugging port. It needs a self-hosted interactive Windows runner, or the
   service's embedded provider (which requires Tauri plugins in the app) - an owner
