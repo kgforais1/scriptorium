@@ -40,9 +40,8 @@ let failureIndex = 0;
 
 /** Filesystem-safe stem from a test title. */
 function artifactStem(title: string): string {
-  const cleaned = Array.from(title, (ch) =>
-    /[A-Za-z0-9._-]/.test(ch) ? ch : "-",
-  ).join("");
+  // One dash per run of disallowed characters, as before. A plain negated class is linear.
+  const cleaned = title.replace(/[^A-Za-z0-9._-]+/g, "-");
   // Trim edge dashes with indices: an anchored alternation backtracks badly (S8786).
   let start = 0;
   let end = cleaned.length;
