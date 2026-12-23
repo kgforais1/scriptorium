@@ -111,6 +111,21 @@ fetcher).
 Otherwise it uses the fixture book, so run `python3 scripts/generate-fixture-book.py` first. `pnpm shots --save` also refreshes [`docs/screenshots/`](screenshots/).
 The first run needs `pnpm exec playwright install chromium`.
 
+## End-to-end tests
+
+`pnpm e2e` drives the built app through WebdriverIO and `tauri-driver`. The E2E tooling needs
+Node 24.22.1 or newer (the WebdriverIO CLI's engine requirement), above the app's own
+minimum. On Linux it needs the
+WebKitGTK driver, Xvfb, and Mesa software GL; the suite seeds an isolated per-run data root
+under `tmp/e2e-data-<pid>-<timestamp>/` and never touches your real library. Set
+`SCRIPTORIUM_E2E_APP` to the app
+binary to test a specific build, and `SCRIPTORIUM_E2E_DATA` (Linux) to change the data root.
+On Windows the app-data folder cannot be redirected, so the suite uses the real
+`%APPDATA%\dev.scriptorium.app`: it backs up an existing `state.json`, restores it after the
+run, and deletes the seeded library, but it should still only run where that state does not
+matter (CI runners, VMs). The gated CI job is described in
+[`ci-and-hooks.md`](ci-and-hooks.md#e2e-e2eyml).
+
 ## Checks and CI
 
 Pre-commit hooks and the CI jobs are described in [`ci-and-hooks.md`](ci-and-hooks.md). To check a

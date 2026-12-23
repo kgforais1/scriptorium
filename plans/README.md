@@ -26,8 +26,9 @@ Do **not** delete archived plans. Move them; do not rewrite history in place.
 | [`2026-11-02-m1-followups.md`](2026-11-02-m1-followups.md) | Manual and platform M1 checks after the 0.2.0 release |
 | [`2026-11-07-m15-pdf-import.md`](2026-11-07-m15-pdf-import.md) | M1.5 PDF import (in progress) |
 | [`2026-11-07-m2a-ocr-pipeline.md`](2026-11-07-m2a-ocr-pipeline.md) | M2a OCR engine and pipeline (in progress; Phase 4 done, follow-ups remain) |
-| [`2026-12-18-dockable-reader-panes.md`](2026-12-18-dockable-reader-panes.md) | Dockable reader panes: text and notes bottom/left/right, reader resizes, both open (draft) |
-| [`2026-12-21-release-and-distribution.md`](2026-12-21-release-and-distribution.md) | Release and distribution: notarized universal macOS build, Windows MSIX + Microsoft Store, one tag-driven release workflow (draft) |
+| [`2026-12-18-dockable-reader-panes.md`](2026-12-18-dockable-reader-panes.md) | Dockable reader panes: text and notes bottom/left/right, reader resizes, both open (in progress) |
+| [`2026-12-21-release-and-distribution.md`](2026-12-21-release-and-distribution.md) | Release and distribution: notarized universal macOS build, Windows MSIX + Microsoft Store, one tag-driven release workflow (in progress) |
+| [`2026-12-21-e2e-smoke-testing.md`](2026-12-21-e2e-smoke-testing.md) | End-to-end and built-app smoke testing: launch smoke, gated WebDriver E2E on Linux (Windows blocked on hosted runners), macOS manual (in progress) |
 
 Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/completed/2026-08-23-m0-tauri-foundation.md),
 [`archive/completed/2026-08-23-m1-scan-viewer.md`](archive/completed/2026-08-23-m1-scan-viewer.md),

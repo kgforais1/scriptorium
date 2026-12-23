@@ -15,6 +15,8 @@ export default tseslint.config(
       ".venv/**",
       "src-tauri/**",
       "tmp/**",
+      // The local Sonar scanner's cache holds a huge bundled server.cjs.
+      ".scannerwork/**",
       "**/*.d.ts",
     ],
   },
@@ -49,6 +51,12 @@ export default tseslint.config(
   {
     // Build and check scripts run in Node. Same complexity limit as the app code.
     files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node } },
+    rules: { complexity: ["error", 15] },
+  },
+  {
+    // E2E helpers and their tests run in Node. Same complexity limit as the app code.
+    files: ["e2e/**/*.mjs"],
     languageOptions: { globals: { ...globals.node } },
     rules: { complexity: ["error", 15] },
   },

@@ -117,6 +117,23 @@ class FixtureBookTests(unittest.TestCase):
                 )
             self.assertEqual((out / "annotations.json").read_text(), "[]\n")
 
+    def test_ocr_text_writes_schema_valid_layers(self) -> None:
+        import jsonschema
+
+        schema = json.loads((ROOT / "docs" / "ocr.v1.schema.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "ocr-book"
+            meta = gen.build_book_package(
+                out, "OCR Book", page_count=2, seed=5, ocr_text="hello world"
+            )
+            width = max(4, len(str(len(meta["pages"]) - 1)))
+            for index, page in enumerate(meta["pages"]):
+                layer = json.loads((out / "ocr" / f"{index:0{width}d}.json").read_text())
+                jsonschema.validate(layer, schema)
+                ocr = layer["layers"]["ocr"]
+                self.assertEqual(ocr["text"], f"hello world page {index}")
+                self.assertEqual(ocr["imageSha256"], page["sha256"])
+
     def test_determinism_byte_identical(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

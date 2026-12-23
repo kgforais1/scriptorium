@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "e2e/**/*.test.mjs"],
     coverage: {
       provider: "v8",
       include: ["src/lib/**", "src/features/reader/engine/**", "src/features/reader/keys.ts", "src/features/reader/labels.ts"],

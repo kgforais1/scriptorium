@@ -8,9 +8,14 @@ output, so fixtures are reproducible and no large binaries need to live in git.
 
 Empty annotations use the canonical form `[]` (see docs/book-format.md).
 
+`--ocr-text` also writes a schema-v1 `ocr/<NNNN>.json` layer for every page with
+that text followed by the page number, so search and the text layer have known
+words to find. The layer's image checksum is the page PNG's real sha256.
+
 Usage:
     python3 scripts/generate-fixture-book.py
     python3 scripts/generate-fixture-book.py --pages 8 --seed 42
+    python3 scripts/generate-fixture-book.py --ocr-text "the quick brown fox"
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ import zlib
 from pathlib import Path
 
 FORMAT_VERSION = 2
+FIXTURE_TIMESTAMP = "2026-08-24T00:00:00Z"
 DEFAULT_PAGES = 12
 DEFAULT_SEED = 20260824
 FIXTURES_ROOT = Path("tmp/fixtures")
@@ -113,7 +119,43 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def build_book_package(out_dir: Path, title: str, page_count: int, seed: int) -> dict:
+OCR_ENGINE = "fixture-ocr 1"
+
+
+def make_ocr_page(text: str, image_sha256: str) -> bytes:
+    """Return a schema-v1 OCR page: one line of `text`, words boxed across the width."""
+    words = text.split()
+    step = 0.9 / max(1, len(words))
+    line = {
+        "bbox": [0.05, 0.1, 0.9, 0.08],
+        "words": [
+            {
+                "text": word,
+                "bbox": [0.05 + index * step, 0.1, step * 0.9, 0.08],
+                "conf": 0.95,
+            }
+            for index, word in enumerate(words)
+        ],
+    }
+    page = {
+        "schema": 1,
+        "layers": {
+            "ocr": {
+                "engine": OCR_ENGINE,
+                "generatedAt": FIXTURE_TIMESTAMP,
+                "runId": "fixture-run",
+                "imageSha256": image_sha256,
+                "text": text,
+                "lines": [line],
+            }
+        },
+    }
+    return (json.dumps(page, indent=2) + "\n").encode("utf-8")
+
+
+def build_book_package(
+    out_dir: Path, title: str, page_count: int, seed: int, ocr_text: str | None = None
+) -> dict:
     """Generate the book directory and return the meta.json dict."""
     rights = ""
     attribution = ""
@@ -127,15 +169,28 @@ def build_book_package(out_dir: Path, title: str, page_count: int, seed: int) ->
     if pages_dir.exists():
         shutil.rmtree(pages_dir)
     pages_dir.mkdir(parents=True, exist_ok=True)
+    ocr_dir = out_dir / "ocr"
+    # The app numbers page files with max(4, digits of count - 1); mirror it.
+    ocr_width = max(4, len(str(page_count - 1)))
+    if ocr_text is not None:
+        # Only managed when requested: a run without --ocr-text leaves any ocr/ alone.
+        if ocr_dir.exists():
+            shutil.rmtree(ocr_dir)
+        ocr_dir.mkdir(parents=True, exist_ok=True)
 
-    created = "2026-08-24T00:00:00Z"
-    updated = "2026-08-24T00:00:00Z"
+    created = FIXTURE_TIMESTAMP
+    updated = FIXTURE_TIMESTAMP
 
     pages = []
     for index in range(page_count):
         png = make_png(PAGE_WIDTH, PAGE_HEIGHT, seed + index)
         file_path = pages_dir / f"{index:03d}.png"
         file_path.write_bytes(png)
+        digest = sha256_hex(png)
+        if ocr_text is not None:
+            (ocr_dir / f"{index:0{ocr_width}d}.json").write_bytes(
+                make_ocr_page(f"{ocr_text} page {index}", digest)
+            )
 
         pages.append(
             {
@@ -144,7 +199,7 @@ def build_book_package(out_dir: Path, title: str, page_count: int, seed: int) ->
                 "width": PAGE_WIDTH,
                 "height": PAGE_HEIGHT,
                 "byteSize": len(png),
-                "sha256": sha256_hex(png),
+                "sha256": digest,
                 **({"pageLabel": "Cover"} if index == 0 else {}),
                 "storage": "copied",
             }
@@ -188,6 +243,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=f"Book title (max {TITLE_MAX_LEN} characters)",
     )
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="Determinism seed")
+    parser.add_argument(
+        "--ocr-text",
+        type=str,
+        default=None,
+        help="Also write a schema-v1 OCR layer with this text on every page",
+    )
     return parser.parse_args(argv)
 
 
@@ -202,7 +263,9 @@ def main(argv: list[str] | None = None) -> int:
 
     out_dir.mkdir(parents=True, exist_ok=True)
     try:
-        meta = build_book_package(out_dir, args.title, args.pages, args.seed)
+        meta = build_book_package(
+            out_dir, args.title, args.pages, args.seed, ocr_text=args.ocr_text
+        )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
