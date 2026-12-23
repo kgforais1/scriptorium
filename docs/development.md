@@ -120,6 +120,8 @@ WebKitGTK driver, Xvfb, and Mesa software GL; the suite seeds an isolated per-ru
 under `tmp/e2e-data-<pid>-<timestamp>/` and never touches your real library. Set
 `SCRIPTORIUM_E2E_APP` to the app
 binary to test a specific build, and `SCRIPTORIUM_E2E_DATA` (Linux) to change the data root.
+A failed test writes a screenshot and the error text under `tmp/` (CI uses
+`tmp/e2e-failure/`).
 On Windows the app-data folder cannot be redirected, so the suite uses the real
 `%APPDATA%\dev.scriptorium.app`: it backs up an existing `state.json`, restores it after the
 run, and deletes the seeded library, but it should still only run where that state does not

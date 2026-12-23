@@ -1,9 +1,9 @@
 # Plan: End-to-end and built-app smoke testing
 
-Last reviewed: 2026-12-21
+Last reviewed: 2026-12-23
 Date: 2026-12-21
 Author: drafted with the owner after the M2b manual pass
-Status: complete (implementation; the stability gate and Windows E2E are carried forward below)
+Status: complete (implementation archived; remaining Verification items are deferred to `to_do.md`)
 Linked issue/PR: PR #130
 Completed: 2026-12-23
 Roadmap: cross-cutting test harness (see [`docs/ci-and-hooks.md`](../../../docs/ci-and-hooks.md))
@@ -122,7 +122,7 @@ engine error if the runner cannot provide it.
 ### 3. Trigger and budget
 
 A new `.github/workflows/e2e.yml`, never on every push. Triggers are explicit:
-`workflow_dispatch`, a `push` on version tags (`v*`, a release gate), and
+`workflow_dispatch`, a `push` on version tags (`v*`, a non-blocking release signal), and
 `pull_request: types: [labeled, synchronize]` guarded by the `e2e` label (`github.event.label.name == 'e2e'` for a labeled event, and
 `contains(github.event.pull_request.labels.*.name, 'e2e')` for synchronize, so later pushes
 re-run). The schedule is weekly (owner decision 2026-12-23): a nightly rebuild was
@@ -142,7 +142,8 @@ eight successful runs the wall clock was 13m51s-26m22s including queue, and the 
 took 17m53s. The weekly schedule costs roughly 54 runner-minutes (~0.9 hours) a month,
 where a nightly would have been ~405 (~6.8 hours); labeled and dispatched runs are extra. The uploaded installers (~26 MB per run) with 7-day retention hold
 well under 0.5 GB. Public-repo runners are free; a private fork would pay those minutes.
-Logs and screenshots are uploaded on failure.
+On failure the suite writes a screenshot and the error text into a per-run directory
+under `tmp/`, and `e2e.yml` uploads that directory.
 
 ### 4. macOS stays manual
 
@@ -175,7 +176,10 @@ Code items are ticked when implemented; items that need a CI run stay open until
 - [x] Install `webkit2gtk-driver`, `xvfb`, and Mesa software GL; add the WebGL2 probe.
 - [x] Harness with the seeded `state.json`, isolated data root, and an OCR-bearing fixture.
 - [x] The five scenarios pass (PR #130 E2E Linux run, 2026-12-22).
-- [ ] Artifacts on failure; ten consecutive green runs before enabling the label.
+- [x] Artifacts on failure: a failed test writes a screenshot and the error text under
+      `tmp/`, and `e2e.yml` uploads that directory.
+- [ ] Ten consecutive green runs before enabling the label. Deferred: [`to_do.md`](../../../to_do.md)
+      Icebox, E2E stability gate and budget.
 
 ### Phase 3: Windows E2E (blocked on hosted runners)
 - [ ] Blocked: on GitHub-hosted Windows runners WebView2 will not open msedgedriver's
@@ -211,12 +215,20 @@ beyond the guarded code. Each case gets its own temp app-data root and cleans up
 
 ## Verification
 
+These items stay open. Each one is deferred to its `to_do.md` Icebox entry; none of
+them is satisfied by this archive.
+
 - [ ] The launch smoke fails when the binary is removed or broken (a deliberate mutation).
+      Deferred: [`to_do.md`](../../../to_do.md) Icebox, E2E mutation checks.
 - [ ] The E2E suite fails when a scenario's command is broken (for example, search returns
       nothing) rather than passing on a missing element.
+      Deferred: [`to_do.md`](../../../to_do.md) Icebox, E2E mutation checks.
 - [ ] Ten consecutive green runs on Linux and Windows before the label is
       enabled; after that, any failure is investigated rather than silently retried.
+      Deferred: [`to_do.md`](../../../to_do.md) Icebox, E2E stability gate and budget.
+      Windows remains blocked: [`to_do.md`](../../../to_do.md) Icebox, Windows E2E.
 - [ ] The measured runtime is recorded, and nothing runs on an ordinary push.
+      Deferred: [`to_do.md`](../../../to_do.md) Icebox, E2E stability gate and budget.
 
 ## Open questions
 
@@ -238,7 +250,7 @@ beyond the guarded code. Each case gets its own temp app-data root and cleans up
 | tauri-driver loses support for a Tauri upgrade | low | med | The suite is gated; a broken run is a signal, not a blocked release. |
 | Fixture book drifts from the app's format | low | low | Extend the shared generator (with its OCR layer) rather than a second fixture. |
 | WebGL2 unavailable under Xvfb | med | high | Install Mesa software GL, set `LIBGL_ALWAYS_SOFTWARE`, and probe before the scenarios so a failure reads as an environment problem, not an app bug. |
-| Cost: minutes per run | med | low | Label and dispatch only; measured budget recorded. |
+| Cost: minutes per run | med | low | Weekly, `v*` tags, dispatch, and the `e2e` label only; measured budget recorded. |
 
 ## Carried forward (after completion)
 

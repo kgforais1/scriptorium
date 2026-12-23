@@ -92,7 +92,18 @@ jobs:
           # The installed binary, so the app finds its bundled sidecar and resources.
           SCRIPTORIUM_E2E_APP: /usr/bin/scriptorium
           LIBGL_ALWAYS_SOFTWARE: "1"
+          # Failure screenshots and error text land here for the upload step below.
+          SCRIPTORIUM_E2E_ARTIFACTS: tmp/e2e-failure
         run: xvfb-run -a -s "-screen 0 1280x900x24" pnpm e2e
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failure
+          path: tmp/e2e-failure
+          if-no-files-found: ignore
+          retention-days: 7
 
 # No Windows E2E job: on GitHub-hosted Windows runners WebView2 refuses to open the
 # remote-debugging port msedgedriver needs ("DevToolsActivePort file doesn't exist"), so no
