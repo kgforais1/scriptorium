@@ -122,8 +122,8 @@ engine error if the runner cannot provide it.
 ### 3. Trigger and budget
 
 A new `.github/workflows/e2e.yml`, never on every push. Triggers are explicit:
-`workflow_dispatch` and `pull_request: types: [labeled, synchronize]` guarded by the `e2e`
-label (`github.event.label.name == 'e2e'` for a labeled event, and
+`workflow_dispatch`, a `push` on version tags (`v*`, a release gate), and
+`pull_request: types: [labeled, synchronize]` guarded by the `e2e` label (`github.event.label.name == 'e2e'` for a labeled event, and
 `contains(github.event.pull_request.labels.*.name, 'e2e')` for synchronize, so later pushes
 re-run). The schedule is weekly (owner decision 2026-12-23): a nightly rebuild was
 disproportionate, and a weekly run matches the Bundle drift check's cadence.
