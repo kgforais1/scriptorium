@@ -6,7 +6,7 @@ Author: drafted with the owner after the M2b manual pass
 Status: complete
 Linked issue/PR: PR #130
 Completed: 2026-12-23
-Roadmap: cross-cutting test harness (see [`docs/ci-and-hooks.md`](../docs/ci-and-hooks.md))
+Roadmap: cross-cutting test harness (see [`docs/ci-and-hooks.md`](../../../docs/ci-and-hooks.md))
 Depends on: the existing CI and Bundle workflows
 
 ## Goal
@@ -24,11 +24,11 @@ Nothing here runs on every push.
 ## Out of scope
 
 - macOS webview automation. There is no supported WebDriver for WKWebView, so that
-  remains the manual pass ([`docs/manual-test-m1.md`](../docs/manual-test-m1.md),
-  [`assessments/2026-12-21-m2b-manual-pass.md`](../assessments/2026-12-21-m2b-manual-pass.md)).
+  remains the manual pass ([`docs/manual-test-m1.md`](../../../docs/manual-test-m1.md),
+  [`assessments/2026-12-21-m2b-manual-pass.md`](../../../assessments/2026-12-21-m2b-manual-pass.md)).
 - Visual regression or screenshot diffing. `pnpm shots` stays the quick look.
 - Performance, accessibility-audit, or packaging tests. Packaging has its own Bundle
-  workflow and the [release plan](2026-12-21-release-and-distribution.md).
+  workflow and the [release plan](../../2026-12-21-release-and-distribution.md).
 - Store install testing. That arrives with the release plan's MSIX work.
 
 ## Current state
@@ -135,7 +135,7 @@ head-SHA rule, and no drifting copy of the build. The artifacts are installers: 
 `.deb` is installed through apt and the Windows setup is silently installed, never unpacked
 into a bare executable. `e2e.yml` declares `actions: read` alongside `contents: read`.
 
-Preliminary usage estimate (rough, per [GitHub Actions usage policy](../policies/github-actions-usage.md); calibrate
+Preliminary usage estimate (rough, per [GitHub Actions usage policy](../../../policies/github-actions-usage.md); calibrate
 with real runs): a nightly run repeats both Bundle jobs (~6 min Linux, ~8 min Windows) and
 the Linux E2E (~5 min), so about 570 runner-minutes, or ~9.5 hours, a month. The uploaded
 installers (~26 MB per run) with 7-day retention hold well under 0.5 GB. Public-repo
