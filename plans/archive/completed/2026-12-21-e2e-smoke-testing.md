@@ -249,3 +249,7 @@ beyond the guarded code. Each case gets its own temp app-data root and cleans up
   remote-debugging port. It needs a self-hosted interactive Windows runner, or the
   service's embedded provider (which requires Tauri plugins in the app) - an owner
   decision, tracked in `to_do.md`.
+- **Mutation checks are unverified**: the two Verification items that prove the suite can
+  fail (a deliberately broken launch binary fails the canary, and a broken scenario
+  command fails the suite) need one deliberate break in a labeled run. Tracked in
+  `to_do.md`.
