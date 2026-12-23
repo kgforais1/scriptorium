@@ -3,7 +3,7 @@
 Last reviewed: 2026-12-21
 Date: 2026-12-21
 Author: drafted with the owner after the M2b manual pass
-Status: complete
+Status: complete (implementation; the stability gate and Windows E2E are carried forward below)
 Linked issue/PR: PR #130
 Completed: 2026-12-23
 Roadmap: cross-cutting test harness (see [`docs/ci-and-hooks.md`](../../../docs/ci-and-hooks.md))
@@ -186,7 +186,7 @@ Code items are ticked when implemented; items that need a CI run stay open until
 ### Phase 4: gating and docs
 - [x] `e2e.yml` with dispatch, nightly, and the `e2e` label.
 - [x] Document local runs, the macOS limitation, and the runtime budget.
-- [ ] Close-out: changelogs, `to_do.md`, archive this plan (after a green CI run).
+- [x] Close-out: changelogs, `to_do.md`, archive this plan (after a green CI run).
 
 ### Phase 5: seeding failure-path tests
 The seeding helper is safety-critical I/O whose guards so far are protected only by
