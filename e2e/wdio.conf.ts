@@ -40,8 +40,15 @@ let failureIndex = 0;
 
 /** Filesystem-safe stem from a test title. */
 function artifactStem(title: string): string {
-  const stem = title.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-  return stem.length > 0 ? stem : "test";
+  const cleaned = Array.from(title, (ch) =>
+    /[A-Za-z0-9._-]/.test(ch) ? ch : "-",
+  ).join("");
+  // Trim edge dashes with indices: an anchored alternation backtracks badly (S8786).
+  let start = 0;
+  let end = cleaned.length;
+  while (start < end && cleaned[start] === "-") start += 1;
+  while (end > start && cleaned[end - 1] === "-") end -= 1;
+  return start < end ? cleaned.slice(start, end) : "test";
 }
 
 /** Error text for a failed test, preferring the stack when one exists. */
