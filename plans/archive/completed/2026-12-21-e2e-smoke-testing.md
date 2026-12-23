@@ -125,8 +125,8 @@ A new `.github/workflows/e2e.yml`, never on every push. Triggers are explicit:
 `workflow_dispatch` and `pull_request: types: [labeled, synchronize]` guarded by the `e2e`
 label (`github.event.label.name == 'e2e'` for a labeled event, and
 `contains(github.event.pull_request.labels.*.name, 'e2e')` for synchronize, so later pushes
-re-run). A schedule was dropped on 2026-12-23: the suite is cheap to trigger by label and a
-nightly rebuild was disproportionate.
+re-run). The schedule is weekly (owner decision 2026-12-23): a nightly rebuild was
+disproportionate, and a weekly run matches the Bundle drift check's cadence.
 
 To reuse the Bundle job's packaging, `e2e.yml` calls `bundle.yml` directly: `bundle.yml`
 gains `workflow_call`, and its Linux and Windows jobs upload the built `.deb` and NSIS
@@ -139,9 +139,8 @@ into a bare executable. `e2e.yml` declares `actions: read` alongside `contents: 
 Measured budget (2026-12-22, per [GitHub Actions usage policy](../../../policies/github-actions-usage.md)): a warm run's
 jobs took 8m04s (Bundle Linux) and 5m17s (E2E Linux), about 13.5 runner-minutes. Across
 eight successful runs the wall clock was 13m51s-26m22s including queue, and the first run
-took 17m53s. No schedule is kept (owner decision 2026-12-23): usage is only what labeled or
-dispatched runs consume, where a nightly would have been roughly 405 runner-minutes
-(~6.8 hours) a month. The uploaded installers (~26 MB per run) with 7-day retention hold
+took 17m53s. The weekly schedule costs roughly 54 runner-minutes (~0.9 hours) a month,
+where a nightly would have been ~405 (~6.8 hours); labeled and dispatched runs are extra. The uploaded installers (~26 MB per run) with 7-day retention hold
 well under 0.5 GB. Public-repo runners are free; a private fork would pay those minutes.
 Logs and screenshots are uploaded on failure.
 
