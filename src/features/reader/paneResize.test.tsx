@@ -101,6 +101,9 @@ describe("resizePanes", () => {
       viewportWidth: 420,
     });
     expect(resize(state, "bottom", 1).after.bottom.height).toBe(192);
+    const small = { ...state, viewportWidth: 522, viewportHeight: 466 };
+    expect(computePaneLayout(small).bottom.height).toBe(192);
+    expect(kinds(small)).toEqual(["split", "bottom"]);
   });
 
   it("gives the exact dragged width in narrow windows, pushing the other overlay", () => {

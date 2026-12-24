@@ -404,7 +404,7 @@ function computeBottom(
   const limits = bottomLimits(input, barReserve);
   const custom = input.sizes?.bottom;
   const height =
-    custom === undefined ? limits.base : Math.min(limits.max, Math.max(limits.min, custom));
+    Math.min(limits.max, Math.max(limits.min, custom ?? limits.base));
   const overlay = bodyHeight - height < stageMinHeight(vh);
   return {
     side: "bottom",
