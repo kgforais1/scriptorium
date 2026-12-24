@@ -102,7 +102,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
     textSettings,
     anyOpen,
     closeNotes,
-    closeText,
+    hideText,
     closePanels,
     showText,
     toggleNotes,
@@ -198,7 +198,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
         ocr={ocr.view}
         settings={textSettings}
         onSettingsChange={updateTextSettings}
-        onClose={closeText}
+        onClose={hideText}
       />
     </div>
   );
