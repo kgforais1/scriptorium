@@ -4,7 +4,7 @@ Last reviewed: 2026-12-24
 Date: 2026-12-18
 Author: agent (owner request 2026-12-18)
 Status: complete
-Linked issue/PR: pending PR (branch feat/dockable-reader-panes)
+Linked issue/PR: PR #132
 Completed: 2026-12-24
 
 ## Goal
