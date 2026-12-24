@@ -156,10 +156,9 @@ function inactiveSideSlot(
   input: PaneLayoutInput,
   side: "left" | "right",
   assigned: PaneLayoutState[],
-  canInFlow: boolean,
   available: number,
 ): PaneSlotModel {
-  if (assigned.length === 0 || canInFlow) return sideSlot(side, false, "in-flow", 0);
+  if (assigned.length === 0) return sideSlot(side, false, "in-flow", 0);
   const max = slotMaxWidth(input, side, false);
   return sideSlot(side, false, "overlay", Math.min(max, available));
 }
@@ -167,26 +166,12 @@ function inactiveSideSlot(
 function bothSidesInFlow(
   vw: number,
   sideAvailable: number,
-  canInFlow: boolean,
   leftMax: number,
   rightMax: number,
 ): { left: number; right: number } | null {
-  if (!canInFlow) return null;
   const left = Math.min(leftMax, sideAvailable);
   const right = Math.min(rightMax, sideAvailable);
   return vw - left - right - READER_SIDE_GUTTERS >= STAGE_MIN_WIDTH ? { left, right } : null;
-}
-
-function activeSideSlot(
-  side: "left" | "right",
-  max: number,
-  sideAvailable: number,
-  canInFlow: boolean,
-  available: number,
-): PaneSlotModel {
-  return canInFlow
-    ? sideSlot(side, true, "in-flow", Math.min(max, sideAvailable))
-    : sideSlot(side, true, "overlay", Math.min(max, available));
 }
 
 function computeSides(
@@ -206,10 +191,19 @@ function computeSides(
   // Preserve the stage minimum when the remaining budget still leaves two usable overlays;
   // otherwise let the two overlays share the width so neither becomes an unusable sliver.
   const dualBudget = stageBudget >= 2 * MIN_OVERLAY_WIDTH ? stageBudget : available;
+  const activeSlot = (side: "left" | "right", max: number): PaneSlotModel => {
+    const mode: PaneMode = canInFlow ? "in-flow" : "overlay";
+    const limit = canInFlow ? sideAvailable : available;
+    return sideSlot(side, true, mode, Math.min(max, limit));
+  };
+  const inactiveSlot = (side: "left" | "right", assigned: PaneLayoutState[]) =>
+    canInFlow
+      ? sideSlot(side, false, "in-flow", 0)
+      : inactiveSideSlot(input, side, assigned, available);
   let left: PaneSlotModel;
   let right: PaneSlotModel;
   if (leftActive && rightActive) {
-    const fit = bothSidesInFlow(vw, sideAvailable, canInFlow, leftMax, rightMax);
+    const fit = canInFlow ? bothSidesInFlow(vw, sideAvailable, leftMax, rightMax) : null;
     if (fit) {
       return {
         left: sideSlot("left", true, "in-flow", fit.left),
@@ -219,12 +213,8 @@ function computeSides(
     left = sideSlot("left", true, "overlay", Math.min(leftMax, available));
     right = sideSlot("right", true, "overlay", Math.min(rightMax, available));
   } else {
-    left = leftActive
-      ? activeSideSlot("left", leftMax, sideAvailable, canInFlow, available)
-      : inactiveSideSlot(input, "left", leftAssigned, canInFlow, available);
-    right = rightActive
-      ? activeSideSlot("right", rightMax, sideAvailable, canInFlow, available)
-      : inactiveSideSlot(input, "right", rightAssigned, canInFlow, available);
+    left = leftActive ? activeSlot("left", leftMax) : inactiveSlot("left", leftAssigned);
+    right = rightActive ? activeSlot("right", rightMax) : inactiveSlot("right", rightAssigned);
   }
   if (left.mode === "overlay" && right.mode === "overlay") {
     const leftSource = left.active ? leftMax : slotMaxWidth(input, "left", false);
