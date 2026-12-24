@@ -317,7 +317,12 @@ function clampOverlayWidths(leftMax: number, rightMax: number, budget: number) {
   }
   const total = leftWant + rightWant;
   if (total === 0) return { left: 0, right: 0 };
-  const left = Math.floor((leftWant / total) * budget);
+  const share = Math.floor((leftWant / total) * budget);
+  // One side may be much wider than the other, so keep both usable whenever there is room.
+  const left =
+    budget >= 2 * MIN_OVERLAY_WIDTH
+      ? Math.min(budget - MIN_OVERLAY_WIDTH, Math.max(MIN_OVERLAY_WIDTH, share))
+      : share;
   return { left, right: Math.max(0, budget - left) };
 }
 

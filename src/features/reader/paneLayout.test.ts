@@ -361,6 +361,16 @@ describe("computePaneLayout chosen sizes", () => {
     expect(model.right.width).toBeGreaterThanOrEqual(384);
   });
 
+  it("keeps both floating docks usable when their chosen widths are far apart", () => {
+    for (const sizes of [{ left: 1000, right: 180 }, { left: 180, right: 1000 }]) {
+      const model = computePaneLayout(
+        input({ text: left, notes: right, viewportWidth: 900, sizes }),
+      );
+      expect(Math.min(model.left.width, model.right.width)).toBe(180);
+      expect(model.left.width + model.right.width).toBe(552);
+    }
+  });
+
   it("ignores sizes smaller than a usable pane", () => {
     const model = computePaneLayout(input({ text: right, sizes: { right: 5 } }));
     expect(model.trackRight).toBe(180);

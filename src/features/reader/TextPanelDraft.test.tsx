@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// policy:file-size allow=360 reason=panel draft, picker, and cross-session error tests share one mock API
+// policy:file-size allow=390 reason=panel draft, picker, and cross-session error tests share one mock API
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -229,6 +229,28 @@ describe("TextPanel edit sessions across pages", () => {
     act(() => buttonByText("Restore").click());
     await flush();
     expect(api.restoreText).toHaveBeenCalledTimes(1);
+    act(() => root.render(<Harness spread={1} />));
+    await flush();
+    expect(container.querySelector<HTMLInputElement>(".reader__edit-input")?.value).toBe(
+      "typed",
+    );
+  });
+
+  it("drops a held page switch when the book turns, and keeps the draft", async () => {
+    api.readText.mockImplementation((_root: string, page: number) =>
+      Promise.resolve(textView({ page, ocr: ocrLayer([0.9]), publishedText: "w0" })),
+    );
+    mount(1);
+    await flush();
+    act(() => buttonByText("Edit").click());
+    const input = container.querySelector<HTMLInputElement>(".reader__edit-input");
+    if (input === null) throw new TypeError("word input missing");
+    act(() => setInput(input, "typed"));
+    act(() => buttonByText("Page 3").click());
+    expect(container.querySelector('[role="alertdialog"]')).not.toBeNull();
+    act(() => root.render(<Harness spread={2} />));
+    await flush();
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
     act(() => root.render(<Harness spread={1} />));
     await flush();
     expect(container.querySelector<HTMLInputElement>(".reader__edit-input")?.value).toBe(

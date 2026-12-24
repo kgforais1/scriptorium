@@ -24,26 +24,33 @@ export interface DiscardGuard {
  * Asks before an action drops unsaved text changes.
  *
  * @param unsavedPage - The page with unsaved changes, or null when there are none.
+ * @param spread - The spread on show. Page and edit actions lapse when the book turns, because
+ * they were aimed at the pages shown before.
  * @param perform - Runs an action, dropping any changes.
  * @returns The guard state and handlers.
  */
 export function useDiscardGuard(
   unsavedPage: number | null,
+  spread: number,
   perform: (action: DiscardAction) => void,
 ): DiscardGuard {
-  const [held, setHeld] = useState<DiscardAction | null>(null);
+  const [held, setHeld] = useState<{ action: DiscardAction; spread: number } | null>(null);
+  const lapsed =
+    held !== null &&
+    held.spread !== spread &&
+    (held.action.kind === "page" || held.action.kind === "edit");
   // A save that lands while the question is open answers it.
-  if (held !== null && unsavedPage === null) setHeld(null);
+  if (held !== null && (unsavedPage === null || lapsed)) setHeld(null);
   return {
-    asking: held !== null && unsavedPage !== null,
+    asking: held !== null && !lapsed && unsavedPage !== null,
     request: (action) => {
       if (unsavedPage === null) perform(action);
-      else setHeld(action);
+      else setHeld({ action, spread });
     },
     confirm: () => {
       if (held === null) return;
       setHeld(null);
-      perform(held);
+      perform(held.action);
     },
     dismiss: () => setHeld(null),
   };

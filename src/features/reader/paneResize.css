@@ -47,12 +47,39 @@
 
 /* The unsaved-changes question stays above the panel's scrolling content. */
 .reader__repair.reader__discard {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   margin: 8px 18px 0;
+  overflow-y: auto;
 }
 
 .reader__discard p {
   margin: 0;
+}
+
+/* In a very short pane the question takes the header's place, so its buttons stay in view. */
+.reader__pane-host {
+  container-type: size;
+}
+
+@container (max-height: 180px) {
+  .reader__panel:has(.reader__discard) .reader__panel-head {
+    display: none;
+  }
+
+  .reader__repair.reader__discard {
+    flex: none;
+    flex-flow: row wrap;
+    align-items: center;
+    box-sizing: border-box;
+    max-height: calc(100% - 4px);
+    margin: 4px 4px 0;
+    padding: 4px 8px;
+  }
+
+  .reader__discard .reader__text-action {
+    min-height: 26px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
