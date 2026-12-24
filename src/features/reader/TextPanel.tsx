@@ -578,7 +578,7 @@ export function TextPanel({
     setConfirmRepairPage(null);
     setSelection({ spread, page: action.page });
   };
-  const guard = useDiscardGuard(actions.unsavedPage !== null, perform);
+  const guard = useDiscardGuard(actions.unsavedPage, perform);
   const selectPage = (page: number) => {
     // Selecting the tab that is already active changes nothing: Home on the first tab or a
     // second click must not drop an unsaved draft through cancelEdit.

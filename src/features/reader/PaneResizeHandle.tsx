@@ -42,24 +42,25 @@ export function PaneResizeHandle({ handle, onResize, onReset }: Readonly<PaneRes
   const position = (event: PointerEvent) =>
     handle.axis === "x" ? event.clientX : event.clientY;
 
-  const start = (event: PointerEvent<HTMLDivElement>) => {
+  const start = (event: PointerEvent<HTMLInputElement>) => {
     if (event.button !== 0 || drag.current !== null) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.focus({ preventScroll: true });
     drag.current = { pointer: event.pointerId, at: position(event), size: handle.value };
     setDragging(true);
   };
-  const move = (event: PointerEvent<HTMLDivElement>) => {
+  const move = (event: PointerEvent<HTMLInputElement>) => {
     const from = drag.current;
-    if (from === null || from.pointer !== event.pointerId) return;
+    if (from?.pointer !== event.pointerId) return;
     const delta = position(event) - from.at;
     if (delta !== 0 || handle.value !== from.size) onResize(from.size + handle.direction * delta);
   };
-  const stop = (event: PointerEvent<HTMLDivElement>) => {
+  const stop = (event: PointerEvent<HTMLInputElement>) => {
     if (drag.current?.pointer !== event.pointerId) return;
     drag.current = null;
     setDragging(false);
   };
-  const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const size = sizeForKey(handle, event.key);
     if (size === null) return;
@@ -70,19 +71,24 @@ export function PaneResizeHandle({ handle, onResize, onReset }: Readonly<PaneRes
   };
 
   return (
-    <div
-      role="separator"
-      tabIndex={0}
+    <input
+      type="range"
       className="reader__resize"
       data-axis={handle.axis}
       data-kind={handle.kind}
       data-dragging={dragging}
       aria-label={LABELS[handle.kind]}
-      aria-orientation={handle.axis === "x" ? "vertical" : "horizontal"}
-      aria-valuenow={Math.round(handle.value)}
-      aria-valuemin={Math.round(handle.min)}
-      aria-valuemax={Math.round(handle.max)}
+      aria-orientation={handle.axis === "x" ? "horizontal" : "vertical"}
+      min={Math.round(handle.min)}
+      max={Math.round(handle.max)}
+      value={Math.round(handle.value)}
       style={handle.rect}
+      // Assistive technology sets the value directly; the pointer uses the drag below instead of
+      // the native thumb, which would jump to where it was pressed.
+      onChange={(event) => {
+        if (drag.current === null) onResize(Number(event.target.value));
+      }}
+      onMouseDown={(event) => event.preventDefault()}
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={stop}

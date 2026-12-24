@@ -23,22 +23,22 @@ export interface DiscardGuard {
 /**
  * Asks before an action drops unsaved text changes.
  *
- * @param unsaved - Whether there are unsaved changes.
+ * @param unsavedPage - The page with unsaved changes, or null when there are none.
  * @param perform - Runs an action, dropping any changes.
  * @returns The guard state and handlers.
  */
 export function useDiscardGuard(
-  unsaved: boolean,
+  unsavedPage: number | null,
   perform: (action: DiscardAction) => void,
 ): DiscardGuard {
   const [held, setHeld] = useState<DiscardAction | null>(null);
   // A save that lands while the question is open answers it.
-  if (held !== null && !unsaved) setHeld(null);
+  if (held !== null && unsavedPage === null) setHeld(null);
   return {
-    asking: held !== null && unsaved,
+    asking: held !== null && unsavedPage !== null,
     request: (action) => {
-      if (unsaved) setHeld(action);
-      else perform(action);
+      if (unsavedPage === null) perform(action);
+      else setHeld(action);
     },
     confirm: () => {
       if (held === null) return;

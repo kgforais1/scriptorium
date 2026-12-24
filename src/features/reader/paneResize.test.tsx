@@ -151,13 +151,13 @@ describe("PaneResizeHandle", () => {
     );
   }
 
-  const handle = () => container.querySelector<HTMLElement>('[role="separator"]')!;
-  const width = () => Number(handle().getAttribute("aria-valuenow"));
+  const handle = () => container.querySelector<HTMLInputElement>(".reader__resize")!;
+  const width = () => Number(handle().value);
   const pointer = (type: string, clientX: number) =>
     act(() => {
-      handle().dispatchEvent(
-        new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 }),
-      );
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 });
+      Object.defineProperty(event, "pointerId", { value: 1 });
+      handle().dispatchEvent(event);
     });
 
   beforeEach(() => {
@@ -184,6 +184,17 @@ describe("PaneResizeHandle", () => {
     expect(width()).toBe(510);
     pointer("dblclick", 676);
     expect(width()).toBe(460);
+  });
+
+  it("takes a value set by assistive technology", () => {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        handle(),
+        "300",
+      );
+      handle().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(width()).toBe(300);
   });
 
   it("moves with the arrow keys and keeps them from turning pages", () => {
