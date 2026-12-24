@@ -87,6 +87,7 @@ describe("ReaderPaneArea", () => {
     expect(styleVar("--reader-bar-reserve")).toBe("120px");
     expect(styleVar("--reader-left-width")).toBe("0px");
     expect(styleVar("--reader-right-width")).toBe("0px");
+    expect(styleVar("--reader-bottom-height")).toBe("0px");
   });
 
   it("keeps the text host before the notes host across dock changes", () => {
@@ -180,6 +181,7 @@ describe("ReaderPaneArea", () => {
     expect(notesHost.style.height).toBe("240px");
     expect(pane("notes-pane")?.dataset.mode).toBe("overlay");
     expect(styleVar("--reader-bottom-track")).toBe("0px");
+    expect(styleVar("--reader-bottom-height")).toBe("240px");
   });
 
   it("stops side overlays above an active bottom dock", () => {
@@ -192,6 +194,21 @@ describe("ReaderPaneArea", () => {
     expect(notesHost.dataset.mode).toBe("overlay");
     expect(Number.parseFloat(notesHost.style.top) + Number.parseFloat(notesHost.style.height)).toBe(360);
     expect(host("text").style.top).toBe("360px");
+  });
+
+  it("exposes the full bottom slot height so stacked closed overlays slide fully off screen", () => {
+    render({
+      notes: { open: true, dock: "bottom" },
+      text: { open: false, dock: "bottom" },
+      viewportHeight: 600,
+    });
+    expect(styleVar("--reader-bottom-height")).toBe("240px");
+    expect(styleVar("--reader-bar-reserve")).toBe("120px");
+    const textHost = host("text");
+    expect(textHost.dataset.mode).toBe("overlay");
+    expect(textHost.style.top).toBe("240px");
+    expect(textHost.style.height).toBe("120px");
+    expect(Number.parseFloat(textHost.style.top) + 240 + 120 + 30).toBeGreaterThanOrEqual(600);
   });
 
   it("keeps pane state when its dock changes", () => {

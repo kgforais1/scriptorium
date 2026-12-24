@@ -537,7 +537,11 @@
 }
 
 .reader__pane-host--bottom .reader__panel[data-mode="overlay"][data-open="false"] {
-  transform: translateY(calc(100% + var(--reader-bar-reserve, 120px) + 30px));
+  /* Use the full bottom slot height: a stacked pane is only half as tall as its slot, so
+     translating by its own height would leave the lower pane visible over the bar reserve. */
+  transform: translateY(
+    calc(var(--reader-bottom-height, 0px) + var(--reader-bar-reserve, 120px) + 30px)
+  );
 }
 
 .reader__panel-head {

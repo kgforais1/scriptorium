@@ -72,6 +72,7 @@ export function ReaderPaneArea({
     "--reader-left-width": `${model.trackLeft}px`,
     "--reader-right-width": `${model.trackRight}px`,
     "--reader-bottom-track": `${model.trackBottom}px`,
+    "--reader-bottom-height": `${model.bottom.height}px`,
   } as CSSProperties;
   const textInfo = { dock: model.text.dock, mode: model.text.mode };
   const notesInfo = { dock: model.notes.dock, mode: model.notes.mode };
