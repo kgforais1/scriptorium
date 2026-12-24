@@ -24,6 +24,8 @@ export interface DiscardGuard {
  * Asks before an action drops unsaved text changes.
  *
  * @param unsavedPage - The page with unsaved changes, or null when there are none.
+ * @param saves - How many drafts were saved. A save answers the question, so a held close or
+ * leave then goes ahead.
  * @param spread - The spread on show. Page and edit actions lapse when the book turns, because
  * they were aimed at the pages shown before.
  * @param perform - Runs an action, dropping any changes.
@@ -31,21 +33,37 @@ export interface DiscardGuard {
  */
 export function useDiscardGuard(
   unsavedPage: number | null,
+  saves: number,
   spread: number,
   perform: (action: DiscardAction) => void,
 ): DiscardGuard {
-  const [held, setHeld] = useState<{ action: DiscardAction; spread: number } | null>(null);
+  const [held, setHeld] = useState<{ action: DiscardAction; spread: number; saves: number } | null>(
+    null,
+  );
+  const [ready, setReady] = useState<DiscardAction | null>(null);
+  const latest = useRef(perform);
+  useEffect(() => {
+    latest.current = perform;
+  });
+  useEffect(() => {
+    if (ready !== null) latest.current(ready);
+  }, [ready]);
   const lapsed =
     held !== null &&
     held.spread !== spread &&
     (held.action.kind === "page" || held.action.kind === "edit");
-  // A save that lands while the question is open answers it.
-  if (held !== null && (unsavedPage === null || lapsed)) setHeld(null);
+  if (held !== null && (unsavedPage === null || lapsed)) {
+    setHeld(null);
+    // Only a save goes ahead. Typing the original text back also ends the question, but must not
+    // close anything under the reader's hands.
+    const leaving = held.action.kind === "close" || held.action.kind === "leave";
+    if (leaving && saves !== held.saves) setReady(held.action);
+  }
   return {
     asking: held !== null && !lapsed && unsavedPage !== null,
     request: (action) => {
       if (unsavedPage === null) perform(action);
-      else setHeld({ action, spread });
+      else setHeld({ action, spread, saves });
     },
     confirm: () => {
       if (held === null) return;

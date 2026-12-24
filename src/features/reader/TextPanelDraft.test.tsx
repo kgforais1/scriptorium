@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// policy:file-size allow=390 reason=panel draft, picker, and cross-session error tests share one mock API
+// policy:file-size allow=420 reason=panel draft, picker, and cross-session error tests share one mock API
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -273,6 +273,30 @@ describe("TextPanel edit sessions across pages", () => {
     expect(leave).toHaveBeenCalledTimes(1);
     act(() => buttonByText("Discard changes").click());
     expect(leave).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes ahead with a held leave once a save lands, but not when edits are undone", async () => {
+    api.readText.mockResolvedValue(textView({ ocr: ocrLayer([0.9]), publishedText: "w0" }));
+    api.saveText.mockResolvedValue(textView({ baseRevision: "rev-2", publishedText: "typed" }));
+    mount();
+    await flush();
+    act(() => buttonByText("Edit").click());
+    const input = container.querySelector<HTMLInputElement>(".reader__edit-input");
+    if (input === null) throw new TypeError("word input missing");
+    const original = input.value;
+    const leave = vi.fn();
+    act(() => setInput(input, "typed"));
+    act(() => leaveRef.current?.(leave));
+    act(() => setInput(input, original));
+    await flush();
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+    act(() => setInput(input, "typed"));
+    act(() => leaveRef.current?.(leave));
+    act(() => buttonByText("Save").click());
+    await flush();
+    expect(api.saveText).toHaveBeenCalledTimes(1);
+    expect(leave).toHaveBeenCalledTimes(1);
   });
 
   it("keeps edits typed while the import picker is open and skips the import", async () => {

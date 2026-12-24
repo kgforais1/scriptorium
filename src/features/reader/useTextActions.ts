@@ -28,6 +28,8 @@ export interface TextActionsHandle {
   dirty: boolean;
   /** The page with unsaved changes, on screen or not, or null when there are none. */
   unsavedPage: number | null;
+  /** How many drafts were saved, so a waiting close can tell a save from other ways to end one. */
+  saves: number;
   /** Whether a mutation is in flight. */
   pending: boolean;
   /** The last mutation error, or null. */
@@ -82,6 +84,7 @@ export function useTextActions(params: {
 }): TextActionsHandle {
   const { root, page, view, busy, skipped, refresh, replace } = params;
   const [session, setSession] = useState<Session | null>(null);
+  const [saves, setSaves] = useState(0);
   // The live session, so a flow that awaits (the file picker) sees edits made while it ran
   // rather than the draft that was current when it started.
   const sessionRef = useRef<Session | null>(session);
@@ -142,6 +145,7 @@ export function useTextActions(params: {
     if (next !== null) {
       replace(next);
       endSession();
+      setSaves((count) => count + 1);
     }
   }, [draft, endSession, guard, page, replace, root, run]);
 
@@ -245,6 +249,7 @@ export function useTextActions(params: {
     draft,
     dirty: draft !== null && isDirty(draft),
     unsavedPage: session !== null && isDirty(session.draft) ? session.page : null,
+    saves,
     pending: mutations.pending,
     error: mutations.error,
     conflict: mutations.conflict,
