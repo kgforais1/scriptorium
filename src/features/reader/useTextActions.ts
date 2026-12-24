@@ -26,6 +26,8 @@ export interface TextActionsHandle {
   draft: EditorDraft | null;
   /** Whether the draft differs from the pristine text. */
   dirty: boolean;
+  /** The page with unsaved changes, on screen or not, or null when there are none. */
+  unsavedPage: number | null;
   /** Whether a mutation is in flight. */
   pending: boolean;
   /** The last mutation error, or null. */
@@ -57,6 +59,10 @@ export interface TextActionsHandle {
 interface Session {
   page: number;
   draft: EditorDraft;
+}
+
+function isDirty(draft: EditorDraft): boolean {
+  return signatureOf(draft.lines) !== draft.initial;
 }
 
 /**
@@ -232,7 +238,8 @@ export function useTextActions(params: {
   return {
     editing,
     draft,
-    dirty: draft !== null && signatureOf(draft.lines) !== draft.initial,
+    dirty: draft !== null && isDirty(draft),
+    unsavedPage: session !== null && isDirty(session.draft) ? session.page : null,
     pending: mutations.pending,
     error: mutations.error,
     conflict: mutations.conflict,

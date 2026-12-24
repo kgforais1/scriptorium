@@ -25,6 +25,13 @@ import {
   ViewSwitch,
 } from "./TextReading";
 import { CloseIcon, usePanelFocus } from "./TextPanelChrome";
+import {
+  DiscardPrompt,
+  MutationNotice,
+  RepairPrompt,
+  useDiscardGuard,
+  type DiscardAction,
+} from "./TextPanelPrompts";
 import { usePageText } from "./usePageText";
 import { useTextActions, type TextActionsHandle } from "./useTextActions";
 
@@ -51,73 +58,9 @@ type Props = {
   dock?: PaneDock;
   /** Change the pane's dock edge. */
   onDockChange?: (dock: PaneDock) => void;
-  /** Optional ref that receives the panel's close handler (cancels edits, then closes). */
+  /** Optional ref that receives the panel's Escape handler (asks first when edits are unsaved). */
   closeRef?: { current: (() => void) | null };
 };
-
-function MutationNotice({
-  error,
-  conflict,
-  editing,
-  onReload,
-  onDiscard,
-}: Readonly<{
-  error: CommandError | null;
-  conflict: boolean;
-  editing: boolean;
-  onReload: () => void;
-  onDiscard: () => void;
-}>) {
-  if (error === null) {
-    return null;
-  }
-  return (
-    <div className="reader__text-error" role="alert">
-      <p>{error.message}</p>
-      {conflict && (
-        <div className="reader__text-error-actions">
-          <button type="button" className="reader__text-action" onClick={onReload}>
-            Reload text
-          </button>
-          {editing && (
-            <button type="button" className="reader__text-action" onClick={onDiscard}>
-              Discard changes
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function RepairPrompt({
-  disabled,
-  onConfirm,
-  onCancel,
-}: Readonly<{ disabled: boolean; onConfirm: () => void; onCancel: () => void }>) {
-  return (
-    <fieldset className="reader__repair">
-      <legend className="reader__kicker">Confirm repair</legend>
-      <p className="reader__text-muted">
-        Repair this page file? The raw file is copied to ocr/repair-backups/ first. This does not
-        run OCR.
-      </p>
-      <div className="reader__text-error-actions">
-        <button
-          type="button"
-          className="reader__text-action"
-          disabled={disabled}
-          onClick={onConfirm}
-        >
-          Confirm repair
-        </button>
-        <button type="button" className="reader__text-action" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </fieldset>
-  );
-}
 
 function ReadingActions({
   view,
@@ -615,23 +558,34 @@ export function TextPanel({
     replace: pageText.replace,
   });
   const validationError = draftValidationError(actions.draft);
+  const perform = (action: DiscardAction) => {
+    if (action.kind === "edit") {
+      actions.startEdit();
+      return;
+    }
+    actions.cancelEdit();
+    if (action.kind === "close") {
+      onClose();
+      return;
+    }
+    setConfirmRepairPage(null);
+    setSelection({ spread, page: action.page });
+  };
+  const guard = useDiscardGuard(actions.unsavedPage !== null, perform);
   const selectPage = (page: number) => {
     // Selecting the tab that is already active changes nothing: Home on the first tab or a
     // second click must not drop an unsaved draft through cancelEdit.
     if (page === activePage) return;
-    if (actions.editing) actions.cancelEdit();
-    setConfirmRepairPage(null);
-    setSelection({ spread, page });
+    guard.request({ kind: "page", page });
   };
-  const close = () => {
-    actions.cancelEdit();
-    onClose();
-  };
+  const close = () => guard.request({ kind: "close" });
+  // Escape answers an open question with "keep" before it can close the panel.
+  const escape = () => (guard.asking ? guard.dismiss() : close());
   useEffect(() => {
     if (!closeHandlerRef) return;
-    closeHandlerRef.current = close;
+    closeHandlerRef.current = escape;
     return () => {
-      if (closeHandlerRef.current === close) closeHandlerRef.current = null;
+      if (closeHandlerRef.current === escape) closeHandlerRef.current = null;
     };
   });
   const tabId = activePage === null ? undefined : `reader-text-tab-${activePage}`;
@@ -661,6 +615,14 @@ export function TextPanel({
           <CloseIcon />
         </button>
       </div>
+      {guard.asking && actions.unsavedPage !== null && (
+        <DiscardPrompt
+          page={actions.unsavedPage}
+          disabled={actions.pending}
+          onDiscard={guard.confirm}
+          onKeep={guard.dismiss}
+        />
+      )}
       <div className="reader__text-panel">
         <PanelContent
           pages={pages}
@@ -678,7 +640,7 @@ export function TextPanel({
           skipped={isPageSkipped(pageText.view, pageStatus)}
           settings={settings}
           onSettingsChange={onSettingsChange}
-          actions={actions}
+          actions={{ ...actions, startEdit: () => guard.request({ kind: "edit" }) }}
           refresh={pageText.refresh}
           repairConfirm={activePage !== null && confirmRepairPage === activePage}
           onSelectPage={selectPage}

@@ -119,6 +119,8 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
     toggleNotes,
     setNotesDock,
     setTextDock,
+    paneSizes,
+    setPaneSizes,
     updateTextSettings,
   } = useReaderPanels(book.root, book.id, search, requestCloseText);
 
@@ -164,6 +166,8 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
         viewportWidth={viewport.width}
         viewportHeight={viewport.height}
         barReserve={barReserveFor(barHeight)}
+        sizes={paneSizes}
+        onSizesChange={setPaneSizes}
         stage={
           <>
             {pageCount > 0 && status !== "error" && (

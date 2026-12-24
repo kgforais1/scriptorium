@@ -3,6 +3,8 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* Clip also blocks scripted and focus scrolling, which would shift the whole reader. */
+  overflow: clip;
   background: var(--sk-color-background);
   color: var(--sk-color-ink);
   font: 400 13px/1.4 var(--sk-font-sans);
@@ -52,6 +54,8 @@
   width: 100%;
   height: 100%;
   display: block;
+  /* The scene is redrawn just after a resize; until then keep the book's shape. */
+  object-fit: contain;
   opacity: 0;
   touch-action: none;
   transition: opacity var(--sk-motion-panel) var(--sk-motion-ease);
@@ -163,6 +167,14 @@
 
 .reader__header > * {
   pointer-events: auto;
+}
+
+/* In a phone-width window the full spacing would push Close book past the edge. */
+@media (max-width: 480px) {
+  .reader__header {
+    gap: 4px;
+    padding: 0 6px 0 14px;
+  }
 }
 
 .reader__title {

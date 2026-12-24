@@ -2,6 +2,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { PaneSizes } from "../../lib/settings";
 import type { PaneLayoutState } from "./paneLayout";
 import { ReaderPaneArea } from "./ReaderPaneArea";
 
@@ -25,6 +26,8 @@ type Options = {
   viewportWidth?: number;
   viewportHeight?: number;
   barReserve?: number;
+  sizes?: PaneSizes;
+  onSizesChange?: (sizes: PaneSizes) => void;
 };
 
 function render({
@@ -33,6 +36,8 @@ function render({
   viewportWidth = 1200,
   viewportHeight = 800,
   barReserve = 120,
+  sizes,
+  onSizesChange,
 }: Options = {}) {
   act(() =>
     root.render(
@@ -42,6 +47,8 @@ function render({
         viewportWidth={viewportWidth}
         viewportHeight={viewportHeight}
         barReserve={barReserve}
+        sizes={sizes}
+        onSizesChange={onSizesChange}
         stage={<div data-testid="stage" />}
         renderText={({ mode, dock }) => (
           <div data-testid="text-pane" data-mode={mode} data-dock={dock} data-open={text.open} />
@@ -200,6 +207,7 @@ describe("ReaderPaneArea", () => {
     render({
       notes: { open: true, dock: "bottom" },
       text: { open: false, dock: "bottom" },
+      viewportWidth: 420,
       viewportHeight: 600,
     });
     expect(styleVar("--reader-bottom-height")).toBe("240px");

@@ -5,6 +5,7 @@ import {
   saveReaderLayoutSettings,
   saveTextSettings,
   type PaneDock,
+  type PaneSizes,
   type ReaderLayoutSettings,
   type TextSettings,
 } from "../../lib/settings";
@@ -47,6 +48,10 @@ export interface ReaderPanels {
   setNotesDock: (dock: PaneDock) => void;
   /** Choose the text pane's dock edge. */
   setTextDock: (dock: PaneDock) => void;
+  /** The pane sizes the reader chose. */
+  paneSizes: PaneSizes | undefined;
+  /** Replace and persist the pane sizes. */
+  setPaneSizes: (sizes: PaneSizes) => void;
   /** Update and persist text settings (layout owns the open flag). */
   updateTextSettings: (patch: Partial<Omit<TextSettings, "open">>) => void;
 }
@@ -127,6 +132,9 @@ export function useReaderPanels(
   const setTextDock = useCallback((dock: PaneDock) => {
     setLayout((previous) => dockPatch(previous, "text", dock));
   }, []);
+  const setPaneSizes = useCallback((sizes: PaneSizes) => {
+    setLayout((previous) => ({ ...previous, sizes }));
+  }, []);
   const { open: searchOpen, close: closeSearch } = search;
   const closePanels = useCallback(() => {
     if (searchOpen) {
@@ -152,6 +160,8 @@ export function useReaderPanels(
     toggleNotes,
     setNotesDock,
     setTextDock,
+    paneSizes: layout.sizes,
+    setPaneSizes,
     updateTextSettings,
   };
 }

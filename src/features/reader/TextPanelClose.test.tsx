@@ -171,26 +171,46 @@ afterEach(() => {
 });
 
 describe("TextPanel Escape close wiring", () => {
-  it("escape-cancels an edit draft and closes once without recursion", async () => {
+  it("Escape asks before discarding a draft, and a second Escape keeps it", async () => {
     await openAndEdit();
+    const input = container.querySelector<HTMLInputElement>(".reader__edit-input");
+    act(() => input?.focus());
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     await flush();
-    expect(aside().dataset.open).toBe("false");
-    expect(closeCount).toBe(1);
-    expect(container.querySelector(".reader__edit-input")).toBeNull();
-    act(() => buttonByText("Open text").click());
-    await flush();
-    expect(buttonByText("Edit")).not.toBeNull();
+    expect(aside().dataset.open).toBe("true");
+    expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain("page 1?");
+    expect(document.activeElement).toBe(buttonByText("Keep editing"));
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(closeCount).toBe(0);
+    expect(container.querySelector<HTMLInputElement>(".reader__edit-input")?.value).toBe("typed");
+    expect(document.activeElement).toBe(input);
   });
 
-  it("the Close button cancels an edit draft the same way", async () => {
+  it("Escape closes at once when the draft has no changes", async () => {
+    act(() => buttonByText("Open text").click());
+    await flush();
+    act(() => buttonByText("Edit").click());
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(aside().dataset.open).toBe("false");
+    expect(closeCount).toBe(1);
+  });
+
+  it("the Close button asks too, and Discard closes once", async () => {
     await openAndEdit();
     const close = container.querySelector<HTMLButtonElement>(
       'button[aria-label="Close text"]',
     );
     act(() => close?.click());
+    await flush();
+    expect(aside().dataset.open).toBe("true");
+    act(() => buttonByText("Discard changes").click());
     await flush();
     expect(aside().dataset.open).toBe("false");
     expect(closeCount).toBe(1);

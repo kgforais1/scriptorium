@@ -165,8 +165,35 @@ describe("TextPanel edit sessions across pages", () => {
     );
     act(() => buttonByText("Page 3").click());
     await flush();
-    expect(container.textContent).not.toContain("reader__edit-input");
-    expect(buttonByText("Edit")).not.toBeNull();
+    expect(container.querySelector<HTMLInputElement>(".reader__edit-input")?.value).toBe(
+      "typed",
+    );
+    act(() => buttonByText("Discard changes").click());
+    await flush();
+    expect(container.querySelector(".reader__edit-input")).toBeNull();
+    expect(buttonByText("Page 3").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("asks before editing another page drops a draft left behind by a page turn", async () => {
+    api.readText.mockImplementation((_root: string, page: number) =>
+      Promise.resolve(textView({ page, ocr: ocrLayer([0.9, 0.9]), publishedText: "w0 w1" })),
+    );
+    mount(1);
+    await flush();
+    act(() => buttonByText("Edit").click());
+    const input = container.querySelector<HTMLInputElement>(".reader__edit-input");
+    if (input === null) throw new TypeError("word input missing");
+    act(() => setInput(input, "typed"));
+    act(() => root.render(<Harness spread={2} />));
+    await flush();
+    act(() => buttonByText("Edit").click());
+    expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain("page 2?");
+    act(() => buttonByText("Keep editing").click());
+    act(() => root.render(<Harness spread={1} />));
+    await flush();
+    expect(container.querySelector<HTMLInputElement>(".reader__edit-input")?.value).toBe(
+      "typed",
+    );
   });
 
   it("keeps edits typed while the import picker is open and skips the import", async () => {
@@ -220,8 +247,8 @@ describe("TextPanel edit sessions across pages", () => {
     act(() => buttonByText("Save").click());
     await flush();
     expect(api.saveText).toHaveBeenCalledTimes(1);
-    // The panel moves to the other page of the spread while the save is pending.
-    act(() => buttonByText("Page 3").click());
+    // The book turns while the save is pending.
+    act(() => root.render(<Harness spread={2} />));
     await flush();
     act(() =>
       reject({
@@ -231,7 +258,7 @@ describe("TextPanel edit sessions across pages", () => {
     );
     await flush();
     expect(container.textContent).not.toContain("Reload and try again.");
-    // The panel moved to the other page of the spread ("Page 3" is page index 2).
-    expect(api.readText).toHaveBeenCalledWith("/r", 2);
+    // The panel moved to the next spread's first page.
+    expect(api.readText).toHaveBeenCalledWith("/r", 3);
   });
 });

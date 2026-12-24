@@ -12,6 +12,8 @@ export function CloseIcon() {
 /**
  * Moves focus into the text panel when it opens and returns it to the Text trigger when closed.
  *
+ * Focus never scrolls: a pane that slides in is still off screen when it takes focus.
+ *
  * @param open - Whether the panel is open.
  * @param panelRef - The panel element.
  * @param closeRef - The close button.
@@ -26,14 +28,14 @@ export function usePanelFocus(
     if (open === wasOpen.current) return;
     wasOpen.current = open;
     if (open) {
-      closeRef.current?.focus();
+      closeRef.current?.focus({ preventScroll: true });
       return;
     }
     if (
       panelRef.current?.contains(document.activeElement) ||
       document.activeElement === document.body
     ) {
-      document.querySelector<HTMLElement>("#reader-text-trigger")?.focus();
+      document.querySelector<HTMLElement>("#reader-text-trigger")?.focus({ preventScroll: true });
     }
   }, [closeRef, open, panelRef]);
 }

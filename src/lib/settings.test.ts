@@ -157,6 +157,22 @@ describe("reader layout settings", () => {
     );
   });
 
+  it("keeps chosen pane sizes and drops invalid ones", () => {
+    const store = memoryStorage();
+    const panes = {
+      notes: { open: true, dock: "left" as const },
+      text: { open: true, dock: "bottom" as const },
+    };
+    const sizes = { left: 300, bottom: 200, split: 0.6 };
+    saveReaderLayoutSettings("/r", "b", { ...panes, sizes }, store);
+    expect(loadReaderLayoutSettings("/r", "b", store)).toEqual({ ...panes, sizes });
+    store.setItem(
+      layoutSettingsKey("/r", "b"),
+      JSON.stringify({ ...panes, sizes: { left: "wide", right: -4, bottom: null, split: 3 } }),
+    );
+    expect(loadReaderLayoutSettings("/r", "b", store)).toEqual(panes);
+  });
+
   it("sanitizes malformed or partially invalid stored layouts", () => {
     const store = memoryStorage();
     store.setItem(layoutSettingsKey("/r", "b"), "{not json");

@@ -228,15 +228,27 @@ describe("computePaneLayout bottom dock", () => {
     expect(withMeasured.bottom.height).toBe(280);
   });
 
-  it("splits a shared bottom slot 50/50 vertically, Text above Notes", () => {
+  it("puts a shared bottom slot side by side, Text before Notes, at full height", () => {
     const model = computePaneLayout(
       input({
         notes: { open: true, dock: "bottom" },
         text: { open: true, dock: "bottom" },
       }),
     );
-    expect(model.text.rect).toEqual({ left: 14, top: 360, width: 1172, height: 160 });
-    expect(model.notes.rect).toEqual({ left: 14, top: 520, width: 1172, height: 160 });
+    expect(model.text.rect).toEqual({ left: 14, top: 360, width: 586, height: 320 });
+    expect(model.notes.rect).toEqual({ left: 600, top: 360, width: 586, height: 320 });
+  });
+
+  it("stacks a shared bottom slot that is too narrow for two columns", () => {
+    const model = computePaneLayout(
+      input({
+        notes: { open: true, dock: "bottom" },
+        text: { open: true, dock: "bottom" },
+        viewportWidth: 420,
+      }),
+    );
+    expect(model.text.rect).toEqual({ left: 14, top: 360, width: 392, height: 160 });
+    expect(model.notes.rect).toEqual({ left: 14, top: 520, width: 392, height: 160 });
   });
 
   it("does not let a bottom dock push window chrome off screen", () => {
@@ -300,5 +312,42 @@ describe("computePaneLayout placements", () => {
     );
     expect(model.left).toMatchObject({ active: false, width: 0, mode: "in-flow" });
     expect(model.right).toMatchObject({ active: true, width: 460, mode: "in-flow" });
+  });
+});
+
+describe("computePaneLayout chosen sizes", () => {
+  const left = { open: true, dock: "left" as const };
+  const right = { open: true, dock: "right" as const };
+
+  it("uses chosen dock sizes and split", () => {
+    const side = computePaneLayout(input({ text: right, sizes: { right: 600 } }));
+    expect(side.trackRight).toBe(600);
+    const shared = computePaneLayout(
+      input({ text: right, notes: right, sizes: { split: 0.75 } }),
+    );
+    expect(shared.text.rect.height).toBe(462);
+    expect(shared.notes.rect).toMatchObject({ top: 526, height: 154 });
+  });
+
+  it("keeps the stage minimum when a chosen size is too big for the window", () => {
+    const side = computePaneLayout(input({ text: right, sizes: { right: 5000 } }));
+    expect(side.right).toMatchObject({ mode: "in-flow", width: 1200 - 28 - 320 });
+    const bottom = computePaneLayout(
+      input({ text: { open: true, dock: "bottom" }, sizes: { bottom: 5000 } }),
+    );
+    expect(bottom.bottom).toMatchObject({ mode: "in-flow", height: 616 - 240 });
+  });
+
+  it("shrinks enlarged docks before floating them", () => {
+    const model = computePaneLayout(
+      input({ text: left, notes: right, viewportWidth: 1300, sizes: { left: 800 } }),
+    );
+    expect(model.left).toMatchObject({ mode: "in-flow", width: 568 });
+    expect(model.right).toMatchObject({ mode: "in-flow", width: 384 });
+  });
+
+  it("ignores sizes smaller than a usable pane", () => {
+    const model = computePaneLayout(input({ text: right, sizes: { right: 5 } }));
+    expect(model.trackRight).toBe(180);
   });
 });

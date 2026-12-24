@@ -21,6 +21,14 @@ afterEach(() => {
 });
 
 describe("NotesPanel", () => {
+  it("takes focus without scrolling, because a sliding pane is still off screen", () => {
+    act(() => root.render(<NotesPanel open={false} onClose={() => undefined} mode="overlay" />));
+    const close = container.querySelector<HTMLButtonElement>('button[aria-label="Close notes"]')!;
+    const focus = vi.spyOn(close, "focus");
+    act(() => root.render(<NotesPanel open onClose={() => undefined} mode="overlay" />));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
   it("focuses the close button on open and returns focus to the Notes trigger on close", () => {
     const trigger = document.createElement("button");
     trigger.id = "reader-notes-trigger";

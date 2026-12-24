@@ -1,11 +1,13 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { PaneDock } from "../../lib/settings";
+import type { PaneDock, PaneSizes } from "../../lib/settings";
 import {
   computePaneLayout,
   type PaneLayoutState,
   type PaneMode,
   type PaneRect,
 } from "./paneLayout";
+import { PaneResizeHandle } from "./PaneResizeHandle";
+import { computeResizeHandles, resetSize, resizePanes } from "./paneResize";
 
 /** Props passed to a pane renderer so it can mark its dock and rendering mode. */
 export interface PaneRenderProps {
@@ -27,6 +29,10 @@ export interface ReaderPaneAreaProps {
   viewportHeight: number;
   /** Reserved bottom inset for the fixed bar, in CSS pixels. */
   barReserve: number;
+  /** Sizes the reader chose; anything unset uses the defaults. */
+  sizes?: PaneSizes;
+  /** Store new pane sizes. Without it the panes cannot be resized. */
+  onSizesChange?: (sizes: PaneSizes) => void;
   /** The reading stage (canvas, text layer, status). */
   stage: ReactNode;
   /** Renders the text pane for its dock slot. */
@@ -56,17 +62,14 @@ export function ReaderPaneArea({
   viewportWidth,
   viewportHeight,
   barReserve,
+  sizes,
+  onSizesChange,
   stage,
   renderText,
   renderNotes,
 }: Readonly<ReaderPaneAreaProps>) {
-  const model = computePaneLayout({
-    notes,
-    text,
-    viewportWidth,
-    viewportHeight,
-    barReserve,
-  });
+  const input = { notes, text, viewportWidth, viewportHeight, barReserve, sizes };
+  const model = computePaneLayout(input);
   const style = {
     "--reader-bar-reserve": `${model.barReserve}px`,
     "--reader-left-width": `${model.trackLeft}px`,
@@ -95,6 +98,15 @@ export function ReaderPaneArea({
       >
         {renderNotes(notesInfo)}
       </div>
+      {onSizesChange &&
+        computeResizeHandles(input, model).map((handle) => (
+          <PaneResizeHandle
+            key={handle.kind}
+            handle={handle}
+            onResize={(size) => onSizesChange(resizePanes(input, model, handle, size))}
+            onReset={() => onSizesChange(resetSize(input, handle.kind))}
+          />
+        ))}
     </div>
   );
 }

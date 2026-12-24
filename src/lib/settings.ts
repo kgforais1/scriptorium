@@ -11,12 +11,26 @@ export interface PaneLayout {
   dock: PaneDock;
 }
 
+/** Pane sizes the reader chose by dragging. An absent field uses the default size. */
+export interface PaneSizes {
+  /** Left dock width in CSS pixels. */
+  left?: number;
+  /** Right dock width in CSS pixels. */
+  right?: number;
+  /** Bottom dock height in CSS pixels. */
+  bottom?: number;
+  /** The text pane's share, between 0 and 1, of a dock it shares with notes. */
+  split?: number;
+}
+
 /** Per-package pane layout for the notes and text panes. */
 export interface ReaderLayoutSettings {
   /** The notes pane layout. */
   notes: PaneLayout;
   /** The text pane layout. */
   text: PaneLayout;
+  /** Sizes the reader chose; absent until a pane is resized. */
+  sizes?: PaneSizes;
 }
 
 /** The two text views in the panel. */
@@ -134,6 +148,18 @@ function sanitizePaneLayout(value: unknown): PaneLayout {
   };
 }
 
+function sanitizeSizes(value: unknown): PaneSizes | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const raw = value as Record<string, unknown>;
+  const sizes: PaneSizes = {};
+  for (const key of ["left", "right", "bottom", "split"] as const) {
+    const size = raw[key];
+    const valid = typeof size === "number" && Number.isFinite(size) && size > 0;
+    if (valid && (key !== "split" || size < 1)) sizes[key] = size;
+  }
+  return Object.keys(sizes).length > 0 ? sizes : undefined;
+}
+
 function sanitizeLayout(value: unknown): ReaderLayoutSettings {
   if (typeof value !== "object" || value === null) {
     return {
@@ -142,9 +168,11 @@ function sanitizeLayout(value: unknown): ReaderLayoutSettings {
     };
   }
   const raw = value as Record<string, unknown>;
+  const sizes = sanitizeSizes(raw.sizes);
   return {
     notes: sanitizePaneLayout(raw.notes),
     text: sanitizePaneLayout(raw.text),
+    ...(sizes && { sizes }),
   };
 }
 

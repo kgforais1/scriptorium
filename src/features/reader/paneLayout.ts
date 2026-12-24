@@ -1,4 +1,4 @@
-import type { PaneDock } from "../../lib/settings";
+import type { PaneDock, PaneSizes } from "../../lib/settings";
 
 /** How a reader pane is rendered: taking layout space or floating over the stage. */
 export type PaneMode = "in-flow" | "overlay";
@@ -81,6 +81,8 @@ export interface PaneLayoutInput {
   viewportHeight: number;
   /** Reserved bottom inset for the fixed bar, in CSS pixels. */
   barReserve: number;
+  /** Sizes the reader chose; anything unset uses the defaults. */
+  sizes?: PaneSizes;
 }
 
 /** Header min-height reserved above the body. */
@@ -105,7 +107,13 @@ export const SIDE_INFLOW_MIN_WIDTH = 240;
 export const MIN_OVERLAY_WIDTH = 180;
 /** Maximum bottom dock height cap. */
 export const BOTTOM_DOCK_MAX_HEIGHT = 320;
-/** Per-pane maximum widths. */
+/** A resized bottom dock keeps at least this height. */
+export const BOTTOM_DOCK_MIN_HEIGHT = 120;
+/** A shared bottom dock at least this wide puts its panes side by side instead of stacking them. */
+export const BOTTOM_ROW_MIN_WIDTH = 560;
+/** The smallest share, in CSS pixels, a pane keeps when two panes share a dock. */
+export const SPLIT_MIN = { row: 200, column: 96 } as const;
+/** Per-pane default widths. */
 export const PANE_MAX_WIDTH = { notes: 384, text: 460 } as const;
 
 /**
@@ -143,6 +151,51 @@ function slotMaxWidth(
   return max;
 }
 
+/**
+ * The width a side dock asks for before it is fitted to the window: the reader's own size when
+ * one is set, otherwise the widest assigned pane's default.
+ *
+ * @param input - Pane states, viewport dimensions, and sizes.
+ * @param side - The side dock.
+ * @param openOnly - Whether closed panes are ignored.
+ * @returns The wanted width in CSS pixels; 0 when no pane qualifies.
+ */
+export function wantedSideWidth(
+  input: PaneLayoutInput,
+  side: "left" | "right",
+  openOnly: boolean,
+): number {
+  const fallback = slotMaxWidth(input, side, openOnly);
+  const custom = input.sizes?.[side];
+  if (fallback === 0 || custom === undefined) return fallback;
+  return Math.max(MIN_OVERLAY_WIDTH, custom);
+}
+
+/** The width budgets shared by the layout and the resize limits. */
+export interface SideBudgets {
+  /** Width between the gutters. */
+  available: number;
+  /** Width left for side docks once the stage keeps its minimum. */
+  inFlow: number;
+  /** Width two side overlays share. */
+  dualOverlay: number;
+}
+
+/**
+ * The width budgets for side docks at a viewport width.
+ *
+ * @param viewportWidth - The viewport width in CSS pixels.
+ * @returns The budgets, never negative.
+ */
+export function sideBudgets(viewportWidth: number): SideBudgets {
+  const available = Math.max(0, viewportWidth - READER_SIDE_GUTTERS);
+  const inFlow = Math.max(0, available - STAGE_MIN_WIDTH);
+  // Preserve the stage minimum when the remaining budget still leaves two usable overlays;
+  // otherwise let the two overlays share the width so neither becomes an unusable sliver.
+  const dualOverlay = inFlow >= 2 * MIN_OVERLAY_WIDTH ? inFlow : available;
+  return { available, inFlow, dualOverlay };
+}
+
 function sideSlot(
   side: "left" | "right",
   active: boolean,
@@ -159,38 +212,45 @@ function inactiveSideSlot(
   available: number,
 ): PaneSlotModel {
   if (assigned.length === 0) return sideSlot(side, false, "in-flow", 0);
-  const max = slotMaxWidth(input, side, false);
+  const max = wantedSideWidth(input, side, false);
   return sideSlot(side, false, "overlay", Math.min(max, available));
 }
 
+/**
+ * Fits two side docks beside the stage. Widths the reader enlarged give their extra back first;
+ * null means even the default (or smaller) widths do not fit.
+ */
 function bothSidesInFlow(
-  vw: number,
-  sideAvailable: number,
-  leftMax: number,
-  rightMax: number,
+  input: PaneLayoutInput,
+  budget: number,
+  wanted: { left: number; right: number },
 ): { left: number; right: number } | null {
-  const left = Math.min(leftMax, sideAvailable);
-  const right = Math.min(rightMax, sideAvailable);
-  return vw - left - right - READER_SIDE_GUTTERS >= STAGE_MIN_WIDTH ? { left, right } : null;
+  const left = Math.min(wanted.left, budget);
+  const right = Math.min(wanted.right, budget);
+  if (left + right <= budget) return { left, right };
+  const baseLeft = Math.min(left, slotMaxWidth(input, "left", true));
+  const baseRight = Math.min(right, slotMaxWidth(input, "right", true));
+  const spare = budget - baseLeft - baseRight;
+  if (spare < 0) return null;
+  const ratio = spare / (left - baseLeft + (right - baseRight));
+  return {
+    left: Math.floor(baseLeft + (left - baseLeft) * ratio),
+    right: Math.floor(baseRight + (right - baseRight) * ratio),
+  };
 }
 
 function computeSides(
   input: PaneLayoutInput,
   vw: number,
 ): Pick<PaneLayoutModel, "left" | "right"> {
-  const sideAvailable = vw - READER_SIDE_GUTTERS - STAGE_MIN_WIDTH;
+  const { available, inFlow: sideAvailable, dualOverlay } = sideBudgets(vw);
   const canInFlow = sideAvailable >= SIDE_INFLOW_MIN_WIDTH;
   const leftAssigned = assignedPanes(input, "left");
   const rightAssigned = assignedPanes(input, "right");
   const leftActive = leftAssigned.some((pane) => pane.open);
   const rightActive = rightAssigned.some((pane) => pane.open);
-  const leftMax = slotMaxWidth(input, "left", true);
-  const rightMax = slotMaxWidth(input, "right", true);
-  const available = Math.max(0, vw - READER_SIDE_GUTTERS);
-  const stageBudget = Math.max(0, available - STAGE_MIN_WIDTH);
-  // Preserve the stage minimum when the remaining budget still leaves two usable overlays;
-  // otherwise let the two overlays share the width so neither becomes an unusable sliver.
-  const dualBudget = stageBudget >= 2 * MIN_OVERLAY_WIDTH ? stageBudget : available;
+  const leftMax = wantedSideWidth(input, "left", true);
+  const rightMax = wantedSideWidth(input, "right", true);
   const activeSlot = (side: "left" | "right", max: number): PaneSlotModel => {
     const mode: PaneMode = canInFlow ? "in-flow" : "overlay";
     const limit = canInFlow ? sideAvailable : available;
@@ -203,7 +263,9 @@ function computeSides(
   let left: PaneSlotModel;
   let right: PaneSlotModel;
   if (leftActive && rightActive) {
-    const fit = canInFlow ? bothSidesInFlow(vw, sideAvailable, leftMax, rightMax) : null;
+    const fit = canInFlow
+      ? bothSidesInFlow(input, sideAvailable, { left: leftMax, right: rightMax })
+      : null;
     if (fit) {
       return {
         left: sideSlot("left", true, "in-flow", fit.left),
@@ -217,9 +279,9 @@ function computeSides(
     right = rightActive ? activeSlot("right", rightMax) : inactiveSlot("right", rightAssigned);
   }
   if (left.mode === "overlay" && right.mode === "overlay") {
-    const leftSource = left.active ? leftMax : slotMaxWidth(input, "left", false);
-    const rightSource = right.active ? rightMax : slotMaxWidth(input, "right", false);
-    const clamped = clampOverlayWidths(leftSource, rightSource, dualBudget);
+    const leftSource = left.active ? leftMax : wantedSideWidth(input, "left", false);
+    const rightSource = right.active ? rightMax : wantedSideWidth(input, "right", false);
+    const clamped = clampOverlayWidths(leftSource, rightSource, dualOverlay);
     left = { ...left, width: clamped.left };
     right = { ...right, width: clamped.right };
   }
@@ -238,6 +300,70 @@ function clampOverlayWidths(leftMax: number, rightMax: number, budget: number) {
   return { left, right: Math.max(0, budget - left) };
 }
 
+/**
+ * The height limits for a bottom dock.
+ *
+ * @param viewportHeight - The viewport height in CSS pixels.
+ * @param barReserve - The reserved bottom inset.
+ * @returns The default height, and the smallest and largest heights the reader can choose.
+ */
+export function bottomLimits(
+  viewportHeight: number,
+  barReserve: number,
+): { base: number; min: number; max: number } {
+  const bodyHeight = Math.max(0, viewportHeight - READER_TOP_INSET - barReserve);
+  const base = Math.min(0.4 * viewportHeight, BOTTOM_DOCK_MAX_HEIGHT, bodyHeight);
+  const besideStage = bodyHeight - stageMinHeight(viewportHeight);
+  // In a window too short for the default height the dock floats, so it may use the whole body.
+  const max = besideStage >= base ? besideStage : bodyHeight;
+  return { base, min: Math.min(BOTTOM_DOCK_MIN_HEIGHT, max), max };
+}
+
+function stageMinHeight(viewportHeight: number): number {
+  return Math.min(STAGE_MIN_HEIGHT, 0.3 * viewportHeight);
+}
+
+/**
+ * How two panes that share a dock are arranged: side by side in a wide bottom dock, where a
+ * stack would leave each pane too short to read, and stacked everywhere else.
+ *
+ * @param dock - The shared dock.
+ * @param width - The dock's width in CSS pixels.
+ * @returns `row` for side by side, `column` for stacked.
+ */
+export function splitArrangement(dock: PaneDock, width: number): "row" | "column" {
+  return dock === "bottom" && width >= BOTTOM_ROW_MIN_WIDTH ? "row" : "column";
+}
+
+function firstPaneExtent(
+  split: number | undefined,
+  extent: number,
+  arrangement: "row" | "column",
+): number {
+  const min = SPLIT_MIN[arrangement];
+  if (split === undefined || extent < 2 * min) return extent / 2;
+  return Math.min(extent - min, Math.max(min, split * extent));
+}
+
+function splitRect(
+  base: PaneRect,
+  dock: PaneDock,
+  split: number | undefined,
+  first: boolean,
+): PaneRect {
+  const arrangement = splitArrangement(dock, base.width);
+  if (arrangement === "row") {
+    const lead = firstPaneExtent(split, base.width, arrangement);
+    return first
+      ? { ...base, width: lead }
+      : { ...base, left: base.left + lead, width: base.width - lead };
+  }
+  const lead = firstPaneExtent(split, base.height, arrangement);
+  return first
+    ? { ...base, height: lead }
+    : { ...base, top: base.top + lead, height: base.height - lead };
+}
+
 function computeBottom(
   input: PaneLayoutInput,
   vh: number,
@@ -249,9 +375,11 @@ function computeBottom(
   }
   const active = assigned.some((pane) => pane.open);
   const bodyHeight = Math.max(0, vh - READER_TOP_INSET - barReserve);
-  const height = Math.min(Math.min(0.4 * vh, BOTTOM_DOCK_MAX_HEIGHT), bodyHeight);
-  const stageMinHeight = Math.min(STAGE_MIN_HEIGHT, 0.3 * vh);
-  const overlay = bodyHeight - height < stageMinHeight;
+  const limits = bottomLimits(vh, barReserve);
+  const custom = input.sizes?.bottom;
+  const height =
+    custom === undefined ? limits.base : Math.min(limits.max, Math.max(limits.min, custom));
+  const overlay = bodyHeight - height < stageMinHeight(vh);
   return {
     side: "bottom",
     active,
@@ -296,15 +424,9 @@ function computePlacements(
       const shareDock = sibling.dock === state.dock;
       const split =
         shareDock && ((state.open && sibling.open) || (!state.open && sibling.open));
-      let rect = base;
-      if (split) {
-        const first = kind === "text";
-        rect = {
-          ...base,
-          top: base.top + (first ? 0 : base.height / 2),
-          height: base.height / 2,
-        };
-      }
+      const rect = split
+        ? splitRect(base, state.dock, input.sizes?.split, kind === "text")
+        : base;
       return { dock: state.dock, mode: slot.mode, rect };
     };
     return { text: build("text"), notes: build("notes") };

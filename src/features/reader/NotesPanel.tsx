@@ -27,13 +27,14 @@ export function NotesPanel({
   const wasOpen = useRef(open);
 
   // Opening moves focus into the panel. Closing returns it to the Notes toggle if it was inside,
-  // because an inert panel would otherwise drop it on the body.
+  // because an inert panel would otherwise drop it on the body. A pane that slides in is still
+  // off screen at this point, so focus must not scroll the reader to it.
   useEffect(() => {
     if (open === wasOpen.current) return;
     wasOpen.current = open;
-    if (open) closeRef.current?.focus();
+    if (open) closeRef.current?.focus({ preventScroll: true });
     else if (panelRef.current?.contains(document.activeElement) || document.activeElement === document.body) {
-      document.querySelector<HTMLElement>("#reader-notes-trigger")?.focus();
+      document.querySelector<HTMLElement>("#reader-notes-trigger")?.focus({ preventScroll: true });
     }
   }, [open]);
 
