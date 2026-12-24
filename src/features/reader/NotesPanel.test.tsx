@@ -47,11 +47,11 @@ describe("NotesPanel", () => {
       ),
     );
     const left = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Dock notes left"]',
+      'button[aria-label="Dock left"]',
     );
     expect(
       container
-        .querySelector<HTMLButtonElement>('button[aria-label="Dock notes bottom"]')
+        .querySelector<HTMLButtonElement>('button[aria-label="Dock bottom"]')
         ?.getAttribute("aria-pressed"),
     ).toBe("true");
     act(() => left?.click());

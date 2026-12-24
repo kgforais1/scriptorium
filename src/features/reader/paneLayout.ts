@@ -57,8 +57,6 @@ export interface PaneLayoutModel {
   right: PaneSlotModel;
   /** The bottom dock slot. */
   bottom: PaneSlotModel;
-  /** The bottom inset for side overlays (bar reserve plus any bottom dock). */
-  sideOverlayBottom: number;
   /** The grid track width for an in-flow left dock. */
   trackLeft: number;
   /** The grid track width for an in-flow right dock. */
@@ -180,6 +178,8 @@ function computeSides(
       height: 0,
     };
   };
+  let left: PaneSlotModel;
+  let right: PaneSlotModel;
   if (leftActive && rightActive) {
     const leftInFlow = Math.min(leftMax, sideAvailable);
     const rightInFlow = Math.min(rightMax, sideAvailable);
@@ -190,38 +190,28 @@ function computeSides(
         right: { side: "right", active: true, mode: "in-flow", width: rightInFlow, height: 0 },
       };
     }
-    const clamped = clampOverlayWidths(leftMax, rightMax, dualBudget);
-    return {
-      left: { side: "left", active: true, mode: "overlay", width: clamped.left, height: 0 },
-      right: { side: "right", active: true, mode: "overlay", width: clamped.right, height: 0 },
-    };
+    left = { side: "left", active: true, mode: "overlay", width: leftMax, height: 0 };
+    right = { side: "right", active: true, mode: "overlay", width: rightMax, height: 0 };
+  } else if (leftActive) {
+    left = canInFlow
+      ? { side: "left", active: true, mode: "in-flow", width: Math.min(leftMax, sideAvailable), height: 0 }
+      : { side: "left", active: true, mode: "overlay", width: singleOverlayWidth(leftMax), height: 0 };
+    right = inactive("right", rightAssigned);
+  } else if (rightActive) {
+    left = inactive("left", leftAssigned);
+    right = canInFlow
+      ? { side: "right", active: true, mode: "in-flow", width: Math.min(rightMax, sideAvailable), height: 0 }
+      : { side: "right", active: true, mode: "overlay", width: singleOverlayWidth(rightMax), height: 0 };
+  } else {
+    left = inactive("left", leftAssigned);
+    right = inactive("right", rightAssigned);
   }
-  if (leftActive) {
-    return {
-      left: canInFlow
-        ? { side: "left", active: true, mode: "in-flow", width: Math.min(leftMax, sideAvailable), height: 0 }
-        : { side: "left", active: true, mode: "overlay", width: singleOverlayWidth(leftMax), height: 0 },
-      right: inactive("right", rightAssigned),
-    };
-  }
-  if (rightActive) {
-    return {
-      left: inactive("left", leftAssigned),
-      right: canInFlow
-        ? { side: "right", active: true, mode: "in-flow", width: Math.min(rightMax, sideAvailable), height: 0 }
-        : { side: "right", active: true, mode: "overlay", width: singleOverlayWidth(rightMax), height: 0 },
-    };
-  }
-  const left = inactive("left", leftAssigned);
-  const right = inactive("right", rightAssigned);
   if (left.mode === "overlay" && right.mode === "overlay") {
-    const clamped = clampOverlayWidths(
-      slotMaxWidth(input, "left", false),
-      slotMaxWidth(input, "right", false),
-      dualBudget,
-    );
-    left.width = clamped.left;
-    right.width = clamped.right;
+    const leftSource = left.active ? leftMax : slotMaxWidth(input, "left", false);
+    const rightSource = right.active ? rightMax : slotMaxWidth(input, "right", false);
+    const clamped = clampOverlayWidths(leftSource, rightSource, dualBudget);
+    left = { ...left, width: clamped.left };
+    right = { ...right, width: clamped.right };
   }
   return { left, right };
 }
@@ -337,16 +327,11 @@ export function computePaneLayout(input: PaneLayoutInput): PaneLayoutModel {
     vh,
     barReserve,
   );
-  const sideOverlayBottom = Math.min(
-    barReserve + (bottom.active ? bottom.height : 0),
-    Math.max(0, vh - READER_TOP_INSET),
-  );
   return {
     barReserve,
     left: sides.left,
     right: sides.right,
     bottom,
-    sideOverlayBottom,
     trackLeft,
     trackRight,
     trackBottom,

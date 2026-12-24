@@ -36,7 +36,6 @@ describe("computePaneLayout side docks", () => {
     expect(model.trackLeft).toBe(0);
     expect(model.trackRight).toBe(0);
     expect(model.trackBottom).toBe(0);
-    expect(model.sideOverlayBottom).toBe(120);
   });
 
   it("uses the pane max widths for a single side dock", () => {
@@ -124,6 +123,23 @@ describe("computePaneLayout side docks", () => {
     expect(tight.right.width).toBeGreaterThanOrEqual(180);
   });
 
+  it("jointly clamps an active side overlay and an inactive overlay on the other side", () => {
+    const model = computePaneLayout(
+      input({
+        notes: { open: false, dock: "left" },
+        text: { open: true, dock: "right" },
+        viewportWidth: 500,
+      }),
+    );
+    expect(model.left.mode).toBe("overlay");
+    expect(model.right.mode).toBe("overlay");
+    expect(model.left.width + model.right.width).toBe(500 - 28);
+    expect(model.left.width).toBeGreaterThanOrEqual(180);
+    expect(model.right.width).toBeGreaterThanOrEqual(180);
+    expect(model.notes.rect.width).toBe(model.left.width);
+    expect(model.text.rect.width).toBe(model.right.width);
+  });
+
   it("uses the wider open pane when both panes share one side", () => {
     const model = computePaneLayout(
       input({
@@ -173,7 +189,6 @@ describe("computePaneLayout bottom dock", () => {
     );
     expect(model.bottom).toMatchObject({ active: true, mode: "in-flow", height: 320 });
     expect(model.trackBottom).toBe(320);
-    expect(model.sideOverlayBottom).toBe(120 + 320);
     expect(model.notes.rect).toEqual({ left: 14, top: 360, width: 1172, height: 320 });
   });
 
@@ -186,7 +201,6 @@ describe("computePaneLayout bottom dock", () => {
     );
     expect(model.bottom).toMatchObject({ active: true, mode: "overlay", height: 240 });
     expect(model.trackBottom).toBe(0);
-    expect(model.sideOverlayBottom).toBe(120 + 240);
   });
 
   it("clamps overlay height to the safe area on a very short viewport", () => {
@@ -199,7 +213,6 @@ describe("computePaneLayout bottom dock", () => {
     expect(model.bottom).toMatchObject({ mode: "overlay", height: 66 });
     expect(model.notes.rect.top).toBe(64);
     expect(model.notes.rect.height).toBe(66);
-    expect(model.sideOverlayBottom).toBe(186);
   });
 
   it("includes the measured bar reserve in the height split", () => {
@@ -213,7 +226,6 @@ describe("computePaneLayout bottom dock", () => {
     expect(withMeasured.barReserve).toBe(160);
     expect(withMeasured.bottom.mode).toBe("overlay");
     expect(withMeasured.bottom.height).toBe(280);
-    expect(withMeasured.sideOverlayBottom).toBe(160 + 280);
   });
 
   it("splits a shared bottom slot 50/50 vertically, Text above Notes", () => {
@@ -236,7 +248,6 @@ describe("computePaneLayout bottom dock", () => {
     );
     expect(model.bottom.mode).toBe("overlay");
     expect(model.bottom.height).toBe(0);
-    expect(model.sideOverlayBottom).toBeGreaterThanOrEqual(0);
   });
 });
 

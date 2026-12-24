@@ -21,7 +21,6 @@ export interface PaneDockControlProps {
  * active edge marked by aria-pressed. Plain buttons consume no Escape key handling.
  */
 export function PaneDockControl({ pane, dock, onChange }: Readonly<PaneDockControlProps>) {
-  const name = pane.toLowerCase();
   return (
     <fieldset className="reader__dock-control">
       <legend className="reader__sr-only">{pane} pane dock</legend>
@@ -31,7 +30,7 @@ export function PaneDockControl({ pane, dock, onChange }: Readonly<PaneDockContr
           type="button"
           className="reader__dock-button"
           aria-pressed={dock === option.dock}
-          aria-label={`Dock ${name} ${option.label.toLowerCase()}`}
+          aria-label={`Dock ${option.label.toLowerCase()}`}
           onClick={() => onChange(option.dock)}
         >
           {option.label}

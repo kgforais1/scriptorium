@@ -29,13 +29,13 @@ describe("PaneDockControl", () => {
     const group = container.querySelector("fieldset");
     expect(group?.querySelector("legend")?.textContent).toBe("Text pane dock");
     const left = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Dock text left"]',
+      'button[aria-label="Dock left"]',
     );
     const bottom = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Dock text bottom"]',
+      'button[aria-label="Dock bottom"]',
     );
     const right = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Dock text right"]',
+      'button[aria-label="Dock right"]',
     );
     expect(left?.getAttribute("aria-pressed")).toBe("true");
     expect(bottom?.getAttribute("aria-pressed")).toBe("false");
