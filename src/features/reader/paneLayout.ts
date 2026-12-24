@@ -160,7 +160,7 @@ function slotMaxWidth(
  * @param openOnly - Whether closed panes are ignored.
  * @returns The wanted width in CSS pixels; 0 when no pane qualifies.
  */
-export function wantedSideWidth(
+function wantedSideWidth(
   input: PaneLayoutInput,
   side: "left" | "right",
   openOnly: boolean,
@@ -217,6 +217,23 @@ function inactiveSideSlot(
 }
 
 /**
+ * Fits two side docks when the reader sized only one: that one gets its width, and the other
+ * gives way down to the smallest usable pane. Null when this does not apply or cannot fit.
+ */
+function fitAroundChosen(
+  input: PaneLayoutInput,
+  budget: number,
+  wanted: { left: number; right: number },
+): { left: number; right: number } | null {
+  const leftChosen = input.sizes?.left !== undefined;
+  const rightChosen = input.sizes?.right !== undefined;
+  if (leftChosen === rightChosen || budget < 2 * MIN_OVERLAY_WIDTH) return null;
+  const chosen = Math.min(leftChosen ? wanted.left : wanted.right, budget - MIN_OVERLAY_WIDTH);
+  const other = Math.min(leftChosen ? wanted.right : wanted.left, budget - chosen);
+  return leftChosen ? { left: chosen, right: other } : { left: other, right: chosen };
+}
+
+/**
  * Fits two side docks beside the stage. Widths the reader enlarged give their extra back first;
  * null means even the default (or smaller) widths do not fit.
  */
@@ -228,6 +245,8 @@ function bothSidesInFlow(
   const left = Math.min(wanted.left, budget);
   const right = Math.min(wanted.right, budget);
   if (left + right <= budget) return { left, right };
+  const around = fitAroundChosen(input, budget, wanted);
+  if (around !== null) return around;
   const baseLeft = Math.min(left, slotMaxWidth(input, "left", true));
   const baseRight = Math.min(right, slotMaxWidth(input, "right", true));
   const spare = budget - baseLeft - baseRight;
@@ -281,7 +300,9 @@ function computeSides(
   if (left.mode === "overlay" && right.mode === "overlay") {
     const leftSource = left.active ? leftMax : wantedSideWidth(input, "left", false);
     const rightSource = right.active ? rightMax : wantedSideWidth(input, "right", false);
-    const clamped = clampOverlayWidths(leftSource, rightSource, dualOverlay);
+    const clamped =
+      fitAroundChosen(input, dualOverlay, { left: leftSource, right: rightSource }) ??
+      clampOverlayWidths(leftSource, rightSource, dualOverlay);
     left = { ...left, width: clamped.left };
     right = { ...right, width: clamped.right };
   }
@@ -303,20 +324,25 @@ function clampOverlayWidths(leftMax: number, rightMax: number, budget: number) {
 /**
  * The height limits for a bottom dock.
  *
- * @param viewportHeight - The viewport height in CSS pixels.
+ * @param input - Pane states and viewport dimensions.
  * @param barReserve - The reserved bottom inset.
  * @returns The default height, and the smallest and largest heights the reader can choose.
  */
 export function bottomLimits(
-  viewportHeight: number,
+  input: PaneLayoutInput,
   barReserve: number,
 ): { base: number; min: number; max: number } {
+  const viewportHeight = Math.max(0, input.viewportHeight);
   const bodyHeight = Math.max(0, viewportHeight - READER_TOP_INSET - barReserve);
   const base = Math.min(0.4 * viewportHeight, BOTTOM_DOCK_MAX_HEIGHT, bodyHeight);
   const besideStage = bodyHeight - stageMinHeight(viewportHeight);
   // In a window too short for the default height the dock floats, so it may use the whole body.
   const max = besideStage >= base ? besideStage : bodyHeight;
-  return { base, min: Math.min(BOTTOM_DOCK_MIN_HEIGHT, max), max };
+  const shared = [input.text, input.notes].every((pane) => pane.open && pane.dock === "bottom");
+  const stacked =
+    shared && splitArrangement("bottom", input.viewportWidth - READER_SIDE_GUTTERS) === "column";
+  const smallest = stacked ? 2 * SPLIT_MIN.column : BOTTOM_DOCK_MIN_HEIGHT;
+  return { base, min: Math.min(smallest, max), max };
 }
 
 function stageMinHeight(viewportHeight: number): number {
@@ -375,7 +401,7 @@ function computeBottom(
   }
   const active = assigned.some((pane) => pane.open);
   const bodyHeight = Math.max(0, vh - READER_TOP_INSET - barReserve);
-  const limits = bottomLimits(vh, barReserve);
+  const limits = bottomLimits(input, barReserve);
   const custom = input.sizes?.bottom;
   const height =
     custom === undefined ? limits.base : Math.min(limits.max, Math.max(limits.min, custom));

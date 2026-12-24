@@ -100,6 +100,12 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
   }, [controllerRef, status]);
   const search = useSearch(book.root, jumpToPage);
   const textCloseRef = useRef<(() => void) | null>(null);
+  const leaveRef = useRef<((leave: () => void) => void) | null>(null);
+  const closeBook = () => {
+    const leave = () => void session.close();
+    if (leaveRef.current) leaveRef.current(leave);
+    else leave();
+  };
   const requestCloseText = useCallback(() => {
     if (!textCloseRef.current) return false;
     textCloseRef.current();
@@ -210,6 +216,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
             dock={dock}
             onDockChange={setTextDock}
             closeRef={textCloseRef}
+            leaveRef={leaveRef}
           />
         )}
         renderNotes={({ mode, dock }) => (
@@ -229,7 +236,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
         labelForPage={labelForPage}
         pageCount={pageCount}
         closing={session.closing}
-        onClose={() => void session.close()}
+        onClose={closeBook}
         ocr={ocr.view}
         ocrError={ocr.error}
         selectText={textSettings.selectText}

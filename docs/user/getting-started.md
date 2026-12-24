@@ -170,8 +170,9 @@ finishes, when you change text in this window, or when another window changes th
 Drag the divider between a panel and the book to make the panel wider, narrower, taller, or
 shorter. When the two panels share an edge, a second divider between them sets how much room each
 one gets. Double-click a divider to go back to the default size. With the keyboard, press Tab to
-reach a divider, then use the arrow keys, or Home and End for the smallest and largest size. The
-book always keeps a minimum amount of space, so a panel stops growing there.
+reach a divider, then use the arrow keys, or Home and End for the smallest and largest size. A
+docked panel stops growing when the book reaches its minimum size. If panels are docked on both
+sides, making one wider can make the other narrower.
 
 ### Edit or import text
 
@@ -180,8 +181,8 @@ divides its source box; **Merge** joins a word with the next one. You can also d
 (a duplicate starts with no source box), remove it, move it left or right, add words, and add or
 remove line breaks and paragraph breaks. **Save** computes word boxes from the words' source
 positions; imported or brand-new words have no box. **Cancel** leaves the original text alone.
-If you close the panel, press Escape, or switch pages in the panel with unsaved changes, the app
-asks before it discards them.
+If you close the panel or the book, press Escape, or switch pages in the panel with unsaved
+changes, the app asks before it discards them.
 
 **Import text…** reads a UTF-8 `.txt` file up to 1 MiB and saves it as a new transcription with
 no word boxes. Blank lines become paragraph breaks. A page whose file is damaged must be repaired

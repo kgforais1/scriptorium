@@ -60,6 +60,8 @@ type Props = {
   onDockChange?: (dock: PaneDock) => void;
   /** Optional ref that receives the panel's Escape handler (asks first when edits are unsaved). */
   closeRef?: { current: (() => void) | null };
+  /** Optional ref that receives a gate for leaving the book: it asks first when edits are unsaved. */
+  leaveRef?: { current: ((leave: () => void) => void) | null };
 };
 
 function ReadingActions({
@@ -535,6 +537,7 @@ export function TextPanel({
   dock = "right",
   onDockChange,
   closeRef: closeHandlerRef,
+  leaveRef,
 }: Readonly<Props>) {
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -568,6 +571,10 @@ export function TextPanel({
       onClose();
       return;
     }
+    if (action.kind === "leave") {
+      action.leave();
+      return;
+    }
     setConfirmRepairPage(null);
     setSelection({ spread, page: action.page });
   };
@@ -586,6 +593,14 @@ export function TextPanel({
     closeHandlerRef.current = escape;
     return () => {
       if (closeHandlerRef.current === escape) closeHandlerRef.current = null;
+    };
+  });
+  useEffect(() => {
+    if (!leaveRef) return;
+    const gate = (leave: () => void) => guard.request({ kind: "leave", leave });
+    leaveRef.current = gate;
+    return () => {
+      if (leaveRef.current === gate) leaveRef.current = null;
     };
   });
   const tabId = activePage === null ? undefined : `reader-text-tab-${activePage}`;

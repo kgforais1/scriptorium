@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// policy:file-size allow=300 reason=panel draft, picker, and cross-session error tests share one mock API
+// policy:file-size allow=360 reason=panel draft, picker, and cross-session error tests share one mock API
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   onOcrState: vi.fn(),
   onTextChanged: vi.fn(),
   saveText: vi.fn(),
+  restoreText: vi.fn(),
   importText: vi.fn(),
   pickTextFile: vi.fn(),
   newTextChangeId: vi.fn(),
@@ -92,6 +93,8 @@ function flush() {
   });
 }
 
+const leaveRef: { current: ((leave: () => void) => void) | null } = { current: null };
+
 function Harness(props: Readonly<{ spread?: number }>) {
   const [settings, setSettings] = useState<TextSettings>(DEFAULT_TEXT_SETTINGS);
   return (
@@ -104,6 +107,7 @@ function Harness(props: Readonly<{ spread?: number }>) {
       settings={settings}
       onSettingsChange={(patch) => setSettings((previous) => ({ ...previous, ...patch }))}
       onClose={() => undefined}
+      leaveRef={leaveRef}
     />
   );
 }
@@ -194,6 +198,59 @@ describe("TextPanel edit sessions across pages", () => {
     expect(container.querySelector<HTMLInputElement>(".reader__edit-input")?.value).toBe(
       "typed",
     );
+  });
+
+  it("keeps a draft on another page when this page restores a revision", async () => {
+    const curator = {
+      text: "now",
+      lines: [],
+      reviewed: false,
+      reviewedAt: null,
+      skipped: null,
+      legacy: false,
+      lastChangeId: null,
+      repair: null,
+      history: [{ text: "before", lines: [], updatedAt: "2026-12-14T00:00:00Z" }],
+    };
+    api.readText.mockImplementation((_root: string, page: number) =>
+      Promise.resolve(
+        textView({ page, ocr: ocrLayer([0.9]), curator: page === 3 ? curator : null }),
+      ),
+    );
+    api.restoreText.mockResolvedValue(textView({ page: 3, publishedText: "before" }));
+    mount(1);
+    await flush();
+    act(() => buttonByText("Edit").click());
+    const input = container.querySelector<HTMLInputElement>(".reader__edit-input");
+    if (input === null) throw new TypeError("word input missing");
+    act(() => setInput(input, "typed"));
+    act(() => root.render(<Harness spread={2} />));
+    await flush();
+    act(() => buttonByText("Restore").click());
+    await flush();
+    expect(api.restoreText).toHaveBeenCalledTimes(1);
+    act(() => root.render(<Harness spread={1} />));
+    await flush();
+    expect(container.querySelector<HTMLInputElement>(".reader__edit-input")?.value).toBe(
+      "typed",
+    );
+  });
+
+  it("asks before leaving the book with a draft, and leaves at once without one", async () => {
+    api.readText.mockResolvedValue(textView({ ocr: ocrLayer([0.9]), publishedText: "w0" }));
+    mount();
+    await flush();
+    const leave = vi.fn();
+    act(() => leaveRef.current?.(leave));
+    expect(leave).toHaveBeenCalledTimes(1);
+    act(() => buttonByText("Edit").click());
+    const input = container.querySelector<HTMLInputElement>(".reader__edit-input");
+    if (input === null) throw new TypeError("word input missing");
+    act(() => setInput(input, "typed"));
+    act(() => leaveRef.current?.(leave));
+    expect(leave).toHaveBeenCalledTimes(1);
+    act(() => buttonByText("Discard changes").click());
+    expect(leave).toHaveBeenCalledTimes(2);
   });
 
   it("keeps edits typed while the import picker is open and skips the import", async () => {

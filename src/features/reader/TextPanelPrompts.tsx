@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { CommandError } from "../../lib/bookTypes";
 
 /** An action that would drop unsaved changes, held until the reader confirms it. */
-export type DiscardAction = { kind: "close" } | { kind: "edit" } | { kind: "page"; page: number };
+export type DiscardAction =
+  | { kind: "close" }
+  | { kind: "edit" }
+  | { kind: "page"; page: number }
+  | { kind: "leave"; leave: () => void };
 
 /** Holds actions that would drop unsaved changes. */
 export interface DiscardGuard {

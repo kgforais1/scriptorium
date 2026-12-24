@@ -52,16 +52,55 @@ describe("resizePanes", () => {
     expect(resize(state, "right", 9999).after.trackRight).toBe(852);
   });
 
-  it("stops a docked pane at the other dock's edge without moving it", () => {
+  it.each([420, 500, 600, 800, 1100, 1300])(
+    "keeps the dragged width exact over a whole drag at %ipx, sized neighbour or not",
+    (viewportWidth) => {
+      for (const sizes of [undefined, { right: 250 }]) {
+        let state = input({
+          text: { open: true, dock: "left" },
+          notes: { open: true, dock: "right" },
+          viewportWidth,
+          sizes,
+        });
+        const start = computePaneLayout(state).left.width;
+        for (const step of [1, 20, 60, 150, 9999, 30, -9999]) {
+          const { handle, sizes: next, after } = resize(state, "left", start + step);
+          const want = Math.min(handle.max, Math.max(handle.min, start + step));
+          expect(after.left.width).toBeCloseTo(want, -0.5);
+          expect(after.right.width).toBeGreaterThanOrEqual(180);
+          expect(after.left.width + after.right.width).toBeLessThanOrEqual(viewportWidth - 28);
+          if (step === 9999) expect(after.right.width).toBe(180);
+          state = { ...state, sizes: next };
+        }
+      }
+    },
+  );
+
+  it("does not store a width for a neighbour the reader never sized", () => {
     const state = input({
       text: { open: true, dock: "left" },
       notes: { open: true, dock: "right" },
-      viewportWidth: 1300,
+      viewportWidth: 1100,
     });
-    const { after, sizes } = resize(state, "left", 9999);
-    expect(after.left).toMatchObject({ mode: "in-flow", width: 568 });
-    expect(after.right).toMatchObject({ mode: "in-flow", width: 384 });
-    expect(sizes).toEqual({ left: 568 });
+    expect(resize(state, "left", 500).sizes).toEqual({ left: 500 });
+  });
+
+  it("follows the pointer while the opposite floating pane is closed", () => {
+    const state = input({
+      text: { open: true, dock: "right" },
+      notes: { open: false, dock: "left" },
+      viewportWidth: 500,
+    });
+    expect(resize(state, "right", 280).after.right.width).toBe(280);
+  });
+
+  it("keeps two stacked bottom panes tall enough to divide", () => {
+    const state = input({
+      text: { open: true, dock: "bottom" },
+      notes: { open: true, dock: "bottom" },
+      viewportWidth: 420,
+    });
+    expect(resize(state, "bottom", 1).after.bottom.height).toBe(192);
   });
 
   it("gives the exact dragged width in narrow windows, pushing the other overlay", () => {

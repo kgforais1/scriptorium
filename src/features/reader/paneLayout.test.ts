@@ -338,12 +338,27 @@ describe("computePaneLayout chosen sizes", () => {
     expect(bottom.bottom).toMatchObject({ mode: "in-flow", height: 616 - 240 });
   });
 
-  it("shrinks enlarged docks before floating them", () => {
+  it("fits the unsized dock around a chosen width before floating either", () => {
     const model = computePaneLayout(
-      input({ text: left, notes: right, viewportWidth: 1300, sizes: { left: 800 } }),
+      input({ text: left, notes: right, viewportWidth: 1300, sizes: { left: 700 } }),
     );
-    expect(model.left).toMatchObject({ mode: "in-flow", width: 568 });
-    expect(model.right).toMatchObject({ mode: "in-flow", width: 384 });
+    expect(model.left).toMatchObject({ mode: "in-flow", width: 700 });
+    expect(model.right).toMatchObject({ mode: "in-flow", width: 252 });
+    const wide = computePaneLayout(
+      input({ text: left, notes: right, viewportWidth: 1600, sizes: { left: 700 } }),
+    );
+    expect(wide.right.width).toBe(384);
+  });
+
+  it("scales two chosen widths back toward their defaults", () => {
+    const model = computePaneLayout(
+      input({ text: left, notes: right, viewportWidth: 1300, sizes: { left: 700, right: 600 } }),
+    );
+    expect(model.left.mode).toBe("in-flow");
+    expect(model.right.mode).toBe("in-flow");
+    expect(model.left.width + model.right.width).toBeLessThanOrEqual(952);
+    expect(model.left.width).toBeGreaterThanOrEqual(460);
+    expect(model.right.width).toBeGreaterThanOrEqual(384);
   });
 
   it("ignores sizes smaller than a usable pane", () => {

@@ -98,6 +98,11 @@ export function useTextActions(params: {
     setSession(next);
   }, []);
 
+  // Ends this page's edit session. A draft left on another page by a page turn stays.
+  const endSession = useCallback(() => {
+    if (sessionRef.current?.page === page) updateDraft(null);
+  }, [page, updateDraft]);
+
   const startEdit = useCallback(() => {
     if (guard || view === null || page === null) return;
     if (view.invalidReason !== null) return;
@@ -136,9 +141,9 @@ export function useTextActions(params: {
     );
     if (next !== null) {
       replace(next);
-      updateDraft(null);
+      endSession();
     }
-  }, [draft, guard, page, replace, root, run, updateDraft]);
+  }, [draft, endSession, guard, page, replace, root, run]);
 
   const importFile = useCallback(async () => {
     if (guard || view === null || page === null) return;
@@ -168,9 +173,9 @@ export function useTextActions(params: {
     );
     if (next !== null) {
       replace(next);
-      updateDraft(null);
+      endSession();
     }
-  }, [draft, fail, guard, page, replace, root, run, updateDraft, view]);
+  }, [draft, endSession, fail, guard, page, replace, root, run, view]);
 
   const toggleReviewed = useCallback(async () => {
     if (guard || view === null || page === null) return;
@@ -210,10 +215,10 @@ export function useTextActions(params: {
       );
       if (next !== null) {
         replace(next);
-        updateDraft(null);
+        endSession();
       }
     },
-    [draft, guard, page, replace, root, run, updateDraft, view],
+    [draft, endSession, guard, page, replace, root, run, view],
   );
 
   const repair = useCallback(async () => {
@@ -224,16 +229,16 @@ export function useTextActions(params: {
     );
     if (next !== null) {
       replace(next);
-      updateDraft(null);
+      endSession();
     }
-  }, [guard, page, replace, root, run, updateDraft, view]);
+  }, [endSession, guard, page, replace, root, run, view]);
 
   const reload = useCallback(() => {
     clearError();
     forget();
-    updateDraft(null);
+    endSession();
     refresh();
-  }, [clearError, forget, refresh, updateDraft]);
+  }, [clearError, endSession, forget, refresh]);
 
   return {
     editing,

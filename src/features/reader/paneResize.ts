@@ -5,7 +5,6 @@ import {
   sideBudgets,
   SPLIT_MIN,
   splitArrangement,
-  wantedSideWidth,
   type PaneLayoutInput,
   type PaneLayoutModel,
   type PaneRect,
@@ -76,7 +75,7 @@ const horizontalAt = (y: number, rect: PaneRect): PaneRect => ({
 function sideBudget(input: PaneLayoutInput, model: PaneLayoutModel, side: Side): number {
   const budgets = sideBudgets(input.viewportWidth);
   if (model[side].mode === "in-flow") return budgets.inFlow;
-  return model[opposite(side)].active ? budgets.dualOverlay : budgets.available;
+  return model[opposite(side)].width > 0 ? budgets.dualOverlay : budgets.available;
 }
 
 function sideHandle(
@@ -88,10 +87,9 @@ function sideHandle(
   if (rect === null) return null;
   const slot = model[side];
   const other = model[opposite(side)];
-  // Docked panes stop at the stage's minimum. Floating ones already fill their shared width, so
-  // growing one pushes the other down to its own minimum.
-  const otherWidth = slot.mode === "overlay" ? Math.min(MIN_OVERLAY_WIDTH, other.width) : other.width;
-  const max = sideBudget(input, model, side) - (other.active ? otherWidth : 0);
+  // Once the two docks use all the width there is, growing one pushes the other down to the
+  // smallest usable pane.
+  const max = sideBudget(input, model, side) - Math.min(MIN_OVERLAY_WIDTH, other.width);
   return {
     kind: side,
     axis: "x",
@@ -106,7 +104,7 @@ function sideHandle(
 function bottomHandle(input: PaneLayoutInput, model: PaneLayoutModel): ResizeHandle | null {
   const rect = dockRect(input, model, "bottom");
   if (rect === null) return null;
-  const { min, max } = bottomLimits(input.viewportHeight, model.barReserve);
+  const { min, max } = bottomLimits(input, model.barReserve);
   return {
     kind: "bottom",
     axis: "y",
@@ -184,10 +182,11 @@ export function resizePanes(
   if (kind === "bottom") return next;
   const side = opposite(kind);
   const other = model[side];
-  if (!other.active) return next;
-  // Pin the other dock when it is not at its wanted width; otherwise it would move too.
-  const width = Math.min(other.width, sideBudget(input, model, kind) - value);
-  if (width !== wantedSideWidth(input, side, true)) next[side] = width;
+  // The layout fits an unsized dock around this one. A dock the reader sized before needs its new
+  // width stored, or the two would be scaled together and leave the pointer behind.
+  if (other.width > 0 && input.sizes?.[side] !== undefined) {
+    next[side] = Math.min(other.width, sideBudget(input, model, kind) - value);
+  }
   return next;
 }
 
