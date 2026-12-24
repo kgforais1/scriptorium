@@ -192,6 +192,18 @@ describe("reader layout settings", () => {
     expect(loadReaderLayoutSettings("/r", "b", store).text.open).toBe(true);
   });
 
+  it("treats a corrupt layout as missing, migrating legacy open and healing the key", () => {
+    const store = memoryStorage();
+    saveTextSettings("/r", "b", { ...DEFAULT_TEXT_SETTINGS, open: true }, store);
+    store.setItem(layoutSettingsKey("/r", "b"), "{corrupt");
+    const layout = loadReaderLayoutSettings("/r", "b", store);
+    expect(layout).toEqual({
+      notes: { open: false, dock: "right" },
+      text: { open: true, dock: "right" },
+    });
+    expect(store.data.get(layoutSettingsKey("/r", "b"))).toBe(JSON.stringify(layout));
+  });
+
   it("ignores storage failures when loading or saving layout", () => {
     const brokenRead = {
       getItem: () => {
@@ -217,7 +229,7 @@ describe("reader layout settings", () => {
 });
 
 describe("text settings with a layout present", () => {
-  it("does not write open once layout exists and leaves a legacy open untouched", () => {
+  it("omits open once layout exists, even if a legacy value was stored", () => {
     const store = memoryStorage();
     saveTextSettings("/r", "b", { ...DEFAULT_TEXT_SETTINGS, open: true, highlight: true }, store);
     loadReaderLayoutSettings("/r", "b", store);
@@ -232,12 +244,12 @@ describe("text settings with a layout present", () => {
       unknown
     >;
     expect(stored).toEqual({
-      open: true,
       selectText: false,
       highlight: false,
       threshold: 0.8,
       view: "ocr",
     });
+    expect("open" in stored).toBe(false);
   });
 
   it("omits open from the text payload when none was stored and layout exists", () => {

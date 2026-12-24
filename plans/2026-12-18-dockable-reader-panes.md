@@ -258,10 +258,9 @@ Migration/compat (single rule):
 - Keep `TextSettings` fields (`selectText`, `highlight`, `threshold`, `view`) and their existing
   key/behavior unchanged. `TextSettings.open` remains a legacy field for migration only: do not
   read it when a layout value exists, and do not write it after layout exists (stop syncing it).
-  Concretely: once layout exists, `saveTextSettings` must not persist `open` (omit the field or
-  split the persisted text-settings payload so only `selectText/highlight/threshold/view` are
-  written); a highlight/threshold/view/selectText change must leave any legacy stored `open` value
-  untouched. Add a test for this.
+  Concretely: once layout exists, `saveTextSettings` must not persist `open` (omit the field, even
+  if a legacy stored value exists); the stored text payload then contains only
+  `selectText/highlight/threshold/view`. Add a test for this.
 - Notes open state was not previously persisted; persisting `notes.open` in layout is intentional.
 - Storage errors are ignored (same as existing settings).
 

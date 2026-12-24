@@ -232,13 +232,18 @@ export function loadReaderLayoutSettings(
   if (store === null) {
     return sanitizeLayout(null);
   }
+  let raw: string | null;
   try {
-    const raw = store.getItem?.(layoutSettingsKey(root, bookId)) ?? null;
-    if (raw !== null) {
-      return sanitizeLayout(JSON.parse(raw));
-    }
+    raw = store.getItem?.(layoutSettingsKey(root, bookId)) ?? null;
   } catch {
     return sanitizeLayout(null);
+  }
+  if (raw !== null) {
+    try {
+      return sanitizeLayout(JSON.parse(raw));
+    } catch {
+      // A corrupt layout value is treated like a missing one so it is rewritten below.
+    }
   }
   const legacy = readTextSettingsFromStore(
     { getItem: (key) => store.getItem?.(key) ?? null },
@@ -279,7 +284,7 @@ export function saveReaderLayoutSettings(
  *
  * Once a layout value exists for the package, the layout owns the text pane's open state:
  * this save persists only the text settings (`selectText`, `highlight`, `threshold`, `view`)
- * and leaves any legacy stored `open` value untouched (or omitted when none was stored).
+ * and omits `open` from the stored payload.
  *
  * @param root - The book's canonical `BookView.root`.
  * @param bookId - The book id.
@@ -302,27 +307,12 @@ export function saveTextSettings(
       store.setItem(keyFor("scriptorium.text", root, bookId), JSON.stringify(settings));
       return;
     }
-    let legacyOpen: boolean | undefined;
-    const textRaw = store.getItem?.(keyFor("scriptorium.text", root, bookId)) ?? null;
-    if (textRaw !== null) {
-      try {
-        const parsed = JSON.parse(textRaw) as Record<string, unknown> | null;
-        if (typeof parsed?.open === "boolean") {
-          legacyOpen = parsed.open;
-        }
-      } catch {
-        // A corrupt legacy value is ignored; the layout still owns the open state.
-      }
-    }
     const payload: Partial<TextSettings> = {
       selectText: settings.selectText,
       highlight: settings.highlight,
       threshold: settings.threshold,
       view: settings.view,
     };
-    if (legacyOpen !== undefined) {
-      payload.open = legacyOpen;
-    }
     store.setItem(keyFor("scriptorium.text", root, bookId), JSON.stringify(payload));
   } catch {
     // A full or blocked storage must not stop the reader.

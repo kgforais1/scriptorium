@@ -45,7 +45,7 @@ function Shell() {
         <Home onOpen={(book) => setScreen({ name: "book", book })} onError={setError} />
       )}
       {screen.name === "book" && (
-        <Reader key={screen.book.root} book={screen.book} onClose={() => setScreen({ name: "home" })} />
+        <Reader key={`${screen.book.root}:${screen.book.id}`} book={screen.book} onClose={() => setScreen({ name: "home" })} />
       )}
       {error && <ErrorDialog error={error} onClose={() => setError(null)} />}
     </div>

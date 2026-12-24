@@ -103,6 +103,23 @@ describe("useReaderPanels state", () => {
       text: { open: true, dock: "right" },
     });
   });
+
+  it("persists notes open state across remount and leaves layout open untouched by text setting changes", () => {
+    render({ searchOpen: false, closeSearch: vi.fn() });
+    act(() => panels.toggleNotes());
+    act(() => panels.updateTextSettings({ highlight: true }));
+    expect(panels.textOpen).toBe(false);
+    expect(JSON.parse(localStorage.getItem(layoutSettingsKey("/r", "b")) ?? "{}")).toEqual({
+      notes: { open: true, dock: "right" },
+      text: { open: false, dock: "right" },
+    });
+    act(() => root.unmount());
+    root = createRoot(container);
+    render({ searchOpen: false, closeSearch: vi.fn() });
+    expect(panels.notesOpen).toBe(true);
+    expect(panels.textOpen).toBe(false);
+    expect(panels.textSettings.highlight).toBe(true);
+  });
 });
 
 describe("useReaderPanels Escape order", () => {
@@ -125,19 +142,33 @@ describe("useReaderPanels Escape order", () => {
     expect(panels.anyOpen).toBe(false);
   });
 
-  it("closes notes first when both panes are open, then routes text Escape through requestCloseText", () => {
+  it("closes search, then notes, then text when all three surfaces are open", () => {
+    const closeSearch = vi.fn();
     const requestCloseText = vi.fn();
-    render({ searchOpen: false, closeSearch: vi.fn(), requestCloseText });
+    render({ searchOpen: true, closeSearch, requestCloseText });
     act(() => panels.toggleNotes());
     act(() => panels.showText());
+    act(() => panels.closePanels());
+    expect(closeSearch).toHaveBeenCalledTimes(1);
+    expect(panels.notesOpen).toBe(true);
+    expect(panels.textOpen).toBe(true);
+    render({ searchOpen: false, closeSearch, requestCloseText });
     act(() => panels.closePanels());
     expect(panels.notesOpen).toBe(false);
     expect(panels.textOpen).toBe(true);
     expect(requestCloseText).not.toHaveBeenCalled();
     act(() => panels.closePanels());
     expect(requestCloseText).toHaveBeenCalledTimes(1);
-    // requestCloseText is the owner of the close; the layout flag only clears through hideText.
-    act(() => panels.hideText());
+    expect(panels.textOpen).toBe(false);
+    expect(panels.anyOpen).toBe(false);
+  });
+
+  it("routes explicit closeText through requestCloseText and still closes the layout", () => {
+    const requestCloseText = vi.fn();
+    render({ searchOpen: false, closeSearch: vi.fn(), requestCloseText });
+    act(() => panels.showText());
+    act(() => panels.closeText());
+    expect(requestCloseText).toHaveBeenCalledTimes(1);
     expect(panels.textOpen).toBe(false);
   });
 });

@@ -35,7 +35,7 @@ export interface ReaderPanels {
   closeNotes: () => void;
   /** Close the text panel without cancelling an edit draft (the raw layout close). */
   hideText: () => void;
-  /** Close the text panel through `requestCloseText` when wired, else the raw layout close. */
+  /** Close the text panel: call `requestCloseText` when wired, then apply the raw layout close. */
   closeText: () => void;
   /** Close one open surface, in order: search results, notes, then the text panel. */
   closePanels: () => void;
@@ -48,7 +48,7 @@ export interface ReaderPanels {
   /** Choose the text pane's dock edge. */
   setTextDock: (dock: PaneDock) => void;
   /** Update and persist text settings (layout owns the open flag). */
-  updateTextSettings: (patch: Partial<TextSettings>) => void;
+  updateTextSettings: (patch: Partial<Omit<TextSettings, "open">>) => void;
 }
 
 const dockPatch = (layout: ReaderLayoutSettings, pane: "notes" | "text", dock: PaneDock) =>
@@ -99,9 +99,12 @@ export function useReaderPanels(
   useEffect(() => {
     saveTextSettings(root, bookId, textSettings);
   }, [bookId, root, textSettings]);
-  const updateTextSettings = useCallback((patch: Partial<TextSettings>) => {
-    setTextFields((previous) => ({ ...previous, ...patch }));
-  }, []);
+  const updateTextSettings = useCallback(
+    (patch: Partial<Omit<TextSettings, "open">>) => {
+      setTextFields((previous) => ({ ...previous, ...patch }));
+    },
+    [],
+  );
   const closeNotes = useCallback(() => {
     setLayout((previous) => openPatch(previous, "notes", false));
   }, []);
@@ -109,8 +112,8 @@ export function useReaderPanels(
     setLayout((previous) => openPatch(previous, "text", false));
   }, []);
   const closeText = useCallback(() => {
-    if (requestCloseText) requestCloseText();
-    else hideText();
+    requestCloseText?.();
+    hideText();
   }, [hideText, requestCloseText]);
   const showText = useCallback(() => {
     setLayout((previous) => openPatch(previous, "text", true));
