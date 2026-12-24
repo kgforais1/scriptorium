@@ -175,6 +175,7 @@ describe("PaneResizeHandle", () => {
   it("follows the pointer, stops on release, and resets on double-click", () => {
     expect(width()).toBe(460);
     pointer("pointerdown", 726);
+    expect(document.activeElement).not.toBe(handle());
     pointer("pointermove", 626);
     expect(width()).toBe(560);
     pointer("pointermove", 676);

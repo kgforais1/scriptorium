@@ -45,7 +45,6 @@ export function PaneResizeHandle({ handle, onResize, onReset }: Readonly<PaneRes
   const start = (event: PointerEvent<HTMLInputElement>) => {
     if (event.button !== 0 || drag.current !== null) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    event.currentTarget.focus({ preventScroll: true });
     drag.current = { pointer: event.pointerId, at: position(event), size: handle.value };
     setDragging(true);
   };
@@ -84,7 +83,8 @@ export function PaneResizeHandle({ handle, onResize, onReset }: Readonly<PaneRes
       value={Math.round(handle.value)}
       style={handle.rect}
       // Assistive technology sets the value directly; the pointer uses the drag below instead of
-      // the native thumb, which would jump to where it was pressed.
+      // the native thumb, which would jump to where it was pressed. A drag takes no focus, so
+      // the arrow keys still turn pages after it.
       onChange={(event) => {
         if (drag.current === null) onResize(Number(event.target.value));
       }}
