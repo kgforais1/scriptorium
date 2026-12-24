@@ -1,5 +1,5 @@
 // policy:file-size allow=700 reason=text panel orchestration, reading panes, and mutation controls share one panel
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 import type {
   CommandError,
   OcrPageStatus,
@@ -15,6 +15,7 @@ import {
 import type { TextSettings } from "../../lib/settings";
 import { validateEditor } from "../../lib/textEditor";
 import { pagesOfSpread } from "./engine";
+import type { PaneMode } from "./paneLayout";
 import { TextEditor } from "./TextEditor";
 import {
   ComputedBoxes,
@@ -22,6 +23,7 @@ import {
   TextReadingBody,
   ViewSwitch,
 } from "./TextReading";
+import { CloseIcon, usePanelFocus } from "./TextPanelChrome";
 import { usePageText } from "./usePageText";
 import { useTextActions, type TextActionsHandle } from "./useTextActions";
 
@@ -42,37 +44,9 @@ type Props = {
   onSettingsChange: (patch: Partial<TextSettings>) => void;
   /** Close the panel. */
   onClose: () => void;
+  /** Whether the pane takes layout space or overlays the stage. */
+  mode?: PaneMode;
 };
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="reader__icon">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
-
-function usePanelFocus(
-  open: boolean,
-  panelRef: RefObject<HTMLElement | null>,
-  closeRef: RefObject<HTMLButtonElement | null>,
-) {
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    if (open === wasOpen.current) return;
-    wasOpen.current = open;
-    if (open) {
-      closeRef.current?.focus();
-      return;
-    }
-    if (
-      panelRef.current?.contains(document.activeElement) ||
-      document.activeElement === document.body
-    ) {
-      document.querySelector<HTMLElement>('button[aria-haspopup="menu"]')?.focus();
-    }
-  }, [closeRef, open, panelRef]);
-}
 
 function MutationNotice({
   error,
@@ -607,6 +581,7 @@ export function TextPanel({
   settings,
   onSettingsChange,
   onClose,
+  mode = "in-flow",
 }: Readonly<Props>) {
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -651,6 +626,7 @@ export function TextPanel({
       className="reader__panel reader__panel--text"
       aria-label="Text"
       data-open={open}
+      data-mode={mode}
       inert={!open}
     >
       <div className="reader__panel-head">

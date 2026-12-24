@@ -1,9 +1,15 @@
 import { useEffect, useRef } from "react";
+import type { PaneMode } from "./paneLayout";
 
-type Props = { open: boolean; onClose: () => void };
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  /** Whether the pane takes layout space or overlays the stage. */
+  mode?: PaneMode;
+};
 
 /** The notes panel: an empty shell until hotspots arrive in M6. Closed, it is inert. Escape closes it from the reader's key handler. */
-export function NotesPanel({ open, onClose }: Readonly<Props>) {
+export function NotesPanel({ open, onClose, mode = "in-flow" }: Readonly<Props>) {
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(open);
@@ -15,7 +21,7 @@ export function NotesPanel({ open, onClose }: Readonly<Props>) {
     wasOpen.current = open;
     if (open) closeRef.current?.focus();
     else if (panelRef.current?.contains(document.activeElement) || document.activeElement === document.body) {
-      document.querySelector<HTMLElement>('[aria-controls="reader-notes"]')?.focus();
+      document.querySelector<HTMLElement>("#reader-notes-trigger")?.focus();
     }
   }, [open]);
 
@@ -26,6 +32,7 @@ export function NotesPanel({ open, onClose }: Readonly<Props>) {
       className="reader__panel"
       aria-label="Notes"
       data-open={open}
+      data-mode={mode}
       inert={!open}
     >
       <div className="reader__panel-head">

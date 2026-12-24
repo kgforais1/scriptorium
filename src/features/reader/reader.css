@@ -11,6 +11,73 @@
   -webkit-user-select: none;
 }
 
+/* Reader body: the reading stage plus dock slots. Fixed header/bar clear it via safe-area insets. */
+.reader__body {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--reader-left-width, 0px) minmax(0, 1fr) var(--reader-right-width, 0px);
+  grid-template-rows: minmax(0, 1fr) var(--reader-bottom-track, 0px);
+  grid-template-areas:
+    "left stage right"
+    "left bottom right";
+  padding: 64px 14px var(--reader-bar-reserve, 120px);
+}
+
+.reader__stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.reader__dock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.reader__dock--left {
+  grid-area: left;
+}
+
+.reader__dock--right {
+  grid-area: right;
+}
+
+.reader__dock--bottom {
+  grid-area: bottom;
+}
+
+.reader__dock[data-mode="overlay"] {
+  position: fixed;
+  z-index: 6;
+}
+
+.reader__dock--left[data-mode="overlay"] {
+  top: 64px;
+  bottom: var(--reader-side-overlay-bottom, 120px);
+  left: 14px;
+}
+
+.reader__dock--right[data-mode="overlay"] {
+  top: 64px;
+  right: 14px;
+  bottom: var(--reader-side-overlay-bottom, 120px);
+}
+
+.reader__dock--bottom[data-mode="overlay"] {
+  right: calc(14px + var(--reader-right-width, 0px));
+  bottom: var(--reader-bar-reserve, 120px);
+  left: calc(14px + var(--reader-left-width, 0px));
+  height: var(--reader-bottom-height, 0px);
+}
+
 /* The canvas blocks browser pan and pinch so the engine gets every pointer event. */
 .reader__canvas {
   position: absolute;
@@ -457,17 +524,17 @@
   color: var(--sk-color-error);
 }
 
-/* Notes panel: an empty shell. Closed, it sits off screen. */
+/* Panels: docked panes fill their slot; closed in-flow panes take no space. Overlay panes slide
+   in from their edge and stop above any bottom dock. */
 .reader__panel {
-  position: fixed;
-  top: 14px;
-  right: 14px;
-  bottom: 14px;
-  z-index: 6;
+  position: relative;
   box-sizing: border-box;
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
-  width: min(384px, calc(100vw - 28px));
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   border-radius: var(--sk-radius-panel);
   background: var(--sk-color-panel);
@@ -476,12 +543,30 @@
   box-shadow:
     inset 0 0 0 1px var(--sk-color-hairline),
     0 26px 64px var(--sk-color-shadow);
-  transform: translateX(calc(100% + 30px));
+  transform: none;
   transition: transform var(--sk-motion-panel) var(--sk-motion-ease);
 }
 
-.reader__panel[data-open="true"] {
-  transform: none;
+.reader__panel[data-mode="in-flow"][data-open="false"] {
+  display: none;
+}
+
+.reader__panel[data-mode="overlay"][data-open="false"] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.reader__dock--left .reader__panel[data-mode="overlay"][data-open="false"] {
+  transform: translateX(calc(-100% - 30px));
+}
+
+.reader__dock--right .reader__panel[data-mode="overlay"][data-open="false"] {
+  transform: translateX(calc(100% + 30px));
+}
+
+.reader__dock--bottom .reader__panel[data-mode="overlay"][data-open="false"] {
+  transform: translateY(calc(100% + 30px));
 }
 
 .reader__panel-head {
@@ -613,10 +698,6 @@
 }
 
 /* Text panel: read-only review surface with page tabs, OCR confidence highlighting, and busy state. */
-.reader__panel--text {
-  width: min(460px, calc(100vw - 28px));
-}
-
 .reader__text-panel {
   display: flex;
   flex: 1;
