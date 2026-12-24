@@ -42,7 +42,7 @@ type Props = {
   /** Persisted per-package text settings. */
   settings: TextSettings;
   /** Update and persist a subset of the text settings. */
-  onSettingsChange: (patch: Partial<TextSettings>) => void;
+  onSettingsChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
   /** Close the panel. */
   onClose: () => void;
   /** Whether the pane takes layout space or overlays the stage. */
@@ -212,7 +212,7 @@ function ReadingPane({
   busy: boolean;
   pageStatus: OcrPageStatus | undefined;
   settings: TextSettings;
-  onSettingsChange: (patch: Partial<TextSettings>) => void;
+  onSettingsChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
   actions: TextActionsHandle;
   refresh: () => void;
   repairConfirm: boolean;
@@ -509,7 +509,7 @@ function PanelContent({
   pageStatus: OcrPageStatus | undefined;
   skipped: boolean;
   settings: TextSettings;
-  onSettingsChange: (patch: Partial<TextSettings>) => void;
+  onSettingsChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
   actions: TextActionsHandle;
   refresh: () => void;
   repairConfirm: boolean;

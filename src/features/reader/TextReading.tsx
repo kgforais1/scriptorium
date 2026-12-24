@@ -99,7 +99,7 @@ function HighlightControls({
 }: Readonly<{
   layer: OcrLayerView;
   settings: TextSettings;
-  onChange: (patch: Partial<TextSettings>) => void;
+  onChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
 }>) {
   const summary = highlightSummary(layer, settings.threshold);
   return (
@@ -311,7 +311,7 @@ function OcrViewBody({
   pageStatus: OcrPageStatus | undefined;
   busy: boolean;
   settings: TextSettings;
-  onSettingsChange: (patch: Partial<TextSettings>) => void;
+  onSettingsChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
 }>) {
   const layer = view.ocr;
   if (layer === null) {
@@ -341,7 +341,7 @@ export function TextReadingBody({
   pageStatus: OcrPageStatus | undefined;
   busy: boolean;
   settings: TextSettings;
-  onSettingsChange: (patch: Partial<TextSettings>) => void;
+  onSettingsChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
 }>) {
   if (view.invalidReason !== null) {
     return (

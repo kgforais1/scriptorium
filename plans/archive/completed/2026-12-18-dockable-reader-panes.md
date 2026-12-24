@@ -218,7 +218,7 @@ src/features/reader/TextLayer.tsx            — remain mounted in the stage; co
 src/features/reader/reader.css               — grid body layout (left/stage/right, left/bottom/right), dock slots, stage, closed-pane display:none, overlay per-edge transforms, inset variables, z-index
 src/features/reader/Reader.test.tsx          — (or focused panel-layout tests) both panes open, dock positions, Escape, narrow/overlay, closed-pane data-mode/data-open, raw-onClose no-recursion, no search/chrome regression
 src/features/reader/TextPanel.test.tsx       — update focus-return test to `#reader-text-trigger` (currently selects `button[aria-haspopup="menu"]`)
-src/features/reader/TextPanelDraft.test.tsx  — Escape-during-edit test: Escape calls cancelEdit and discards the draft (same as Close button)
+src/features/reader/TextPanelClose.test.tsx  — Escape-during-edit test: Escape calls cancelEdit and discards the draft (same as Close button)
 src/features/reader/ReaderHeader.test.tsx    — assert `reader-text-trigger` id / menu behavior unchanged
 e2e/specs/reader.e2e.ts                      — panel visibility/selectors (`data-open`, `.reader__panel--text`, `waitForDisplayed`) still hold
 docs/user/getting-started.md                 — how panes dock and stay open together
@@ -332,7 +332,7 @@ Migration/compat (single rule):
       path as the Close button (`TextPanel.close()` = `cancelEdit()` then `onClose()`). Wire it via
       the TextPanel close-ref / `requestCloseText` callback described in Decisions (Reader passes
       the callback into `useReaderPanels`; `closeText`/`closePanels` invoke it), not a raw
-      open-state toggle that leaves an edit draft behind. Add test in `TextPanelDraft.test.tsx`.
+      open-state toggle that leaves an edit draft behind. Add test in `TextPanelClose.test.tsx`.
 - [x] Update `TextPanel.test.tsx` focus-return test and `ReaderHeader.test.tsx` for the new trigger
       ids; update `e2e/specs/reader.e2e.ts` if panel selectors/visibility mechanics changed.
 - [x] Update `docs/user/getting-started.md` and `CHANGELOG.md`; record the deferred splitter item
@@ -354,7 +354,7 @@ Migration/compat (single rule):
       and left+right overlay width caps), closed-pane rendering/`data-open`, and focus return
       (`#reader-text-trigger`, `#reader-notes-trigger`).
 - [x] `pnpm skin:check` and `pnpm skin:lint` clean after `reader.css` changes.
-- [ ] `pnpm e2e` (or the reader e2e spec) green; `TextPanel.test.tsx`, `TextPanelDraft.test.tsx`,
+- [ ] `pnpm e2e` (or the reader e2e spec) green; `TextPanel.test.tsx`, `TextPanelClose.test.tsx`,
       and `ReaderHeader.test.tsx` updated/passing.
 - [ ] Manual layout check on a dev build at desktop and narrow window sizes; confirm canvas resizes
       (page image reflows) when a dock opens/closes (engine relayout + texture refresh is the
