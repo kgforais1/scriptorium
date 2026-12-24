@@ -26,6 +26,13 @@ describe("computeCamera", () => {
     expect(cam.k).toBeGreaterThan(0);
   });
 
+  it("keeps a positive book scale at the reader's minimum stage size", () => {
+    const cam = computeCamera(320, 116, book, 18);
+    expect(cam.k).toBeGreaterThan(0);
+    expect(Number.isFinite(cam.eye[2])).toBe(true);
+    expect(cam.inv.every(Number.isFinite)).toBe(true);
+  });
+
   it("round-trips the gutter point through project and pick", () => {
     const cam = computeCamera(1200, 800, book, 18);
     for (const [x, y] of [[0.5, 0.2], [-0.8, -0.3], [0, 0]]) {

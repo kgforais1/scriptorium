@@ -2,9 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { PaneDock } from "../../lib/settings";
-import { ReaderPaneArea } from "./ReaderPaneArea";
 import type { PaneLayoutState } from "./paneLayout";
+import { ReaderPaneArea } from "./ReaderPaneArea";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,8 +46,8 @@ function render({
 }
 
 const body = () => container.querySelector<HTMLElement>(".reader__body")!;
-const dock = (side: PaneDock) =>
-  container.querySelector<HTMLElement>(`.reader__dock--${side}`)!;
+const host = (pane: "text" | "notes") =>
+  container.querySelector<HTMLElement>(`.reader__pane-host[data-pane="${pane}"]`)!;
 const pane = (id: "text-pane" | "notes-pane") =>
   container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const styleVar = (name: string) => body().style.getPropertyValue(name);
@@ -65,31 +64,50 @@ afterEach(() => {
 });
 
 describe("ReaderPaneArea", () => {
-  it("mounts the stage and keeps closed panes in their default right dock without space", () => {
+  it("mounts the stage and stable pane hosts for closed panes", () => {
     render();
     expect(container.querySelector('[data-testid="stage"]')).not.toBeNull();
-    expect(dock("left").textContent).toBe("");
-    expect(dock("right").contains(pane("text-pane"))).toBe(true);
-    expect(dock("right").contains(pane("notes-pane"))).toBe(true);
-    expect(dock("right").dataset.active).toBe("false");
-    expect(dock("right").dataset.mode).toBe("in-flow");
-    expect(dock("right").style.width).toBe("0px");
+    const textHost = host("text");
+    const notesHost = host("notes");
+    expect(textHost.classList.contains("reader__pane-host--right")).toBe(true);
+    expect(notesHost.classList.contains("reader__pane-host--right")).toBe(true);
+    expect(textHost.style.width).toBe("0px");
+    expect(textHost.style.height).toBe("616px");
+    expect(pane("text-pane")?.dataset.mode).toBe("in-flow");
+    expect(pane("text-pane")?.dataset.open).toBe("false");
     expect(styleVar("--reader-bar-reserve")).toBe("120px");
     expect(styleVar("--reader-left-width")).toBe("0px");
     expect(styleVar("--reader-right-width")).toBe("0px");
   });
 
-  it("orders Text above Notes when both share the right dock in-flow", () => {
+  it("keeps the text host before the notes host across dock changes", () => {
+    render({
+      notes: { open: true, dock: "left" },
+      text: { open: true, dock: "bottom" },
+    });
+    const hosts = [...container.querySelectorAll<HTMLElement>(".reader__pane-host")];
+    expect(hosts.map((node) => node.dataset.pane)).toEqual(["text", "notes"]);
+    render({
+      notes: { open: true, dock: "right" },
+      text: { open: true, dock: "left" },
+    });
+    const moved = [...container.querySelectorAll<HTMLElement>(".reader__pane-host")];
+    expect(moved.map((node) => node.dataset.pane)).toEqual(["text", "notes"]);
+  });
+
+  it("splits a shared right dock 50/50, Text above Notes", () => {
     render({
       notes: { open: true, dock: "right" },
       text: { open: true, dock: "right" },
     });
-    const right = dock("right");
-    expect(right.dataset.active).toBe("true");
-    expect(right.dataset.mode).toBe("in-flow");
-    expect(right.style.width).toBe("460px");
-    const panes = [...right.querySelectorAll<HTMLElement>("[data-testid]")];
-    expect(panes.map((node) => node.dataset.testid)).toEqual(["text-pane", "notes-pane"]);
+    const textHost = host("text");
+    const notesHost = host("notes");
+    expect(textHost.style.left).toBe("726px");
+    expect(textHost.style.top).toBe("64px");
+    expect(textHost.style.width).toBe("460px");
+    expect(textHost.style.height).toBe("308px");
+    expect(notesHost.style.top).toBe("372px");
+    expect(notesHost.style.height).toBe("308px");
     expect(pane("text-pane")?.dataset.mode).toBe("in-flow");
     expect(pane("notes-pane")?.dataset.mode).toBe("in-flow");
     expect(styleVar("--reader-right-width")).toBe("460px");
@@ -100,14 +118,17 @@ describe("ReaderPaneArea", () => {
       notes: { open: true, dock: "left" },
       text: { open: true, dock: "bottom" },
     });
-    expect(dock("left").contains(pane("notes-pane"))).toBe(true);
-    expect(dock("bottom").contains(pane("text-pane"))).toBe(true);
-    expect(dock("left").dataset.mode).toBe("in-flow");
-    expect(dock("bottom").dataset.mode).toBe("in-flow");
+    expect(host("notes").classList.contains("reader__pane-host--left")).toBe(true);
+    expect(host("notes").style.left).toBe("14px");
+    expect(host("notes").style.width).toBe("384px");
+    expect(host("notes").style.height).toBe("616px");
+    expect(host("text").classList.contains("reader__pane-host--bottom")).toBe(true);
+    expect(host("text").style.left).toBe("398px");
+    expect(host("text").style.top).toBe("360px");
+    expect(host("text").style.width).toBe("788px");
+    expect(host("text").style.height).toBe("320px");
     expect(styleVar("--reader-left-width")).toBe("384px");
     expect(styleVar("--reader-bottom-track")).toBe("320px");
-    expect(styleVar("--reader-bottom-height")).toBe("320px");
-    expect(styleVar("--reader-side-overlay-bottom")).toBe("440px");
   });
 
   it("marks narrow side docks as overlays with zero track width", () => {
@@ -115,25 +136,24 @@ describe("ReaderPaneArea", () => {
       notes: { open: true, dock: "right" },
       viewportWidth: 500,
     });
-    const right = dock("right");
-    expect(right.dataset.mode).toBe("overlay");
-    expect(right.dataset.active).toBe("true");
-    expect(right.style.width).toBe("384px");
+    const notesHost = host("notes");
+    expect(notesHost.dataset.mode).toBe("overlay");
+    expect(notesHost.style.left).toBe("102px");
+    expect(notesHost.style.width).toBe("384px");
     expect(pane("notes-pane")?.dataset.mode).toBe("overlay");
     expect(styleVar("--reader-right-width")).toBe("0px");
   });
 
-  it("clamps both side overlays to the viewport width", () => {
+  it("clamps both side overlays while preserving the stage minimum", () => {
     render({
       notes: { open: true, dock: "left" },
       text: { open: true, dock: "right" },
       viewportWidth: 400,
     });
-    expect(dock("left").dataset.mode).toBe("overlay");
-    expect(dock("right").dataset.mode).toBe("overlay");
-    const leftWidth = Number.parseFloat(dock("left").style.width);
-    const rightWidth = Number.parseFloat(dock("right").style.width);
-    expect(leftWidth + rightWidth).toBe(372);
+    expect(host("notes").dataset.mode).toBe("overlay");
+    expect(host("text").dataset.mode).toBe("overlay");
+    const total = Number.parseFloat(host("notes").style.width) + Number.parseFloat(host("text").style.width);
+    expect(total).toBe(52);
     expect(styleVar("--reader-left-width")).toBe("0px");
     expect(styleVar("--reader-right-width")).toBe("0px");
   });
@@ -143,12 +163,23 @@ describe("ReaderPaneArea", () => {
       notes: { open: true, dock: "bottom" },
       viewportHeight: 600,
     });
-    const bottom = dock("bottom");
-    expect(bottom.dataset.mode).toBe("overlay");
-    expect(bottom.style.height).toBe("240px");
+    const notesHost = host("notes");
+    expect(notesHost.dataset.mode).toBe("overlay");
+    expect(notesHost.style.top).toBe("240px");
+    expect(notesHost.style.height).toBe("240px");
     expect(pane("notes-pane")?.dataset.mode).toBe("overlay");
     expect(styleVar("--reader-bottom-track")).toBe("0px");
-    expect(styleVar("--reader-bottom-height")).toBe("240px");
-    expect(styleVar("--reader-side-overlay-bottom")).toBe("360px");
+  });
+
+  it("stops side overlays above an active bottom dock", () => {
+    render({
+      notes: { open: true, dock: "right" },
+      text: { open: true, dock: "bottom" },
+      viewportWidth: 500,
+    });
+    const notesHost = host("notes");
+    expect(notesHost.dataset.mode).toBe("overlay");
+    expect(Number.parseFloat(notesHost.style.top) + Number.parseFloat(notesHost.style.height)).toBe(360);
+    expect(host("text").style.top).toBe("360px");
   });
 });

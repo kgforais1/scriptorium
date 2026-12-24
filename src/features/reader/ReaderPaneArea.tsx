@@ -1,9 +1,10 @@
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { PaneDock } from "../../lib/settings";
 import {
   computePaneLayout,
   type PaneLayoutState,
   type PaneMode,
+  type PaneRect,
 } from "./paneLayout";
 
 /** Props passed to a pane renderer so it can mark its dock and rendering mode. */
@@ -34,10 +35,20 @@ export interface ReaderPaneAreaProps {
   renderNotes: (props: PaneRenderProps) => ReactNode;
 }
 
+function hostStyle(rect: PaneRect): CSSProperties {
+  return {
+    left: `${rect.left}px`,
+    top: `${rect.top}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+  };
+}
+
 /**
- * The reader body: a grid with left/right/bottom dock slots around the reading stage. Panes in
- * the same slot are ordered Text above Notes; overlay slots position themselves over the stage
- * using the same safe-area insets and never cover an in-flow dock on another edge.
+ * The reader body: the reading stage plus absolutely placed pane hosts. Pane hosts stay in a
+ * stable order (text then notes) so changing a dock never remounts a pane; pane rectangles split
+ * a shared edge slot Text above Notes. Overlay hosts use the same edge slots and safe areas and
+ * never cover an in-flow dock on another edge.
  */
 export function ReaderPaneArea({
   notes,
@@ -61,45 +72,27 @@ export function ReaderPaneArea({
     "--reader-left-width": `${model.trackLeft}px`,
     "--reader-right-width": `${model.trackRight}px`,
     "--reader-bottom-track": `${model.trackBottom}px`,
-    "--reader-bottom-height": `${model.bottom.height}px`,
-    "--reader-side-overlay-bottom": `${model.sideOverlayBottom}px`,
   } as CSSProperties;
-  const panesFor = (side: PaneDock, mode: PaneMode) => (
-    <>
-      {text.dock === side && (
-        <Fragment key="text">{renderText({ dock: side, mode })}</Fragment>
-      )}
-      {notes.dock === side && (
-        <Fragment key="notes">{renderNotes({ dock: side, mode })}</Fragment>
-      )}
-    </>
-  );
+  const textInfo = { dock: model.text.dock, mode: model.text.mode };
+  const notesInfo = { dock: model.notes.dock, mode: model.notes.mode };
   return (
     <div className="reader__body" style={style}>
-      <div
-        className="reader__dock reader__dock--left"
-        data-mode={model.left.mode}
-        data-active={model.left.active}
-        style={{ width: model.left.width }}
-      >
-        {panesFor("left", model.left.mode)}
-      </div>
       <div className="reader__stage">{stage}</div>
       <div
-        className="reader__dock reader__dock--right"
-        data-mode={model.right.mode}
-        data-active={model.right.active}
-        style={{ width: model.right.width }}
+        className={`reader__pane-host reader__pane-host--${model.text.dock}`}
+        data-pane="text"
+        data-mode={model.text.mode}
+        style={hostStyle(model.text.rect)}
       >
-        {panesFor("right", model.right.mode)}
+        {renderText(textInfo)}
       </div>
       <div
-        className="reader__dock reader__dock--bottom"
-        data-mode={model.bottom.mode}
-        data-active={model.bottom.active}
-        style={{ height: model.bottom.height }}
+        className={`reader__pane-host reader__pane-host--${model.notes.dock}`}
+        data-pane="notes"
+        data-mode={model.notes.mode}
+        style={hostStyle(model.notes.rect)}
       >
-        {panesFor("bottom", model.bottom.mode)}
+        {renderNotes(notesInfo)}
       </div>
     </div>
   );

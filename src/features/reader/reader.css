@@ -33,49 +33,16 @@
   overflow: hidden;
 }
 
-.reader__dock {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
+/* Stable pane hosts: absolutely placed around the stage; overlay hosts stay below header/bar
+   stacking contexts so header menus and search results remain on top. */
+.reader__pane-host {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
 }
 
-.reader__dock--left {
-  grid-area: left;
-}
-
-.reader__dock--right {
-  grid-area: right;
-}
-
-.reader__dock--bottom {
-  grid-area: bottom;
-}
-
-.reader__dock[data-mode="overlay"] {
-  position: fixed;
-  z-index: 6;
-}
-
-.reader__dock--left[data-mode="overlay"] {
-  top: 64px;
-  bottom: var(--reader-side-overlay-bottom, 120px);
-  left: 14px;
-}
-
-.reader__dock--right[data-mode="overlay"] {
-  top: 64px;
-  right: 14px;
-  bottom: var(--reader-side-overlay-bottom, 120px);
-}
-
-.reader__dock--bottom[data-mode="overlay"] {
-  right: calc(14px + var(--reader-right-width, 0px));
-  bottom: var(--reader-bar-reserve, 120px);
-  left: calc(14px + var(--reader-left-width, 0px));
-  height: var(--reader-bottom-height, 0px);
+.reader__pane-host[data-mode="overlay"] {
+  z-index: 4;
 }
 
 /* The canvas blocks browser pan and pinch so the engine gets every pointer event. */
@@ -530,12 +497,13 @@
   position: relative;
   box-sizing: border-box;
   display: flex;
-  flex: 1 1 0;
   flex-direction: column;
   width: 100%;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  pointer-events: auto;
   border-radius: var(--sk-radius-panel);
   background: var(--sk-color-panel);
   backdrop-filter: blur(var(--sk-blur-panel)) saturate(var(--sk-saturate-panel));
@@ -557,15 +525,15 @@
   pointer-events: none;
 }
 
-.reader__dock--left .reader__panel[data-mode="overlay"][data-open="false"] {
+.reader__pane-host--left .reader__panel[data-mode="overlay"][data-open="false"] {
   transform: translateX(calc(-100% - 30px));
 }
 
-.reader__dock--right .reader__panel[data-mode="overlay"][data-open="false"] {
+.reader__pane-host--right .reader__panel[data-mode="overlay"][data-open="false"] {
   transform: translateX(calc(100% + 30px));
 }
 
-.reader__dock--bottom .reader__panel[data-mode="overlay"][data-open="false"] {
+.reader__pane-host--bottom .reader__panel[data-mode="overlay"][data-open="false"] {
   transform: translateY(calc(100% + 30px));
 }
 
@@ -704,6 +672,7 @@
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  overflow-y: auto;
   padding: 8px 18px 18px;
 }
 
@@ -766,7 +735,7 @@
   flex: 1;
   flex-direction: column;
   gap: 10px;
-  min-height: 0;
+  min-height: 120px;
   overflow: auto;
   padding-top: 2px;
   user-select: text;

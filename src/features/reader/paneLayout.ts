@@ -11,6 +11,18 @@ export interface PaneLayoutState {
   dock: PaneDock;
 }
 
+/** A rectangle in viewport CSS pixels. */
+export interface PaneRect {
+  /** Left offset in CSS pixels. */
+  left: number;
+  /** Top offset in CSS pixels. */
+  top: number;
+  /** Width in CSS pixels. */
+  width: number;
+  /** Height in CSS pixels. */
+  height: number;
+}
+
 /** The computed placement for one dock edge. */
 export interface PaneSlotModel {
   /** Which edge this slot belongs to. */
@@ -23,6 +35,16 @@ export interface PaneSlotModel {
   width: number;
   /** The slot height in CSS pixels for the bottom edge; 0 otherwise. */
   height: number;
+}
+
+/** The computed placement for one pane (text or notes). */
+export interface PanePlacement {
+  /** Which edge the pane is docked to. */
+  dock: PaneDock;
+  /** Whether the pane takes layout space or overlays the stage. */
+  mode: PaneMode;
+  /** The pane host rectangle relative to the reader body. */
+  rect: PaneRect;
 }
 
 /** The reader layout metrics derived from the viewport, bar reserve, and pane states. */
@@ -43,6 +65,10 @@ export interface PaneLayoutModel {
   trackRight: number;
   /** The grid track height for an in-flow bottom dock. */
   trackBottom: number;
+  /** The text pane placement. */
+  text: PanePlacement;
+  /** The notes pane placement. */
+  notes: PanePlacement;
 }
 
 /** Everything that determines the reader pane layout. */
@@ -95,115 +121,116 @@ export function barReserveFor(measuredBarHeight: number): number {
   );
 }
 
-function panesOnSide(input: PaneLayoutInput, side: PaneDock): PaneLayoutState[] {
+function assignedPanes(input: PaneLayoutInput, side: PaneDock): PaneLayoutState[] {
   const panes: PaneLayoutState[] = [];
   if (input.notes.dock === side) panes.push(input.notes);
   if (input.text.dock === side) panes.push(input.text);
   return panes;
 }
 
-function activeOnSide(input: PaneLayoutInput, side: PaneDock): boolean {
-  return panesOnSide(input, side).some((pane) => pane.open);
-}
-
-function slotMaxWidth(input: PaneLayoutInput, side: "left" | "right"): number {
+function slotMaxWidth(
+  input: PaneLayoutInput,
+  side: PaneDock,
+  openOnly: boolean,
+): number {
   let max = 0;
-  if (input.notes.dock === side && input.notes.open) max = Math.max(max, PANE_MAX_WIDTH.notes);
-  if (input.text.dock === side && input.text.open) max = Math.max(max, PANE_MAX_WIDTH.text);
-  return max;
-}
-
-function inactiveSlot(side: PaneDock): PaneSlotModel {
-  return { side, active: false, mode: "in-flow", width: 0, height: 0 };
-}
-
-function clampOverlayWidths(leftMax: number, rightMax: number, available: number) {
-  const leftWant = Math.min(leftMax, available);
-  const rightWant = Math.min(rightMax, available);
-  if (leftWant + rightWant <= available) {
-    return { left: leftWant, right: rightWant };
+  if (input.notes.dock === side && (!openOnly || input.notes.open)) {
+    max = Math.max(max, PANE_MAX_WIDTH.notes);
   }
-  const total = leftWant + rightWant;
-  if (total === 0) return { left: 0, right: 0 };
-  const left = Math.floor((leftWant / total) * available);
-  return { left, right: Math.max(0, available - left) };
+  if (input.text.dock === side && (!openOnly || input.text.open)) {
+    max = Math.max(max, PANE_MAX_WIDTH.text);
+  }
+  return max;
 }
 
 function computeSides(
   input: PaneLayoutInput,
   vw: number,
-): Pick<
-  PaneLayoutModel,
-  "left" | "right" | "trackLeft" | "trackRight"
-> {
+): Pick<PaneLayoutModel, "left" | "right"> {
   const sideAvailable = vw - READER_SIDE_GUTTERS - STAGE_MIN_WIDTH;
   const canInFlow = sideAvailable >= SIDE_INFLOW_MIN_WIDTH;
-  const leftActive = activeOnSide(input, "left");
-  const rightActive = activeOnSide(input, "right");
-  const leftMax = slotMaxWidth(input, "left");
-  const rightMax = slotMaxWidth(input, "right");
-  let left = inactiveSlot("left");
-  let right = inactiveSlot("right");
+  const leftAssigned = assignedPanes(input, "left");
+  const rightAssigned = assignedPanes(input, "right");
+  const leftActive = leftAssigned.some((pane) => pane.open);
+  const rightActive = rightAssigned.some((pane) => pane.open);
+  const leftMax = slotMaxWidth(input, "left", true);
+  const rightMax = slotMaxWidth(input, "right", true);
+  const available = Math.max(0, vw - READER_SIDE_GUTTERS);
+  const dualBudget =
+    available >= STAGE_MIN_WIDTH ? available - STAGE_MIN_WIDTH : available;
+  const singleOverlayWidth = (max: number) => Math.min(max, available);
+  const inactive = (side: "left" | "right", assigned: PaneLayoutState[]): PaneSlotModel => {
+    if (assigned.length === 0) {
+      return { side, active: false, mode: "in-flow", width: 0, height: 0 };
+    }
+    if (canInFlow) {
+      return { side, active: false, mode: "in-flow", width: 0, height: 0 };
+    }
+    const max = slotMaxWidth(input, side, false);
+    return {
+      side,
+      active: false,
+      mode: "overlay",
+      width: singleOverlayWidth(max),
+      height: 0,
+    };
+  };
   if (leftActive && rightActive) {
     const leftInFlow = Math.min(leftMax, sideAvailable);
     const rightInFlow = Math.min(rightMax, sideAvailable);
-    const available =
-      vw - leftInFlow - rightInFlow - READER_SIDE_GUTTERS;
-    if (canInFlow && available >= STAGE_MIN_WIDTH) {
-      left = { side: "left", active: true, mode: "in-flow", width: leftInFlow, height: 0 };
-      right = { side: "right", active: true, mode: "in-flow", width: rightInFlow, height: 0 };
-    } else {
-      const overlay = clampOverlayWidths(
-        leftMax,
-        rightMax,
-        Math.max(0, vw - READER_SIDE_GUTTERS),
-      );
-      left = { side: "left", active: true, mode: "overlay", width: overlay.left, height: 0 };
-      right = { side: "right", active: true, mode: "overlay", width: overlay.right, height: 0 };
-    }
-  } else if (leftActive) {
-    if (canInFlow) {
-      left = {
-        side: "left",
-        active: true,
-        mode: "in-flow",
-        width: Math.min(leftMax, sideAvailable),
-        height: 0,
-      };
-    } else {
-      left = {
-        side: "left",
-        active: true,
-        mode: "overlay",
-        width: Math.min(leftMax, Math.max(0, vw - READER_SIDE_GUTTERS)),
-        height: 0,
+    const stage = vw - leftInFlow - rightInFlow - READER_SIDE_GUTTERS;
+    if (canInFlow && stage >= STAGE_MIN_WIDTH) {
+      return {
+        left: { side: "left", active: true, mode: "in-flow", width: leftInFlow, height: 0 },
+        right: { side: "right", active: true, mode: "in-flow", width: rightInFlow, height: 0 },
       };
     }
-  } else if (rightActive) {
-    if (canInFlow) {
-      right = {
-        side: "right",
-        active: true,
-        mode: "in-flow",
-        width: Math.min(rightMax, sideAvailable),
-        height: 0,
-      };
-    } else {
-      right = {
-        side: "right",
-        active: true,
-        mode: "overlay",
-        width: Math.min(rightMax, Math.max(0, vw - READER_SIDE_GUTTERS)),
-        height: 0,
-      };
-    }
+    const clamped = clampOverlayWidths(leftMax, rightMax, dualBudget);
+    return {
+      left: { side: "left", active: true, mode: "overlay", width: clamped.left, height: 0 },
+      right: { side: "right", active: true, mode: "overlay", width: clamped.right, height: 0 },
+    };
   }
-  return {
-    left,
-    right,
-    trackLeft: left.mode === "in-flow" ? left.width : 0,
-    trackRight: right.mode === "in-flow" ? right.width : 0,
-  };
+  if (leftActive) {
+    return {
+      left: canInFlow
+        ? { side: "left", active: true, mode: "in-flow", width: Math.min(leftMax, sideAvailable), height: 0 }
+        : { side: "left", active: true, mode: "overlay", width: singleOverlayWidth(leftMax), height: 0 },
+      right: inactive("right", rightAssigned),
+    };
+  }
+  if (rightActive) {
+    return {
+      left: inactive("left", leftAssigned),
+      right: canInFlow
+        ? { side: "right", active: true, mode: "in-flow", width: Math.min(rightMax, sideAvailable), height: 0 }
+        : { side: "right", active: true, mode: "overlay", width: singleOverlayWidth(rightMax), height: 0 },
+    };
+  }
+  const left = inactive("left", leftAssigned);
+  const right = inactive("right", rightAssigned);
+  if (left.mode === "overlay" && right.mode === "overlay") {
+    const clamped = clampOverlayWidths(
+      slotMaxWidth(input, "left", false),
+      slotMaxWidth(input, "right", false),
+      dualBudget,
+    );
+    left.width = clamped.left;
+    right.width = clamped.right;
+  }
+  return { left, right };
+}
+
+function clampOverlayWidths(leftMax: number, rightMax: number, budget: number) {
+  const leftWant = Math.min(leftMax, Math.max(0, budget));
+  const rightWant = Math.min(rightMax, Math.max(0, budget));
+  if (leftWant + rightWant <= budget) {
+    return { left: leftWant, right: rightWant };
+  }
+  const total = leftWant + rightWant;
+  if (total === 0) return { left: 0, right: 0 };
+  const left = Math.floor((leftWant / total) * budget);
+  return { left, right: Math.max(0, budget - left) };
 }
 
 function computeBottom(
@@ -211,17 +238,77 @@ function computeBottom(
   vh: number,
   barReserve: number,
 ): PaneSlotModel {
-  const bottomActive = activeOnSide(input, "bottom");
-  if (!bottomActive) return inactiveSlot("bottom");
-  const height = Math.min(0.4 * vh, BOTTOM_DOCK_MAX_HEIGHT);
+  const assigned = assignedPanes(input, "bottom");
+  if (assigned.length === 0) {
+    return { side: "bottom", active: false, mode: "in-flow", width: 0, height: 0 };
+  }
+  const active = assigned.some((pane) => pane.open);
   const bodyHeight = Math.max(0, vh - READER_TOP_INSET - barReserve);
+  const height = Math.min(Math.min(0.4 * vh, BOTTOM_DOCK_MAX_HEIGHT), bodyHeight);
   const stageMinHeight = Math.min(STAGE_MIN_HEIGHT, 0.3 * vh);
-  const mode: PaneMode = bodyHeight - height < stageMinHeight ? "overlay" : "in-flow";
-  return { side: "bottom", active: true, mode, width: 0, height };
+  const overlay = bodyHeight - height < stageMinHeight;
+  return {
+    side: "bottom",
+    active,
+    mode: overlay ? "overlay" : "in-flow",
+    width: 0,
+    height,
+  };
+}
+
+function computePlacements(
+  input: PaneLayoutInput,
+  sides: Pick<PaneLayoutModel, "left" | "right" | "bottom">,
+  trackLeft: number,
+  trackRight: number,
+  vw: number,
+  vh: number,
+  barReserve: number,
+): { text: PanePlacement; notes: PanePlacement } {
+  const bodyHeight = Math.max(0, vh - READER_TOP_INSET - barReserve);
+  const bottomHeight = sides.bottom.active ? sides.bottom.height : 0;
+  const sideOverlayHeight = Math.max(0, bodyHeight - bottomHeight);
+  const sideRect = (side: "left" | "right"): PaneRect => {
+    const slot = sides[side];
+    const height = slot.mode === "overlay" ? sideOverlayHeight : bodyHeight;
+    const left =
+      side === "left" ? READER_SIDE_GUTTER : Math.max(0, vw - READER_SIDE_GUTTER - slot.width);
+    return { left, top: READER_TOP_INSET, width: slot.width, height };
+  };
+  const bottomRect = (): PaneRect => ({
+    left: READER_SIDE_GUTTER + trackLeft,
+    top: Math.max(READER_TOP_INSET, vh - barReserve - sides.bottom.height),
+    width: Math.max(0, vw - READER_SIDE_GUTTERS - trackLeft - trackRight),
+    height: sides.bottom.height,
+  });
+  const place = (): { text: PanePlacement; notes: PanePlacement } => {
+    const build = (kind: "text" | "notes"): PanePlacement => {
+      const state = input[kind];
+      const slot = sides[state.dock];
+      const base =
+        state.dock === "bottom"
+          ? bottomRect()
+          : sideRect(state.dock === "left" ? "left" : "right");
+      const sibling = kind === "text" ? input.notes : input.text;
+      const otherOpen = sibling.open && sibling.dock === state.dock;
+      let rect = base;
+      if (state.open && otherOpen) {
+        const first = kind === "text";
+        rect = {
+          ...base,
+          top: base.top + (first ? 0 : base.height / 2),
+          height: base.height / 2,
+        };
+      }
+      return { dock: state.dock, mode: slot.mode, rect };
+    };
+    return { text: build("text"), notes: build("notes") };
+  };
+  return place();
 }
 
 /**
- * Computes the dock slots, modes, and grid tracks for the reader panes.
+ * Computes the dock slots, per-pane placements, modes, and grid tracks for the reader panes.
  *
  * @param input - Pane states, viewport dimensions, and bar reserve.
  * @returns The computed pane layout model.
@@ -232,11 +319,32 @@ export function computePaneLayout(input: PaneLayoutInput): PaneLayoutModel {
   const barReserve = Math.max(READER_BAR_MIN_RESERVE, input.barReserve);
   const sides = computeSides(input, vw);
   const bottom = computeBottom(input, vh, barReserve);
+  const trackLeft = sides.left.mode === "in-flow" && sides.left.active ? sides.left.width : 0;
+  const trackRight =
+    sides.right.mode === "in-flow" && sides.right.active ? sides.right.width : 0;
+  const trackBottom = bottom.mode === "in-flow" && bottom.active ? bottom.height : 0;
+  const placements = computePlacements(
+    input,
+    { left: sides.left, right: sides.right, bottom },
+    trackLeft,
+    trackRight,
+    vw,
+    vh,
+    barReserve,
+  );
+  const sideOverlayBottom = Math.min(
+    barReserve + (bottom.active ? bottom.height : 0),
+    Math.max(0, vh - READER_TOP_INSET),
+  );
   return {
     barReserve,
-    ...sides,
+    left: sides.left,
+    right: sides.right,
     bottom,
-    sideOverlayBottom: barReserve + (bottom.active ? bottom.height : 0),
-    trackBottom: bottom.mode === "in-flow" ? bottom.height : 0,
+    sideOverlayBottom,
+    trackLeft,
+    trackRight,
+    trackBottom,
+    ...placements,
   };
 }
