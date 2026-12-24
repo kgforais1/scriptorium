@@ -19,7 +19,7 @@ let panels: ReaderPanels;
 type Props = {
   searchOpen: boolean;
   closeSearch: () => void;
-  requestCloseText?: () => void;
+  requestCloseText?: () => boolean;
   bookId?: string;
 };
 

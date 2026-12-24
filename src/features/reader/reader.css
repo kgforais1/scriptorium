@@ -523,6 +523,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  box-shadow: none;
 }
 
 /* Closed overlay panes slide fully off screen: 30px clears the side gutter/radius, and the
@@ -541,18 +542,21 @@
 
 .reader__panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   justify-content: space-between;
-  padding: 10px 10px 0 24px;
+  padding: 10px 8px 0 12px;
 }
 
 .reader__dock-control {
   display: flex;
   gap: 2px;
   align-items: center;
-  margin-left: auto;
-  margin-right: 4px;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
 }
 
 .reader__dock-button {

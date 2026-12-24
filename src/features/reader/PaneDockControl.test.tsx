@@ -26,8 +26,8 @@ describe("PaneDockControl", () => {
     act(() =>
       root.render(<PaneDockControl pane="Text" dock="left" onChange={onChange} />),
     );
-    const group = container.querySelector('[role="group"]');
-    expect(group?.getAttribute("aria-label")).toBe("Text pane dock");
+    const group = container.querySelector("fieldset");
+    expect(group?.querySelector("legend")?.textContent).toBe("Text pane dock");
     const left = container.querySelector<HTMLButtonElement>(
       'button[aria-label="Dock text left"]',
     );

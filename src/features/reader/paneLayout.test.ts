@@ -99,7 +99,7 @@ describe("computePaneLayout side docks", () => {
     expect(tight.trackRight).toBe(0);
   });
 
-  it("preserves the 320px stage when both side docks overlay", () => {
+  it("preserves the 320px stage when both side overlays stay usable", () => {
     const wide = computePaneLayout(
       input({
         notes: { open: true, dock: "left" },
@@ -111,16 +111,17 @@ describe("computePaneLayout side docks", () => {
     expect(wide.right.mode).toBe("overlay");
     expect(1000 - 28 - wide.left.width - wide.right.width).toBeGreaterThanOrEqual(320);
     expect(wide.left.width + wide.right.width).toBe(1000 - 28 - 320);
-    const tiny = computePaneLayout(
+    const tight = computePaneLayout(
       input({
         notes: { open: true, dock: "left" },
         text: { open: true, dock: "right" },
         viewportWidth: 400,
       }),
     );
-    expect(tiny.left.width + tiny.right.width).toBe(400 - 28 - 320);
-    expect(tiny.left.width).toBeGreaterThan(0);
-    expect(tiny.right.width).toBeGreaterThan(0);
+    // Two usable overlays cannot coexist with a 320px stage, so they share the width instead.
+    expect(tight.left.width + tight.right.width).toBe(400 - 28);
+    expect(tight.left.width).toBeGreaterThanOrEqual(180);
+    expect(tight.right.width).toBeGreaterThanOrEqual(180);
   });
 
   it("uses the wider open pane when both panes share one side", () => {
@@ -251,6 +252,19 @@ describe("computePaneLayout placements", () => {
     expect(model.trackBottom).toBe(320);
     expect(model.notes.rect).toEqual({ left: 14, top: 64, width: 384, height: 616 });
     expect(model.text.rect).toEqual({ left: 398, top: 360, width: 788, height: 320 });
+  });
+
+  it("keeps a closing overlay pane in its stacked half while its sibling stays open", () => {
+    const model = computePaneLayout(
+      input({
+        notes: { open: false, dock: "right" },
+        text: { open: true, dock: "right" },
+        viewportWidth: 500,
+      }),
+    );
+    expect(model.right.mode).toBe("overlay");
+    expect(model.text.rect).toEqual({ left: 26, top: 64, width: 460, height: 616 });
+    expect(model.notes.rect).toEqual({ left: 26, top: 372, width: 460, height: 308 });
   });
 
   it("stops side overlays above an active bottom dock", () => {

@@ -35,7 +35,7 @@ export interface ReaderPanels {
   closeNotes: () => void;
   /** Close the text panel without cancelling an edit draft (the raw layout close). */
   hideText: () => void;
-  /** Close the text panel: call `requestCloseText` when wired, then apply the raw layout close. */
+  /** Close the text panel: call `requestCloseText` when wired; fall back to the raw layout close. */
   closeText: () => void;
   /** Close one open surface, in order: search results, notes, then the text panel. */
   closePanels: () => void;
@@ -73,15 +73,15 @@ const openPatch = (
  * @param root - The book's canonical root.
  * @param bookId - The book id.
  * @param search - The search results surface.
- * @param requestCloseText - Optional close handler for the text panel (cancels edits); when
- * omitted, closing text only changes its layout open flag.
+ * @param requestCloseText - Optional close handler for the text panel (cancels edits). It
+ * returns true when it handled the close; otherwise closing falls back to the layout close.
  * @returns The panel state and actions.
  */
 export function useReaderPanels(
   root: string,
   bookId: string,
   search: SearchSurface,
-  requestCloseText?: () => void,
+  requestCloseText?: () => boolean,
 ): ReaderPanels {
   const [layout, setLayout] = useState<ReaderLayoutSettings>(() =>
     loadReaderLayoutSettings(root, bookId),
@@ -112,8 +112,8 @@ export function useReaderPanels(
     setLayout((previous) => openPatch(previous, "text", false));
   }, []);
   const closeText = useCallback(() => {
-    requestCloseText?.();
-    hideText();
+    const handled = requestCloseText?.() ?? false;
+    if (!handled) hideText();
   }, [hideText, requestCloseText]);
   const showText = useCallback(() => {
     setLayout((previous) => openPatch(previous, "text", true));

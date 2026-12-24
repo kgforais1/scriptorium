@@ -101,7 +101,9 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
   const search = useSearch(book.root, jumpToPage);
   const textCloseRef = useRef<(() => void) | null>(null);
   const requestCloseText = useCallback(() => {
-    textCloseRef.current?.();
+    if (!textCloseRef.current) return false;
+    textCloseRef.current();
+    return true;
   }, []);
   const {
     notesOpen,

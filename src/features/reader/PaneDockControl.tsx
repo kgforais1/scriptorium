@@ -23,7 +23,8 @@ export interface PaneDockControlProps {
 export function PaneDockControl({ pane, dock, onChange }: Readonly<PaneDockControlProps>) {
   const name = pane.toLowerCase();
   return (
-    <div className="reader__dock-control" role="group" aria-label={`${pane} pane dock`}>
+    <fieldset className="reader__dock-control">
+      <legend className="reader__sr-only">{pane} pane dock</legend>
       {OPTIONS.map((option) => (
         <button
           key={option.dock}
@@ -36,6 +37,6 @@ export function PaneDockControl({ pane, dock, onChange }: Readonly<PaneDockContr
           {option.label}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }

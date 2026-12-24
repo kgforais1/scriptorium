@@ -162,7 +162,9 @@ describe("ReaderPaneArea", () => {
     expect(host("notes").dataset.mode).toBe("overlay");
     expect(host("text").dataset.mode).toBe("overlay");
     const total = Number.parseFloat(host("notes").style.width) + Number.parseFloat(host("text").style.width);
-    expect(total).toBe(52);
+    expect(total).toBe(372);
+    expect(Number.parseFloat(host("notes").style.width)).toBeGreaterThanOrEqual(180);
+    expect(Number.parseFloat(host("text").style.width)).toBeGreaterThanOrEqual(180);
     expect(styleVar("--reader-left-width")).toBe("0px");
     expect(styleVar("--reader-right-width")).toBe("0px");
   });

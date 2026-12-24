@@ -27,12 +27,12 @@ describe("NotesPanel", () => {
     document.body.append(trigger);
     trigger.focus();
     act(() => root.render(<NotesPanel open={false} onClose={() => undefined} />));
-    expect(container.querySelector("aside")?.getAttribute("data-open")).toBe("false");
+    expect(container.querySelector("aside")?.dataset.open).toBe("false");
     expect(container.querySelector("aside")?.hasAttribute("inert")).toBe(true);
     act(() => root.render(<NotesPanel open onClose={() => undefined} mode="overlay" />));
     const close = container.querySelector<HTMLButtonElement>('button[aria-label="Close notes"]');
     expect(document.activeElement).toBe(close);
-    expect(container.querySelector("aside")?.getAttribute("data-mode")).toBe("overlay");
+    expect(container.querySelector("aside")?.dataset.mode).toBe("overlay");
     act(() => close?.focus());
     act(() => root.render(<NotesPanel open={false} onClose={() => undefined} />));
     expect(document.activeElement).toBe(trigger);

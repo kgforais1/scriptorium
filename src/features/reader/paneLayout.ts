@@ -103,6 +103,8 @@ export const STAGE_MIN_WIDTH = 320;
 export const STAGE_MIN_HEIGHT = 240;
 /** A side dock stays in-flow only when at least this much width is available. */
 export const SIDE_INFLOW_MIN_WIDTH = 240;
+/** A side overlay stays usable only when it is at least this wide. */
+export const MIN_OVERLAY_WIDTH = 180;
 /** Maximum bottom dock height cap. */
 export const BOTTOM_DOCK_MAX_HEIGHT = 320;
 /** Per-pane maximum widths. */
@@ -156,8 +158,11 @@ function computeSides(
   const leftMax = slotMaxWidth(input, "left", true);
   const rightMax = slotMaxWidth(input, "right", true);
   const available = Math.max(0, vw - READER_SIDE_GUTTERS);
+  const stageBudget = Math.max(0, available - STAGE_MIN_WIDTH);
+  // Preserve the stage minimum when the remaining budget still leaves two usable overlays;
+  // otherwise let the two overlays share the width so neither becomes an unusable sliver.
   const dualBudget =
-    available >= STAGE_MIN_WIDTH ? available - STAGE_MIN_WIDTH : available;
+    stageBudget >= 2 * MIN_OVERLAY_WIDTH ? stageBudget : available;
   const singleOverlayWidth = (max: number) => Math.min(max, available);
   const inactive = (side: "left" | "right", assigned: PaneLayoutState[]): PaneSlotModel => {
     if (assigned.length === 0) {
@@ -285,14 +290,14 @@ function computePlacements(
     const build = (kind: "text" | "notes"): PanePlacement => {
       const state = input[kind];
       const slot = sides[state.dock];
-      const base =
-        state.dock === "bottom"
-          ? bottomRect()
-          : sideRect(state.dock === "left" ? "left" : "right");
+      const side: "left" | "right" = state.dock === "left" ? "left" : "right";
+      const base = state.dock === "bottom" ? bottomRect() : sideRect(side);
       const sibling = kind === "text" ? input.notes : input.text;
-      const otherOpen = sibling.open && sibling.dock === state.dock;
+      const shareDock = sibling.dock === state.dock;
+      const split =
+        shareDock && ((state.open && sibling.open) || (!state.open && sibling.open));
       let rect = base;
-      if (state.open && otherOpen) {
+      if (split) {
         const first = kind === "text";
         rect = {
           ...base,

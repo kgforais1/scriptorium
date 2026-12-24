@@ -82,6 +82,7 @@ function setInput(input: HTMLInputElement, value: string) {
 
 let container: HTMLDivElement;
 let root: Root;
+let closeCount = 0;
 
 function flush() {
   return act(async () => {
@@ -94,7 +95,9 @@ function flush() {
 function Harness() {
   const closeRef = useRef<(() => void) | null>(null);
   const requestCloseText = useCallback(() => {
-    closeRef.current?.();
+    if (!closeRef.current) return false;
+    closeRef.current();
+    return true;
   }, []);
   const search = useMemo(() => ({ open: false, close: () => undefined }), []);
   const panels = useReaderPanels("/r", "b", search, requestCloseText);
@@ -112,7 +115,10 @@ function Harness() {
         ocr={ocrView()}
         settings={panels.textSettings}
         onSettingsChange={panels.updateTextSettings}
-        onClose={panels.hideText}
+        onClose={() => {
+          closeCount += 1;
+          panels.hideText();
+        }}
         closeRef={closeRef}
       />
     </>
@@ -147,6 +153,7 @@ async function openAndEdit() {
 
 beforeEach(() => {
   localStorage.clear();
+  closeCount = 0;
   Object.values(api).forEach((fn) => fn.mockReset());
   api.onOcrProgress.mockResolvedValue(vi.fn());
   api.onOcrState.mockResolvedValue(vi.fn());
@@ -170,7 +177,8 @@ describe("TextPanel Escape close wiring", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     await flush();
-    expect(aside().getAttribute("data-open")).toBe("false");
+    expect(aside().dataset.open).toBe("false");
+    expect(closeCount).toBe(1);
     expect(container.querySelector(".reader__edit-input")).toBeNull();
     act(() => buttonByText("Open text").click());
     await flush();
@@ -184,7 +192,8 @@ describe("TextPanel Escape close wiring", () => {
     );
     act(() => close?.click());
     await flush();
-    expect(aside().getAttribute("data-open")).toBe("false");
+    expect(aside().dataset.open).toBe("false");
+    expect(closeCount).toBe(1);
     expect(container.querySelector(".reader__edit-input")).toBeNull();
     act(() => buttonByText("Open text").click());
     await flush();
