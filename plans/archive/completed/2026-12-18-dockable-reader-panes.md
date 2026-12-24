@@ -3,8 +3,9 @@
 Last reviewed: 2026-12-24
 Date: 2026-12-18
 Author: agent (owner request 2026-12-18)
-Status: draft
-Linked issue/PR: n/a (owner request; tracked here)
+Status: complete
+Linked issue/PR: pending PR (branch feat/dockable-reader-panes)
+Completed: 2026-12-24
 
 ## Goal
 
@@ -268,33 +269,33 @@ Migration/compat (single rule):
 
 ### Phase 1: Pane layout model and persistence
 
-- [ ] Add `PaneDock` / `PaneLayout` / `ReaderLayoutSettings` types, defaults, key helper
+- [x] Add `PaneDock` / `PaneLayout` / `ReaderLayoutSettings` types, defaults, key helper
       (`canonicalRoot` + `encodeURIComponent`, same as text settings), sanitize, load/save
       functions, and migration from legacy `TextSettings.open`.
-- [ ] Update `useReaderPanels` so text and notes panes can both be open, each has a dock, opening
+- [x] Update `useReaderPanels` so text and notes panes can both be open, each has a dock, opening
       one does not close the other, and Escape closes in order `search -> notes -> text`.
-- [ ] Keep `updateTextSettings` for text view/highlight/threshold/selectText; move pane open state
+- [x] Keep `updateTextSettings` for text view/highlight/threshold/selectText; move pane open state
       to layout settings (layout is sole source of truth; legacy `TextSettings.open` only read when
       layout key is missing, migrated layout saved immediately, no further `open` writes).
-- [ ] Add unit tests for defaults, sanitization, legacy migration (including "save migrated layout
+- [x] Add unit tests for defaults, sanitization, legacy migration (including "save migrated layout
       on first load"), per-package isolation (different books keep separate layouts, Windows/POSIX
       key encoding), both-open combinations, Escape order, and "text-setting save does not write or
       overwrite legacy `open` after layout exists".
 
 ### Phase 2: Docked layout and reader resize
 
-- [ ] Introduce a reader body/stage layout container. The stage holds the canvas, `TextLayer`, and
+- [x] Introduce a reader body/stage layout container. The stage holds the canvas, `TextLayer`, and
       `ReaderStatus` and is the only region the engine sizes against; side/bottom docks take layout
       space.
-- [ ] Keep header/bar as fixed overlays for visual continuity; inset the body/stage/docks by
+- [x] Keep header/bar as fixed overlays for visual continuity; inset the body/stage/docks by
       reserved safe areas (top 64px; bottom `--reader-bar-reserve` = `max(120px, measuredBarHeight +
       18px bottom offset + 8px gap)`, updated from measured bar height to cover wrapped/multiple
       notes). A bottom in-flow dock sits above the reserved bar area. Note the canvas no longer
       extends beneath the header/bar (intentional visual change).
-- [ ] Implement dock slots for `left`, `right`, `bottom`; same-side stacks vertically (Text above
+- [x] Implement dock slots for `left`, `right`, `bottom`; same-side stacks vertically (Text above
       Notes) sharing slot width (widest open pane) and splitting height 50/50. Different-edge
       combinations place panes on their own edges.
-- [ ] Apply size/fallback rules: single side dock in-flow only when `sideAvailable =
+- [x] Apply size/fallback rules: single side dock in-flow only when `sideAvailable =
       100vw - 28px - 320px >= 240px` (no 240px floor in the formula; slot width =
       `min(slotMaxWidth, sideAvailable)`), else that side dock overlays (width
       `min(slotMaxWidth, calc(100vw - 28px))`). If left+right are both open and
@@ -305,36 +306,36 @@ Migration/compat (single rule):
       14px sides), never cover the header/bar or an in-flow dock on another edge, and preserve
       Text-above-Notes stacking/order. If width and height minimums both fail, overlay every open
       pane.
-- [ ] Specify corner ownership: side docks own full-height side columns; bottom dock spans the
+- [x] Specify corner ownership: side docks own full-height side columns; bottom dock spans the
       stage column only (grid `"left stage right" / "left bottom right"`).
-- [ ] Implement closed-pane rendering: keep panes mounted with `data-open`/`inert` and a
+- [x] Implement closed-pane rendering: keep panes mounted with `data-open`/`inert` and a
       `data-mode="in-flow|overlay"` marker on the pane element (same element as `data-open`);
       in-flow closed = `display: none` (no slide); overlay closed = per-edge slide transforms;
       preserve class names and `data-open` for e2e.
-- [ ] Preserve canvas/text-layer coordinate alignment (TextLayer/ReaderStatus mounted inside the
+- [x] Preserve canvas/text-layer coordinate alignment (TextLayer/ReaderStatus mounted inside the
       stage; stage is positioned). Confirm `useGeometryFrame`/ResizeObserver sees stage resizes.
-- [ ] Add component/layout tests for left/right/bottom docks, both panes open, same-side stack,
+- [x] Add component/layout tests for left/right/bottom docks, both panes open, same-side stack,
       left+right both open, two-bottom stack, mixed docks, close/escape state, and narrow/overlay
       fallback behavior (including overlay stacking order).
 
 ### Phase 3: Pane controls, accessibility, and docs
 
-- [ ] Add the shared `PaneDockControl` (three buttons: Dock left / Dock bottom / Dock right, active
+- [x] Add the shared `PaneDockControl` (three buttons: Dock left / Dock bottom / Dock right, active
       button `aria-pressed="true"`) to each panel header; changing dock updates layout without
       restart. Keep controls keyboard-operable and labeled.
-- [ ] Preserve focus handling: give the header Text trigger stable `id="reader-text-trigger"` and
+- [x] Preserve focus handling: give the header Text trigger stable `id="reader-text-trigger"` and
       make TextPanel focus return target `#reader-text-trigger` (replace broad
       `button[aria-haspopup="menu"]` query); give the bar Notes toggle stable
       `id="reader-notes-trigger"` and make NotesPanel return to `#reader-notes-trigger` (keep
       `aria-controls`); Escape closes one surface at a time.
-- [ ] Preserve text-edit close semantics: Escape-close of the text panel must use the same close
+- [x] Preserve text-edit close semantics: Escape-close of the text panel must use the same close
       path as the Close button (`TextPanel.close()` = `cancelEdit()` then `onClose()`). Wire it via
       the TextPanel close-ref / `requestCloseText` callback described in Decisions (Reader passes
       the callback into `useReaderPanels`; `closeText`/`closePanels` invoke it), not a raw
       open-state toggle that leaves an edit draft behind. Add test in `TextPanelDraft.test.tsx`.
-- [ ] Update `TextPanel.test.tsx` focus-return test and `ReaderHeader.test.tsx` for the new trigger
+- [x] Update `TextPanel.test.tsx` focus-return test and `ReaderHeader.test.tsx` for the new trigger
       ids; update `e2e/specs/reader.e2e.ts` if panel selectors/visibility mechanics changed.
-- [ ] Update `docs/user/getting-started.md` and `CHANGELOG.md`; record the deferred splitter item
+- [x] Update `docs/user/getting-started.md` and `CHANGELOG.md`; record the deferred splitter item
       in a durable backlog/plan location before archiving. Note the intentional behavior changes:
       notes open state is now persisted per package; open panels no longer cover the header
       controls; canvas no longer extends under the header/bar.
@@ -344,7 +345,7 @@ Migration/compat (single rule):
 
 ## Verification
 
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:coverage` green; new/updated tests
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:coverage` green; new/updated tests
       cover layout defaults/migration (save-on-first-load), per-package persistence/key encoding,
       legacy-`open` not rewritten by text-setting saves, both-open behavior, Escape order,
       Escape-during-text-edit cancel path, dock rendering (left/right/bottom, same-side stack,
@@ -352,14 +353,14 @@ Migration/compat (single rule):
       insets, no cover of in-flow dock on other edge, all-overlay composition including side+bottom
       and left+right overlay width caps), closed-pane rendering/`data-open`, and focus return
       (`#reader-text-trigger`, `#reader-notes-trigger`).
-- [ ] `pnpm skin:check` and `pnpm skin:lint` clean after `reader.css` changes.
+- [x] `pnpm skin:check` and `pnpm skin:lint` clean after `reader.css` changes.
 - [ ] `pnpm e2e` (or the reader e2e spec) green; `TextPanel.test.tsx`, `TextPanelDraft.test.tsx`,
       and `ReaderHeader.test.tsx` updated/passing.
 - [ ] Manual layout check on a dev build at desktop and narrow window sizes; confirm canvas resizes
       (page image reflows) when a dock opens/closes (engine relayout + texture refresh is the
       accepted cost, same as window resize); no regression to page turns, text selection, text
       editing, search, or reader chrome.
-- [ ] Same-PR close-out: update changelog and docs, move this plan to
+- [x] Same-PR close-out: update changelog and docs, move this plan to
       `plans/archive/completed/`, update `to_do.md` and `plans/README.md`, record the deferred
       splitter item.
 
@@ -381,6 +382,11 @@ Migration/compat (single rule):
 | Settings migration breaks existing text settings | med | med | Sanitize defaults, migrate legacy `TextSettings.open`, keep text-setting keys/values valid, add migration tests |
 | `TextPanel.tsx` exceeds 700-line allow | med | low | Extract dock-control/shared shell component instead of raising cap (shared `PaneDockControl.tsx`) |
 | Dock toggle triggers engine relayout/texture refresh | med | low | Accepted cost: canvas resize already goes through the debounced engine layout path (same as window resize); verify in manual checks |
+
+## Carried forward verification
+
+- Manual dev-build walk (dock each pane at each edge, both open, mixed docks, narrow/overlay fallback, keyboard/focus/Escape including editing, reduced motion) and an `e2e`-labeled Linux E2E run remain for PR verification/owner review.
+- Splitters / draggable pane sizing stay deferred; tracked in `to_do.md`.
 
 ## Completion steps (when status = complete)
 
