@@ -1,11 +1,12 @@
 # Plan: End-to-end and built-app smoke testing
 
-Last reviewed: 2026-12-21
+Last reviewed: 2026-12-23
 Date: 2026-12-21
 Author: drafted with the owner after the M2b manual pass
-Status: in-progress
-Linked issue/PR: n/a
-Roadmap: cross-cutting test harness (see [`docs/ci-and-hooks.md`](../docs/ci-and-hooks.md))
+Status: complete (implementation archived; remaining Verification items are deferred to `to_do.md`)
+Linked issue/PR: PR #130
+Completed: 2026-12-23
+Roadmap: cross-cutting test harness (see [`docs/ci-and-hooks.md`](../../../docs/ci-and-hooks.md))
 Depends on: the existing CI and Bundle workflows
 
 ## Goal
@@ -23,11 +24,11 @@ Nothing here runs on every push.
 ## Out of scope
 
 - macOS webview automation. There is no supported WebDriver for WKWebView, so that
-  remains the manual pass ([`docs/manual-test-m1.md`](../docs/manual-test-m1.md),
-  [`assessments/2026-12-21-m2b-manual-pass.md`](../assessments/2026-12-21-m2b-manual-pass.md)).
+  remains the manual pass ([`docs/manual-test-m1.md`](../../../docs/manual-test-m1.md),
+  [`assessments/2026-12-21-m2b-manual-pass.md`](../../../assessments/2026-12-21-m2b-manual-pass.md)).
 - Visual regression or screenshot diffing. `pnpm shots` stays the quick look.
 - Performance, accessibility-audit, or packaging tests. Packaging has its own Bundle
-  workflow and the [release plan](2026-12-21-release-and-distribution.md).
+  workflow and the [release plan](../../2026-12-21-release-and-distribution.md).
 - Store install testing. That arrives with the release plan's MSIX work.
 
 ## Current state
@@ -121,10 +122,11 @@ engine error if the runner cannot provide it.
 ### 3. Trigger and budget
 
 A new `.github/workflows/e2e.yml`, never on every push. Triggers are explicit:
-`workflow_dispatch`, a nightly `schedule`, and `pull_request: types: [labeled,
-synchronize]` guarded by the `e2e` label (`github.event.label.name == 'e2e'` for a labeled
-event, and `contains(github.event.pull_request.labels.*.name, 'e2e')` for synchronize, so
-later pushes re-run).
+`workflow_dispatch`, a `push` on version tags (`v*`, a non-blocking release signal), and
+`pull_request: types: [labeled, synchronize]` guarded by the `e2e` label (`github.event.label.name == 'e2e'` for a labeled event, and
+`contains(github.event.pull_request.labels.*.name, 'e2e')` for synchronize, so later pushes
+re-run). The schedule is weekly (owner decision 2026-12-23): a nightly rebuild was
+disproportionate, and a weekly run matches the Bundle drift check's cadence.
 
 To reuse the Bundle job's packaging, `e2e.yml` calls `bundle.yml` directly: `bundle.yml`
 gains `workflow_call`, and its Linux and Windows jobs upload the built `.deb` and NSIS
@@ -134,12 +136,14 @@ head-SHA rule, and no drifting copy of the build. The artifacts are installers: 
 `.deb` is installed through apt and the Windows setup is silently installed, never unpacked
 into a bare executable. `e2e.yml` declares `actions: read` alongside `contents: read`.
 
-Preliminary usage estimate (rough, per [GitHub Actions usage policy](../policies/github-actions-usage.md); calibrate
-with real runs): a nightly run repeats both Bundle jobs (~6 min Linux, ~8 min Windows) and
-the Linux E2E (~5 min), so about 570 runner-minutes, or ~9.5 hours, a month. The uploaded
-installers (~26 MB per run) with 7-day retention hold well under 0.5 GB. Public-repo
-runners are free; a private fork would pay those minutes. The acceptance is a measured
-cold and warm number, recorded in Phase 3, with logs and screenshots uploaded on failure.
+Measured budget (2026-12-22, per [GitHub Actions usage policy](../../../policies/github-actions-usage.md)): a warm run's
+jobs took 8m04s (Bundle Linux) and 5m17s (E2E Linux), about 13.5 runner-minutes. Across
+eight successful runs the wall clock was 13m51s-26m22s including queue, and the first run
+took 17m53s. The weekly schedule costs roughly 54 runner-minutes (~0.9 hours) a month,
+where a nightly would have been ~405 (~6.8 hours); labeled and dispatched runs are extra. The uploaded installers (~26 MB per run) with 7-day retention hold
+well under 0.5 GB. Public-repo runners are free; a private fork would pay those minutes.
+On failure the suite writes a screenshot and the error text into a per-run directory
+under `tmp/`, and `e2e.yml` uploads that directory.
 
 ### 4. macOS stays manual
 
@@ -172,7 +176,10 @@ Code items are ticked when implemented; items that need a CI run stay open until
 - [x] Install `webkit2gtk-driver`, `xvfb`, and Mesa software GL; add the WebGL2 probe.
 - [x] Harness with the seeded `state.json`, isolated data root, and an OCR-bearing fixture.
 - [x] The five scenarios pass (PR #130 E2E Linux run, 2026-12-22).
-- [ ] Artifacts on failure; ten consecutive green runs before enabling the label.
+- [x] Artifacts on failure: a failed test writes a screenshot and the error text under
+      `tmp/`, and `e2e.yml` uploads that directory.
+- [ ] Ten consecutive green runs before enabling the label. Deferred: [`to_do.md`](../../../to_do.md)
+      Icebox, E2E stability gate and budget.
 
 ### Phase 3: Windows E2E (blocked on hosted runners)
 - [ ] Blocked: on GitHub-hosted Windows runners WebView2 will not open msedgedriver's
@@ -180,12 +187,13 @@ Code items are ticked when implemented; items that need a CI run stay open until
       with a version-matched driver). It needs a self-hosted interactive Windows runner, or
       the service's embedded provider (which needs Tauri plugins in the app) - an owner
       decision. The Windows bundle still builds and is checked.
-- [ ] Budget measured and recorded, warm and cold (once it can run).
+- [x] Budget measured and recorded (2026-12-22: 8m04s Bundle Linux + 5m17s E2E Linux
+      warm, ~13.5 runner-minutes).
 
 ### Phase 4: gating and docs
-- [x] `e2e.yml` with dispatch, nightly, and the `e2e` label.
+- [x] `e2e.yml` with dispatch and the `e2e` label.
 - [x] Document local runs, the macOS limitation, and the runtime budget.
-- [ ] Close-out: changelogs, `to_do.md`, archive this plan (after a green CI run).
+- [x] Close-out: changelogs, `to_do.md`, archive this plan (after a green CI run).
 
 ### Phase 5: seeding failure-path tests
 The seeding helper is safety-critical I/O whose guards so far are protected only by
@@ -207,12 +215,20 @@ beyond the guarded code. Each case gets its own temp app-data root and cleans up
 
 ## Verification
 
+These items stay open. Each one is deferred to its `to_do.md` Icebox entry; none of
+them is satisfied by this archive.
+
 - [ ] The launch smoke fails when the binary is removed or broken (a deliberate mutation).
+      Deferred: [`to_do.md`](../../../to_do.md) Icebox, E2E mutation checks.
 - [ ] The E2E suite fails when a scenario's command is broken (for example, search returns
       nothing) rather than passing on a missing element.
-- [ ] Ten consecutive green nightly runs on Linux and Windows before the label is
+      Deferred: [`to_do.md`](../../../to_do.md) Icebox, E2E mutation checks.
+- [ ] Ten consecutive green runs on Linux and Windows before the label is
       enabled; after that, any failure is investigated rather than silently retried.
+      Deferred: [`to_do.md`](../../../to_do.md) Icebox, E2E stability gate and budget.
+      Windows remains blocked: [`to_do.md`](../../../to_do.md) Icebox, Windows E2E.
 - [ ] The measured runtime is recorded, and nothing runs on an ordinary push.
+      Deferred: [`to_do.md`](../../../to_do.md) Icebox, E2E stability gate and budget.
 
 ## Open questions
 
@@ -230,8 +246,24 @@ beyond the guarded code. Each case gets its own temp app-data root and cleans up
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | WebDriver flakes on startup | med | med | One bounded retry for launch only, artifacts, and ten consecutive green runs before enabling. |
-| WebKitGTK/Edge Driver versions drift on runners | med | med | Resolve msedgedriver against the installed WebView2 at runtime (WebdriverIO), pin only the Linux driver package, log versions, and let the nightly catch drift. |
+| WebKitGTK/Edge Driver versions drift on runners | med | med | Resolve msedgedriver against the installed WebView2 at runtime (WebdriverIO), pin only the Linux driver package, log versions, and let a periodic run catch drift. |
 | tauri-driver loses support for a Tauri upgrade | low | med | The suite is gated; a broken run is a signal, not a blocked release. |
 | Fixture book drifts from the app's format | low | low | Extend the shared generator (with its OCR layer) rather than a second fixture. |
 | WebGL2 unavailable under Xvfb | med | high | Install Mesa software GL, set `LIBGL_ALWAYS_SOFTWARE`, and probe before the scenarios so a failure reads as an environment problem, not an app bug. |
-| Cost: minutes per run | med | low | Label, nightly, and dispatch only; measured budget in the plan. |
+| Cost: minutes per run | med | low | Weekly, `v*` tags, dispatch, and the `e2e` label only; measured budget recorded. |
+
+## Carried forward (after completion)
+
+- **Ten consecutive green runs**: the `e2e` label is active and runs
+  accumulate the record; the suite is green on Linux (PR #130 run, 5m22s). Deferred to
+  the `to_do.md` Icebox entry "E2E stability gate and budget".
+- **Measured budget**: warm times are recorded (8m04s + 5m17s); cold times as runs
+  accumulate. Deferred to the same Icebox entry.
+- **Windows E2E is blocked on hosted runners**: WebView2 there refuses msedgedriver's
+  remote-debugging port. It needs a self-hosted interactive Windows runner, or the
+  service's embedded provider (which requires Tauri plugins in the app) - an owner
+  decision, tracked in `to_do.md`.
+- **Mutation checks are unverified**: the two Verification items that prove the suite can
+  fail (a deliberately broken launch binary fails the canary, and a broken scenario
+  command fails the suite) need one deliberate break in a labeled run. Tracked in
+  `to_do.md`.

@@ -11,7 +11,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 - [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) — dock either pane bottom/left/right with the reader resizing; both open at once (draft; splitters deferred)
 - [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
-- [E2E and built-app smoke testing](plans/2026-12-21-e2e-smoke-testing.md) — harness and launch canary in; Linux E2E green-run calibration and close-out remain
 
 ## Active plans
 
@@ -24,7 +23,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) | draft | dock text and notes panes bottom/left/right with the reader resizing to the remaining space; both open at once; splitters deferred |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | draft | notarized universal macOS release, Windows MSIX + Microsoft Store, one tag-driven release workflow; needs owner approval |
-| [E2E and built-app smoke testing](plans/2026-12-21-e2e-smoke-testing.md) | in-progress | launch smoke of the packaged binary plus gated WebDriver E2E on Linux (Windows is blocked on hosted runners); macOS stays manual |
 
 ## Unplanned / small
 
@@ -117,6 +115,9 @@ Pointers only — promote via [`prompts/backlog-to-plans.md`](prompts/backlog-to
 [`plans/deferred/`](plans/deferred/) when a real plan exists.
 
 - **Printed page-number extraction** — read the page numbers printed on the scans or PDFs and show them in brackets beside the app's page numbers (or under the scrubber), so navigation can use the book's own numbering. Needs OCR of the page margin plus a per-book mapping; later (owner request 2026-12-21).
+- **E2E mutation checks** — one deliberately broken labeled run should prove the launch canary and a scenario fail on a real defect → [E2E plan](plans/archive/completed/2026-12-21-e2e-smoke-testing.md)
+- **E2E stability gate and budget** — ten consecutive green Linux runs, and recorded warm and cold runtime → [E2E plan](plans/archive/completed/2026-12-21-e2e-smoke-testing.md)
+- **Windows E2E** — blocked on hosted runners: WebView2 there refuses msedgedriver's remote-debugging port. Needs a self-hosted interactive Windows runner, or the tauri-service embedded provider (which needs Tauri plugins in the app) → [E2E plan](plans/archive/completed/2026-12-21-e2e-smoke-testing.md)
 - **OCR language manager** — 14 bundled languages (37.8 MB), plus download or install more
   from Settings, per-book languages → [M2a plan](plans/2026-11-07-m2a-ocr-pipeline.md) follow-ups
 - **PaddleOCR spike** — score PaddleOCR mobile (ONNX) against Tesseract on the hard pages and

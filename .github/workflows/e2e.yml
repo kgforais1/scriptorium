@@ -1,5 +1,5 @@
-# e2e.yml - drives the built app through tauri-driver. Runs on demand, nightly, and on a PR
-# labeled `e2e`, never on every push. It calls the Bundle workflow, so the app under test is
+# e2e.yml - drives the built app through tauri-driver. Runs weekly, on demand, on a version
+# tag, and on a PR labeled `e2e`, never on every push. It calls the Bundle workflow, so the app under test is
 # the same build in the same run (no cross-run artifact matching). macOS is manual: there is
 # no tauri-driver support for it (see docs/ci-and-hooks.md).
 # Action refs are pinned to full commit SHAs; trailing comments keep Dependabot updates working.
@@ -9,8 +9,11 @@ name: E2E
 on:
   workflow_dispatch:
   schedule:
-    # Nightly, after the weekly Bundle drift check has had a chance to catch a bundler change.
-    - cron: "41 5 * * *"
+    # Weekly, a day after the Bundle drift check, so a bundler or runner change is fresh.
+    - cron: "41 5 * * 2"
+  push:
+    # A release tag is the last moment to smoke the shipped tree.
+    tags: ["v*"]
   pull_request:
     types: [labeled, synchronize]
 
@@ -89,7 +92,18 @@ jobs:
           # The installed binary, so the app finds its bundled sidecar and resources.
           SCRIPTORIUM_E2E_APP: /usr/bin/scriptorium
           LIBGL_ALWAYS_SOFTWARE: "1"
+          # Failure screenshots and error text land here for the upload step below.
+          SCRIPTORIUM_E2E_ARTIFACTS: tmp/e2e-failure
         run: xvfb-run -a -s "-screen 0 1280x900x24" pnpm e2e
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failure
+          path: tmp/e2e-failure
+          if-no-files-found: ignore
+          retention-days: 7
 
 # No Windows E2E job: on GitHub-hosted Windows runners WebView2 refuses to open the
 # remote-debugging port msedgedriver needs ("DevToolsActivePort file doesn't exist"), so no

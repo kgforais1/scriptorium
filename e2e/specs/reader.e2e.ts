@@ -1,6 +1,7 @@
-// The reader scenarios from plans/2026-12-21-e2e-smoke-testing.md, driven through the real
-// Tauri IPC on Linux and Windows. They assert DOM state, not screenshots. Order matters:
-// each scenario builds on the page or panel the previous one leaves.
+// The reader scenarios from
+// plans/archive/completed/2026-12-21-e2e-smoke-testing.md, driven through the real Tauri
+// IPC on Linux and Windows. They assert DOM state, not screenshots. Order matters: each
+// scenario builds on the page or panel the previous one leaves.
 
 import { $, $$, browser } from "@wdio/globals";
 // Loads WebdriverIO's type augmentation for the browser commands.
