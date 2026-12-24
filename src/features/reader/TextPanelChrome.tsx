@@ -33,7 +33,7 @@ export function usePanelFocus(
       panelRef.current?.contains(document.activeElement) ||
       document.activeElement === document.body
     ) {
-      document.querySelector<HTMLElement>('button[aria-haspopup="menu"]')?.focus();
+      document.querySelector<HTMLElement>("#reader-text-trigger")?.focus();
     }
   }, [closeRef, open, panelRef]);
 }

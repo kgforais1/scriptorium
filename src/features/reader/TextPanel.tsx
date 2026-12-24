@@ -1,5 +1,5 @@
 // policy:file-size allow=700 reason=text panel orchestration, reading panes, and mutation controls share one panel
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   CommandError,
   OcrPageStatus,
@@ -12,10 +12,11 @@ import {
   reviewedStatus,
   type OcrView,
 } from "../../lib/ocrStatus";
-import type { TextSettings } from "../../lib/settings";
+import type { PaneDock, TextSettings } from "../../lib/settings";
 import { validateEditor } from "../../lib/textEditor";
 import { pagesOfSpread } from "./engine";
 import type { PaneMode } from "./paneLayout";
+import { PaneDockControl } from "./PaneDockControl";
 import { TextEditor } from "./TextEditor";
 import {
   ComputedBoxes,
@@ -46,6 +47,12 @@ type Props = {
   onClose: () => void;
   /** Whether the pane takes layout space or overlays the stage. */
   mode?: PaneMode;
+  /** Which edge the pane is docked to. */
+  dock?: PaneDock;
+  /** Change the pane's dock edge. */
+  onDockChange?: (dock: PaneDock) => void;
+  /** Optional ref that receives the panel's close handler (cancels edits, then closes). */
+  closeRef?: { current: (() => void) | null };
 };
 
 function MutationNotice({
@@ -582,6 +589,9 @@ export function TextPanel({
   onSettingsChange,
   onClose,
   mode = "in-flow",
+  dock = "right",
+  onDockChange,
+  closeRef: closeHandlerRef,
 }: Readonly<Props>) {
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -617,6 +627,13 @@ export function TextPanel({
     actions.cancelEdit();
     onClose();
   };
+  useEffect(() => {
+    if (!closeHandlerRef) return;
+    closeHandlerRef.current = close;
+    return () => {
+      if (closeHandlerRef.current === close) closeHandlerRef.current = null;
+    };
+  });
   const tabId = activePage === null ? undefined : `reader-text-tab-${activePage}`;
 
   return (
@@ -631,6 +648,9 @@ export function TextPanel({
     >
       <div className="reader__panel-head">
         <h2 className="reader__kicker">Text</h2>
+        {onDockChange && (
+          <PaneDockControl pane="Text" dock={dock} onChange={onDockChange} />
+        )}
         <button
           ref={closeRef}
           type="button"

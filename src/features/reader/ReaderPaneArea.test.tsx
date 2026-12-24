@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PaneLayoutState } from "./paneLayout";
 import { ReaderPaneArea } from "./ReaderPaneArea";
+
+function StatefulPane() {
+  const [value, setValue] = useState(0);
+  return (
+    <button data-testid="stateful" type="button" onClick={() => setValue((v) => v + 1)}>
+      {value}
+    </button>
+  );
+}
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -181,5 +190,27 @@ describe("ReaderPaneArea", () => {
     expect(notesHost.dataset.mode).toBe("overlay");
     expect(Number.parseFloat(notesHost.style.top) + Number.parseFloat(notesHost.style.height)).toBe(360);
     expect(host("text").style.top).toBe("360px");
+  });
+
+  it("keeps pane state when its dock changes", () => {
+    const paint = (dock: "left" | "right") => (
+      <ReaderPaneArea
+        notes={{ open: false, dock: "right" }}
+        text={{ open: true, dock }}
+        viewportWidth={1200}
+        viewportHeight={800}
+        barReserve={120}
+        stage={<div />}
+        renderText={() => <StatefulPane />}
+        renderNotes={() => <span />}
+      />
+    );
+    act(() => root.render(paint("right")));
+    const button = () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="stateful"]')!;
+    act(() => button().click());
+    expect(button().textContent).toBe("1");
+    act(() => root.render(paint("left")));
+    expect(button().textContent).toBe("1");
   });
 });

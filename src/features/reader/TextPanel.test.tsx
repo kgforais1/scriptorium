@@ -541,9 +541,9 @@ describe("TextPanel refresh", () => {
 });
 
 describe("TextPanel focus", () => {
-  it("focuses the close button on open and returns focus to the Text menu button on close", async () => {
+  it("focuses the close button on open and returns focus to the Text trigger on close", async () => {
     const menuButton = document.createElement("button");
-    menuButton.setAttribute("aria-haspopup", "menu");
+    menuButton.id = "reader-text-trigger";
     document.body.append(menuButton);
     menuButton.focus();
     mount({ open: false });

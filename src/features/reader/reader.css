@@ -525,6 +525,8 @@
   pointer-events: none;
 }
 
+/* Closed overlay panes slide fully off screen: 30px clears the side gutter/radius, and the
+   bottom slide also clears the bar reserve so no strip stays painted over the bar. */
 .reader__pane-host--left .reader__panel[data-mode="overlay"][data-open="false"] {
   transform: translateX(calc(-100% - 30px));
 }
@@ -534,14 +536,45 @@
 }
 
 .reader__pane-host--bottom .reader__panel[data-mode="overlay"][data-open="false"] {
-  transform: translateY(calc(100% + 30px));
+  transform: translateY(calc(100% + var(--reader-bar-reserve, 120px) + 30px));
 }
 
 .reader__panel-head {
   display: flex;
   align-items: center;
+  gap: 4px;
   justify-content: space-between;
   padding: 10px 10px 0 24px;
+}
+
+.reader__dock-control {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  margin-left: auto;
+  margin-right: 4px;
+}
+
+.reader__dock-button {
+  min-height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--sk-radius-control);
+  background: transparent;
+  color: var(--sk-color-ink-muted);
+  font: 500 10.5px/1 var(--sk-font-sans);
+  cursor: pointer;
+}
+
+.reader__dock-button:hover,
+.reader__dock-button[aria-pressed="true"] {
+  background: var(--sk-color-hairline);
+  color: var(--sk-color-ink);
+}
+
+.reader__dock-button:focus-visible {
+  outline: 2px solid var(--sk-color-focus-ring);
+  outline-offset: 1px;
 }
 
 .reader__kicker {
@@ -591,6 +624,10 @@
   .reader__button,
   .reader__panel {
     transition: none;
+  }
+
+  .reader__panel[data-mode="overlay"][data-open="false"] {
+    display: none;
   }
 }
 

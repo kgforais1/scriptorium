@@ -99,6 +99,10 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
     controllerRef.current?.goTo(spreadOfPage(page));
   }, [controllerRef, status]);
   const search = useSearch(book.root, jumpToPage);
+  const textCloseRef = useRef<(() => void) | null>(null);
+  const requestCloseText = useCallback(() => {
+    textCloseRef.current?.();
+  }, []);
   const {
     notesOpen,
     notesDock,
@@ -111,8 +115,10 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
     closePanels,
     showText,
     toggleNotes,
+    setNotesDock,
+    setTextDock,
     updateTextSettings,
-  } = useReaderPanels(book.root, book.id, search);
+  } = useReaderPanels(book.root, book.id, search, requestCloseText);
 
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? 1024 : window.innerWidth,
@@ -184,7 +190,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
             />
           </>
         }
-        renderText={({ mode }) => (
+        renderText={({ mode, dock }) => (
           <TextPanel
             open={textOpen}
             root={book.root}
@@ -195,10 +201,19 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
             onSettingsChange={updateTextSettings}
             onClose={hideText}
             mode={mode}
+            dock={dock}
+            onDockChange={setTextDock}
+            closeRef={textCloseRef}
           />
         )}
-        renderNotes={({ mode }) => (
-          <NotesPanel open={notesOpen} onClose={closeNotes} mode={mode} />
+        renderNotes={({ mode, dock }) => (
+          <NotesPanel
+            open={notesOpen}
+            onClose={closeNotes}
+            mode={mode}
+            dock={dock}
+            onDockChange={setNotesDock}
+          />
         )}
       />
       <ReaderHeader

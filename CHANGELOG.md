@@ -10,6 +10,7 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The text and notes panels can dock to the left, right, or bottom of the reader, and both can stay open at once (Text above Notes when they share an edge). The book canvas resizes to the remaining space, a narrow window lets the panel float over the book instead of squeezing it, and each panel header has **Left**, **Bottom**, and **Right** dock buttons. Open state and dock positions are remembered per book. Open panels no longer cover the header controls, and the page no longer draws beneath the header and bottom bar ([plan](plans/archive/completed/2026-12-18-dockable-reader-panes.md)).
 - A text panel beside the book (**Text → Show text**) shows published text and an **Original OCR** view with per-word confidence. Optional, per-book **Highlight uncertain words** starts at confidence 0.9313, shows flagged counts and percentages, marks words with colour and underline, and re-renders stored confidence without running OCR.
 - You can correct text in the panel (edit, split, merge, add, remove, duplicate, reorder words and line breaks), import a UTF-8 `.txt` up to 1 MiB, restore from bounded history, mark pages reviewed, skip or allow OCR, and repair malformed page files with a backup and receipt. Corrections never overwrite the OCR layer.
 - The app bundle now includes the Tesseract OCR sidecar and its English language data.

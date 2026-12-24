@@ -1,6 +1,6 @@
 # Getting started with Scriptorium
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-24
 
 Scriptorium turns a folder of scanned pages into a virtual book. You open the book on a
 wooden desk and turn its pages like a real one. This guide is for curators who make books and
@@ -100,7 +100,10 @@ With a touch screen:
 
 In the bottom bar, **Previous page** and **Next page** turn the book. The **Go to page**
 scrubber jumps to any page. The numbers beside it show the pages you will land on. **Notes**
-opens a panel beside the book. Books have no notes yet.
+opens a panel beside the book. Books have no notes yet. The panel docks on the right by default;
+the **Left**, **Bottom**, and **Right** buttons in its header move it to another edge, and the
+book resizes to fit the remaining space. On a narrow window the panel floats over the book
+instead of squeezing it. The open state and dock position are remembered per book.
 
 If your computer is set to reduce motion, the book fades from one spread to the next. It does
 not curl the page.
@@ -141,10 +144,15 @@ wrote, so it cannot show a missing one. Compare the page with its scan when the 
 
 ## View and review the text
 
-Choose **Show text** from the **Text** menu to open a panel beside the book. The panel shows the
-pages of the current spread as tabs. **Published** shows the text a reader would see: your
-corrected text when one exists, otherwise the original OCR text, otherwise text from a PDF. PDF
-text is view-only; you can still type a new transcription or import one.
+Choose **Show text** from the **Text** menu to open a panel beside the book. The panel docks on
+the right by default; the **Left**, **Bottom**, and **Right** buttons in its header move it to
+another edge, and the book resizes to fit the remaining space. The text and notes panels can be
+open at the same time. When they share an edge they stack with **Text** above **Notes**; on a
+narrow window a panel floats over the book instead of squeezing it. Open state and dock positions
+are remembered per book. The panel shows the pages of the current spread as tabs. **Published**
+shows the text a reader would see: your corrected text when one exists, otherwise the original
+OCR text, otherwise text from a PDF. PDF text is view-only; you can still type a new transcription
+or import one.
 
 **Original OCR** shows the words the engine wrote, with their stored confidence. Highlighting is
 off by default and is set per book (per package folder). Turn on **Highlight uncertain words** to
