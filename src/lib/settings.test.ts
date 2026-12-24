@@ -204,6 +204,29 @@ describe("reader layout settings", () => {
     expect(store.data.get(layoutSettingsKey("/r", "b"))).toBe(JSON.stringify(layout));
   });
 
+  it("heals parseable-but-invalid layouts and migrates legacy open for non-objects", () => {
+    const store = memoryStorage();
+    saveTextSettings("/r", "b", { ...DEFAULT_TEXT_SETTINGS, open: true }, store);
+    store.setItem(layoutSettingsKey("/r", "b"), "null");
+    expect(loadReaderLayoutSettings("/r", "b", store)).toEqual({
+      notes: { open: false, dock: "right" },
+      text: { open: true, dock: "right" },
+    });
+    expect(JSON.parse(store.data.get(layoutSettingsKey("/r", "b")) ?? "null")).toEqual({
+      notes: { open: false, dock: "right" },
+      text: { open: true, dock: "right" },
+    });
+    store.setItem(layoutSettingsKey("/r", "b"), JSON.stringify({ notes: { open: true, dock: "top" } }));
+    expect(loadReaderLayoutSettings("/r", "b", store)).toEqual({
+      notes: { open: true, dock: "right" },
+      text: { open: false, dock: "right" },
+    });
+    expect(JSON.parse(store.data.get(layoutSettingsKey("/r", "b")) ?? "null")).toEqual({
+      notes: { open: true, dock: "right" },
+      text: { open: false, dock: "right" },
+    });
+  });
+
   it("ignores storage failures when loading or saving layout", () => {
     const brokenRead = {
       getItem: () => {

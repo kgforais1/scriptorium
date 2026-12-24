@@ -239,10 +239,18 @@ export function loadReaderLayoutSettings(
     return sanitizeLayout(null);
   }
   if (raw !== null) {
+    let parsed: unknown = null;
     try {
-      return sanitizeLayout(JSON.parse(raw));
+      parsed = JSON.parse(raw);
     } catch {
       // A corrupt layout value is treated like a missing one so it is rewritten below.
+    }
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      const layout = sanitizeLayout(parsed);
+      if (JSON.stringify(layout) !== JSON.stringify(parsed)) {
+        writeLayout(store, root, bookId, layout);
+      }
+      return layout;
     }
   }
   const legacy = readTextSettingsFromStore(
