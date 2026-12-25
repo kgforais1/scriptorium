@@ -4,8 +4,10 @@ import type { BookView } from "../../lib/bookTypes";
 import { parseScene, pagesOfSpread, spreadCount, spreadOfPage, type EngineChange, type Scene } from "./engine";
 import { canvasLabel, pageIndicator, pageLabel, pageRange } from "./labels";
 import { NotesPanel } from "./NotesPanel";
+import { barReserveFor } from "./paneLayout";
 import { ReaderBar } from "./ReaderBar";
 import { ReaderHeader } from "./ReaderHeader";
+import { ReaderPaneArea } from "./ReaderPaneArea";
 import { ReaderStatus } from "./ReaderStatus";
 import { TextLayer } from "./TextLayer";
 import { TextPanel } from "./TextPanel";
@@ -97,17 +99,49 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
     controllerRef.current?.goTo(spreadOfPage(page));
   }, [controllerRef, status]);
   const search = useSearch(book.root, jumpToPage);
+  const textCloseRef = useRef<(() => void) | null>(null);
+  const leaveRef = useRef<((leave: () => void) => void) | null>(null);
+  const closeBook = () => {
+    const leave = () => void session.close();
+    if (leaveRef.current) leaveRef.current(leave);
+    else leave();
+  };
+  const requestCloseText = useCallback(() => {
+    if (!textCloseRef.current) return false;
+    textCloseRef.current();
+    return true;
+  }, []);
   const {
     notesOpen,
+    notesDock,
+    textOpen,
+    textDock,
     textSettings,
     anyOpen,
     closeNotes,
-    closeText,
+    hideText,
     closePanels,
     showText,
     toggleNotes,
+    setNotesDock,
+    setTextDock,
+    paneSizes,
+    setPaneSizes,
     updateTextSettings,
-  } = useReaderPanels(book.root, book.id, search);
+  } = useReaderPanels(book.root, book.id, search, requestCloseText);
+
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window === "undefined" ? 1024 : window.innerWidth,
+    height: typeof window === "undefined" ? 768 : window.innerHeight,
+  }));
+  useEffect(() => {
+    const onResize = () =>
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const [barHeight, setBarHeight] = useState(0);
 
   const spreads = change?.spreads ?? spreadCount(pageCount);
   const settled = settledSpread(change, openedSpread);
@@ -130,28 +164,71 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
       data-turning={turning}
       data-scrubbing={scrub !== null}
       data-notes={notesOpen}
-      data-text={textSettings.open}
+      data-text={textOpen}
     >
-      {pageCount > 0 && status !== "error" && (
-        <canvas
-          ref={canvasRef}
-          className="reader__canvas"
-          data-ready={ready}
-          tabIndex={0}
-          aria-label={canvasLabel(settled, pageCount)}
-        />
-      )}
-      <TextLayer
-        book={book}
-        canvasRef={canvasRef}
-        geometry={geometry}
-        pages={pagesOfSpread(settled, pageCount)}
-        ready={ready}
-        turning={turning}
-        selectText={textSettings.selectText}
-        marks={search.marks}
+      <ReaderPaneArea
+        notes={{ open: notesOpen, dock: notesDock }}
+        text={{ open: textOpen, dock: textDock }}
+        viewportWidth={viewport.width}
+        viewportHeight={viewport.height}
+        barReserve={barReserveFor(barHeight)}
+        sizes={paneSizes}
+        onSizesChange={setPaneSizes}
+        stage={
+          <>
+            {pageCount > 0 && status !== "error" && (
+              <canvas
+                ref={canvasRef}
+                className="reader__canvas"
+                data-ready={ready}
+                tabIndex={0}
+                aria-label={canvasLabel(settled, pageCount)}
+              />
+            )}
+            <TextLayer
+              book={book}
+              canvasRef={canvasRef}
+              geometry={geometry}
+              pages={pagesOfSpread(settled, pageCount)}
+              ready={ready}
+              turning={turning}
+              selectText={textSettings.selectText}
+              marks={search.marks}
+            />
+            <ReaderStatus
+              empty={pageCount === 0}
+              loading={status === "loading"}
+              error={status === "error" ? error : null}
+            />
+          </>
+        }
+        renderText={({ mode, dock }) => (
+          <TextPanel
+            open={textOpen}
+            root={book.root}
+            spread={shown}
+            pageCount={pageCount}
+            ocr={ocr.view}
+            settings={textSettings}
+            onSettingsChange={updateTextSettings}
+            onClose={hideText}
+            mode={mode}
+            dock={dock}
+            onDockChange={setTextDock}
+            closeRef={textCloseRef}
+            leaveRef={leaveRef}
+          />
+        )}
+        renderNotes={({ mode, dock }) => (
+          <NotesPanel
+            open={notesOpen}
+            onClose={closeNotes}
+            mode={mode}
+            dock={dock}
+            onDockChange={setNotesDock}
+          />
+        )}
       />
-      <ReaderStatus empty={pageCount === 0} loading={status === "loading"} error={status === "error" ? error : null} />
       <ReaderHeader
         title={book.title}
         indicator={indicator}
@@ -159,7 +236,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
         labelForPage={labelForPage}
         pageCount={pageCount}
         closing={session.closing}
-        onClose={() => void session.close()}
+        onClose={closeBook}
         ocr={ocr.view}
         ocrError={ocr.error}
         selectText={textSettings.selectText}
@@ -172,6 +249,7 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
         onResume={ocr.resume}
       />
       <ReaderBar
+        onBarHeight={setBarHeight}
         spread={shown}
         spreads={spreads}
         rangeLabel={pageRange(shown, pageCount)}
@@ -188,17 +266,6 @@ export function Reader({ book, onClose, scene }: Readonly<Props>) {
           controllerRef.current?.goTo(s);
         }}
         onToggleNotes={toggleNotes}
-      />
-      <NotesPanel open={notesOpen} onClose={closeNotes} />
-      <TextPanel
-        open={textSettings.open}
-        root={book.root}
-        spread={shown}
-        pageCount={pageCount}
-        ocr={ocr.view}
-        settings={textSettings}
-        onSettingsChange={updateTextSettings}
-        onClose={closeText}
       />
     </div>
   );

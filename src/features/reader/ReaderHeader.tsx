@@ -215,6 +215,7 @@ export function ReaderHeader({
       <div className="reader__ocr">
         <button
           ref={buttonRef}
+          id="reader-text-trigger"
           type="button"
           className="reader__button reader__button--text"
           aria-haspopup="menu"

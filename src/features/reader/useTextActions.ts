@@ -26,6 +26,10 @@ export interface TextActionsHandle {
   draft: EditorDraft | null;
   /** Whether the draft differs from the pristine text. */
   dirty: boolean;
+  /** The page with unsaved changes, on screen or not, or null when there are none. */
+  unsavedPage: number | null;
+  /** How many drafts were saved, so a waiting close can tell a save from other ways to end one. */
+  saves: number;
   /** Whether a mutation is in flight. */
   pending: boolean;
   /** The last mutation error, or null. */
@@ -59,6 +63,10 @@ interface Session {
   draft: EditorDraft;
 }
 
+function isDirty(draft: EditorDraft): boolean {
+  return signatureOf(draft.lines) !== draft.initial;
+}
+
 /**
  * Coordinates the text panel's mutations, edit session, and conflict recovery.
  *
@@ -76,6 +84,7 @@ export function useTextActions(params: {
 }): TextActionsHandle {
   const { root, page, view, busy, skipped, refresh, replace } = params;
   const [session, setSession] = useState<Session | null>(null);
+  const [saves, setSaves] = useState(0);
   // The live session, so a flow that awaits (the file picker) sees edits made while it ran
   // rather than the draft that was current when it started.
   const sessionRef = useRef<Session | null>(session);
@@ -91,6 +100,11 @@ export function useTextActions(params: {
     sessionRef.current = next;
     setSession(next);
   }, []);
+
+  // Ends this page's edit session. A draft left on another page by a page turn stays.
+  const endSession = useCallback(() => {
+    if (sessionRef.current?.page === page) updateDraft(null);
+  }, [page, updateDraft]);
 
   const startEdit = useCallback(() => {
     if (guard || view === null || page === null) return;
@@ -130,9 +144,10 @@ export function useTextActions(params: {
     );
     if (next !== null) {
       replace(next);
-      updateDraft(null);
+      endSession();
+      setSaves((count) => count + 1);
     }
-  }, [draft, guard, page, replace, root, run, updateDraft]);
+  }, [draft, endSession, guard, page, replace, root, run]);
 
   const importFile = useCallback(async () => {
     if (guard || view === null || page === null) return;
@@ -162,9 +177,9 @@ export function useTextActions(params: {
     );
     if (next !== null) {
       replace(next);
-      updateDraft(null);
+      endSession();
     }
-  }, [draft, fail, guard, page, replace, root, run, updateDraft, view]);
+  }, [draft, endSession, fail, guard, page, replace, root, run, view]);
 
   const toggleReviewed = useCallback(async () => {
     if (guard || view === null || page === null) return;
@@ -204,10 +219,10 @@ export function useTextActions(params: {
       );
       if (next !== null) {
         replace(next);
-        updateDraft(null);
+        endSession();
       }
     },
-    [draft, guard, page, replace, root, run, updateDraft, view],
+    [draft, endSession, guard, page, replace, root, run, view],
   );
 
   const repair = useCallback(async () => {
@@ -218,21 +233,23 @@ export function useTextActions(params: {
     );
     if (next !== null) {
       replace(next);
-      updateDraft(null);
+      endSession();
     }
-  }, [guard, page, replace, root, run, updateDraft, view]);
+  }, [endSession, guard, page, replace, root, run, view]);
 
   const reload = useCallback(() => {
     clearError();
     forget();
-    updateDraft(null);
+    endSession();
     refresh();
-  }, [clearError, forget, refresh, updateDraft]);
+  }, [clearError, endSession, forget, refresh]);
 
   return {
     editing,
     draft,
-    dirty: draft !== null && signatureOf(draft.lines) !== draft.initial,
+    dirty: draft !== null && isDirty(draft),
+    unsavedPage: session !== null && isDirty(session.draft) ? session.page : null,
+    saves,
     pending: mutations.pending,
     error: mutations.error,
     conflict: mutations.conflict,

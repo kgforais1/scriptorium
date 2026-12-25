@@ -1,0 +1,89 @@
+/* Pane dividers: a wide invisible hit area with a thin line that shows on hover, focus, and drag.
+   They sit above both docked and floating panes, and below the header and bar. */
+.reader__resize {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: linear-gradient(var(--sk-color-ink-muted), var(--sk-color-ink-muted)) center / 3px
+    36px no-repeat;
+  opacity: 0.45;
+  touch-action: none;
+  transition: opacity var(--sk-motion-fade) var(--sk-motion-ease);
+}
+
+.reader__resize::-webkit-slider-thumb {
+  width: 0;
+  height: 0;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.reader__resize[data-axis="x"] {
+  cursor: col-resize;
+}
+
+.reader__resize[data-axis="y"] {
+  background-size: 36px 3px;
+  cursor: row-resize;
+}
+
+.reader__resize:hover,
+.reader__resize:focus-visible,
+.reader__resize[data-dragging="true"] {
+  background-image: linear-gradient(var(--sk-color-accent), var(--sk-color-accent));
+  opacity: 1;
+}
+
+.reader__resize:focus-visible {
+  outline: 2px solid var(--sk-color-focus-ring);
+  outline-offset: -2px;
+}
+
+/* The unsaved-changes question stays above the panel's scrolling content. */
+.reader__repair.reader__discard {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 8px 18px 0;
+  overflow-y: auto;
+}
+
+.reader__discard p {
+  margin: 0;
+}
+
+/* In a very short pane the question takes the header's place, so its buttons stay in view. */
+.reader__pane-host {
+  container-type: size;
+}
+
+@container (max-height: 180px) {
+  .reader__panel:has(.reader__discard) .reader__panel-head {
+    display: none;
+  }
+
+  .reader__repair.reader__discard {
+    flex: none;
+    flex-flow: row wrap;
+    align-items: center;
+    box-sizing: border-box;
+    max-height: calc(100% - 4px);
+    margin: 4px 4px 0;
+    padding: 4px 8px;
+  }
+
+  .reader__discard .reader__text-action {
+    min-height: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader__resize {
+    transition: none;
+  }
+}

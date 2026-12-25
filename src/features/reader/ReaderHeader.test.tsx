@@ -265,4 +265,9 @@ describe("ReaderHeader OCR menu", () => {
     expect(handlers.resume).toHaveBeenCalledTimes(1);
     expect(resumeButton.getAttribute("aria-expanded")).toBe("false");
   });
+
+  it("gives the Text trigger a stable id for focus return", () => {
+    mount(base);
+    expect(textButton().id).toBe("reader-text-trigger");
+  });
 });

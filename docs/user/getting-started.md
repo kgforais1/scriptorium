@@ -1,6 +1,6 @@
 # Getting started with Scriptorium
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-24
 
 Scriptorium turns a folder of scanned pages into a virtual book. You open the book on a
 wooden desk and turn its pages like a real one. This guide is for curators who make books and
@@ -100,7 +100,11 @@ With a touch screen:
 
 In the bottom bar, **Previous page** and **Next page** turn the book. The **Go to page**
 scrubber jumps to any page. The numbers beside it show the pages you will land on. **Notes**
-opens a panel beside the book. Books have no notes yet.
+opens a panel beside the book. Books have no notes yet. The panel docks on the right by default;
+the **Left**, **Bottom**, and **Right** buttons in its header move it to another edge, and the
+book resizes to fit the remaining space. On a narrow window the panel floats over the book
+instead of squeezing it. Drag the divider at a panel's edge to resize it; see [Resize the panels](#resize-the-panels).
+The open state, dock position, and size are remembered per book.
 
 If your computer is set to reduce motion, the book fades from one spread to the next. It does
 not curl the page.
@@ -141,10 +145,16 @@ wrote, so it cannot show a missing one. Compare the page with its scan when the 
 
 ## View and review the text
 
-Choose **Show text** from the **Text** menu to open a panel beside the book. The panel shows the
-pages of the current spread as tabs. **Published** shows the text a reader would see: your
-corrected text when one exists, otherwise the original OCR text, otherwise text from a PDF. PDF
-text is view-only; you can still type a new transcription or import one.
+Choose **Show text** from the **Text** menu to open a panel beside the book. The panel docks on
+the right by default; the **Left**, **Bottom**, and **Right** buttons in its header move it to
+another edge, and the book resizes to fit the remaining space. The text and notes panels can be
+open at the same time. When they share the left or right edge they stack with **Text** above
+**Notes**. On the bottom edge they sit side by side, or stack when the window is narrow. In a
+narrow window a panel floats over the book instead of squeezing it. Open state, dock positions,
+and sizes are remembered per book. The panel shows the pages of the current spread as tabs. **Published**
+shows the text a reader would see: your corrected text when one exists, otherwise the original
+OCR text, otherwise text from a PDF. PDF text is view-only; you can still type a new transcription
+or import one.
 
 **Original OCR** shows the words the engine wrote, with their stored confidence. Highlighting is
 off by default and is set per book (per package folder). Turn on **Highlight uncertain words** to
@@ -155,6 +165,15 @@ label as well as its colour. Moving the slider re-renders the stored confidence;
 recognition again. The panel is read-only while recognition is running and updates when a page
 finishes, when you change text in this window, or when another window changes the book.
 
+### Resize the panels
+
+Drag the divider between a panel and the book to make the panel wider, narrower, taller, or
+shorter. When the two panels share an edge, a second divider between them sets how much room each
+one gets. Double-click a divider to go back to the default size. With the keyboard, press Tab to
+reach a divider, then use the arrow keys, or Home and End for the smallest and largest size. A
+docked panel stops growing when the book reaches its minimum size. If panels are docked on both
+sides, making one wider can make the other narrower.
+
 ### Edit or import text
 
 Choose **Edit** to work on the page's words and lines. **Split** divides a word in two and
@@ -162,6 +181,8 @@ divides its source box; **Merge** joins a word with the next one. You can also d
 (a duplicate starts with no source box), remove it, move it left or right, add words, and add or
 remove line breaks and paragraph breaks. **Save** computes word boxes from the words' source
 positions; imported or brand-new words have no box. **Cancel** leaves the original text alone.
+If you close the panel or the book, press Escape, or switch pages in the panel with unsaved
+changes, the app asks before it discards them.
 
 **Import text…** reads a UTF-8 `.txt` file up to 1 MiB and saves it as a new transcription with
 no word boxes. Blank lines become paragraph breaks. A page whose file is damaged must be repaired

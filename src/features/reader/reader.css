@@ -3,12 +3,48 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* Clip also blocks scripted and focus scrolling, which would shift the whole reader. */
+  overflow: clip;
   background: var(--sk-color-background);
   color: var(--sk-color-ink);
   font: 400 13px/1.4 var(--sk-font-sans);
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Reader body: the reading stage plus dock slots. Fixed header/bar clear it via safe-area insets. */
+.reader__body {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--reader-left-width, 0px) minmax(0, 1fr) var(--reader-right-width, 0px);
+  grid-template-rows: minmax(0, 1fr) var(--reader-bottom-track, 0px);
+  grid-template-areas:
+    "left stage right"
+    "left bottom right";
+  padding: 64px 14px var(--reader-bar-reserve, 120px);
+}
+
+.reader__stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Stable pane hosts: absolutely placed around the stage; overlay hosts stay below header/bar
+   stacking contexts so header menus and search results remain on top. */
+.reader__pane-host {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.reader__pane-host[data-mode="overlay"] {
+  z-index: 4;
 }
 
 /* The canvas blocks browser pan and pinch so the engine gets every pointer event. */
@@ -18,6 +54,8 @@
   width: 100%;
   height: 100%;
   display: block;
+  /* The scene is redrawn just after a resize; until then keep the book's shape. */
+  object-fit: contain;
   opacity: 0;
   touch-action: none;
   transition: opacity var(--sk-motion-panel) var(--sk-motion-ease);
@@ -129,6 +167,14 @@
 
 .reader__header > * {
   pointer-events: auto;
+}
+
+/* In a phone-width window the full spacing would push Close book past the edge. */
+@media (max-width: 480px) {
+  .reader__header {
+    gap: 4px;
+    padding: 0 6px 0 14px;
+  }
 }
 
 .reader__title {
@@ -457,18 +503,19 @@
   color: var(--sk-color-error);
 }
 
-/* Notes panel: an empty shell. Closed, it sits off screen. */
+/* Panels: docked panes fill their slot; closed in-flow panes take no space. Overlay panes slide
+   in from their edge and stop above any bottom dock. */
 .reader__panel {
-  position: fixed;
-  top: 14px;
-  right: 14px;
-  bottom: 14px;
-  z-index: 6;
+  position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  width: min(384px, calc(100vw - 28px));
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
+  pointer-events: auto;
   border-radius: var(--sk-radius-panel);
   background: var(--sk-color-panel);
   backdrop-filter: blur(var(--sk-blur-panel)) saturate(var(--sk-saturate-panel));
@@ -476,19 +523,78 @@
   box-shadow:
     inset 0 0 0 1px var(--sk-color-hairline),
     0 26px 64px var(--sk-color-shadow);
-  transform: translateX(calc(100% + 30px));
+  transform: none;
   transition: transform var(--sk-motion-panel) var(--sk-motion-ease);
 }
 
-.reader__panel[data-open="true"] {
-  transform: none;
+.reader__panel[data-mode="in-flow"][data-open="false"] {
+  display: none;
+}
+
+.reader__panel[data-mode="overlay"][data-open="false"] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: none;
+}
+
+/* Closed overlay panes slide fully off screen: 30px clears the side gutter/radius, and the
+   bottom slide also clears the bar reserve so no strip stays painted over the bar. */
+.reader__pane-host--left .reader__panel[data-mode="overlay"][data-open="false"] {
+  transform: translateX(calc(-100% - 30px));
+}
+
+.reader__pane-host--right .reader__panel[data-mode="overlay"][data-open="false"] {
+  transform: translateX(calc(100% + 30px));
+}
+
+.reader__pane-host--bottom .reader__panel[data-mode="overlay"][data-open="false"] {
+  /* Use the full bottom slot height: a stacked pane is only half as tall as its slot, so
+     translating by its own height would leave the lower pane visible over the bar reserve. */
+  transform: translateY(
+    calc(var(--reader-bottom-height, 0px) + var(--reader-bar-reserve, 120px) + 30px)
+  );
 }
 
 .reader__panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 4px;
   justify-content: space-between;
-  padding: 10px 10px 0 24px;
+  padding: 10px 8px 0 12px;
+}
+
+.reader__dock-control {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+.reader__dock-button {
+  min-height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--sk-radius-control);
+  background: transparent;
+  color: var(--sk-color-ink-muted);
+  font: 500 10.5px/1 var(--sk-font-sans);
+  cursor: pointer;
+}
+
+.reader__dock-button:hover,
+.reader__dock-button[aria-pressed="true"] {
+  background: var(--sk-color-hairline);
+  color: var(--sk-color-ink);
+}
+
+.reader__dock-button:focus-visible {
+  outline: 2px solid var(--sk-color-focus-ring);
+  outline-offset: 1px;
 }
 
 .reader__kicker {
@@ -538,6 +644,10 @@
   .reader__button,
   .reader__panel {
     transition: none;
+  }
+
+  .reader__panel[data-mode="overlay"][data-open="false"] {
+    display: none;
   }
 }
 
@@ -613,16 +723,13 @@
 }
 
 /* Text panel: read-only review surface with page tabs, OCR confidence highlighting, and busy state. */
-.reader__panel--text {
-  width: min(460px, calc(100vw - 28px));
-}
-
 .reader__text-panel {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  overflow-y: auto;
   padding: 8px 18px 18px;
 }
 
@@ -685,7 +792,7 @@
   flex: 1;
   flex-direction: column;
   gap: 10px;
-  min-height: 0;
+  min-height: 120px;
   overflow: auto;
   padding-top: 2px;
   user-select: text;

@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-21
+Last reviewed: 2026-12-24
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -9,7 +9,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 
 - [M1 follow-ups](plans/2026-11-02-m1-followups.md) — manual/platform checks after 0.2.0
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
-- [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) — dock either pane bottom/left/right with the reader resizing; both open at once (draft; splitters deferred)
 - [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
 
 ## Active plans
@@ -20,7 +19,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M1 follow-ups](plans/2026-11-02-m1-followups.md) | in-progress | Manual/platform remainder after 0.2.0 |
 | [M1.5 PDF import](plans/2026-11-07-m15-pdf-import.md) | in-progress | pdfium rasteriser, PDF originals, plain text under `ocr/` |
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
-| [Dockable reader panes (text and notes)](plans/2026-12-18-dockable-reader-panes.md) | draft | dock text and notes panes bottom/left/right with the reader resizing to the remaining space; both open at once; splitters deferred |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | draft | notarized universal macOS release, Windows MSIX + Microsoft Store, one tag-driven release workflow; needs owner approval |
 
@@ -114,6 +112,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 Pointers only — promote via [`prompts/backlog-to-plans.md`](prompts/backlog-to-plans.md) or move to
 [`plans/deferred/`](plans/deferred/) when a real plan exists.
 
+- **Dockable panes manual + E2E walk** — owner dev-build walk (dock sides, both open, narrow/overlay fallback, keyboard/focus, reduced motion) and an `e2e`-labeled Linux E2E run from the [dockable panes plan](plans/archive/completed/2026-12-18-dockable-reader-panes.md)
 - **Printed page-number extraction** — read the page numbers printed on the scans or PDFs and show them in brackets beside the app's page numbers (or under the scrubber), so navigation can use the book's own numbering. Needs OCR of the page margin plus a per-book mapping; later (owner request 2026-12-21).
 - **E2E mutation checks** — one deliberately broken labeled run should prove the launch canary and a scenario fail on a real defect → [E2E plan](plans/archive/completed/2026-12-21-e2e-smoke-testing.md)
 - **E2E stability gate and budget** — ten consecutive green Linux runs, and recorded warm and cold runtime → [E2E plan](plans/archive/completed/2026-12-21-e2e-smoke-testing.md)

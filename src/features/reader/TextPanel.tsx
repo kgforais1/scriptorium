@@ -1,5 +1,5 @@
 // policy:file-size allow=700 reason=text panel orchestration, reading panes, and mutation controls share one panel
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   CommandError,
   OcrPageStatus,
@@ -12,9 +12,11 @@ import {
   reviewedStatus,
   type OcrView,
 } from "../../lib/ocrStatus";
-import type { TextSettings } from "../../lib/settings";
+import type { PaneDock, TextSettings } from "../../lib/settings";
 import { validateEditor } from "../../lib/textEditor";
 import { pagesOfSpread } from "./engine";
+import type { PaneMode } from "./paneLayout";
+import { PaneDockControl } from "./PaneDockControl";
 import { TextEditor } from "./TextEditor";
 import {
   ComputedBoxes,
@@ -22,6 +24,14 @@ import {
   TextReadingBody,
   ViewSwitch,
 } from "./TextReading";
+import { CloseIcon, usePanelFocus } from "./TextPanelChrome";
+import {
+  DiscardPrompt,
+  MutationNotice,
+  RepairPrompt,
+  useDiscardGuard,
+  type DiscardAction,
+} from "./TextPanelPrompts";
 import { usePageText } from "./usePageText";
 import { useTextActions, type TextActionsHandle } from "./useTextActions";
 
@@ -39,104 +49,20 @@ type Props = {
   /** Persisted per-package text settings. */
   settings: TextSettings;
   /** Update and persist a subset of the text settings. */
-  onSettingsChange: (patch: Partial<TextSettings>) => void;
+  onSettingsChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
   /** Close the panel. */
   onClose: () => void;
+  /** Whether the pane takes layout space or overlays the stage. */
+  mode?: PaneMode;
+  /** Which edge the pane is docked to. */
+  dock?: PaneDock;
+  /** Change the pane's dock edge. */
+  onDockChange?: (dock: PaneDock) => void;
+  /** Optional ref that receives the panel's Escape handler (asks first when edits are unsaved). */
+  closeRef?: { current: (() => void) | null };
+  /** Optional ref that receives a gate for leaving the book: it asks first when edits are unsaved. */
+  leaveRef?: { current: ((leave: () => void) => void) | null };
 };
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="reader__icon">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
-
-function usePanelFocus(
-  open: boolean,
-  panelRef: RefObject<HTMLElement | null>,
-  closeRef: RefObject<HTMLButtonElement | null>,
-) {
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    if (open === wasOpen.current) return;
-    wasOpen.current = open;
-    if (open) {
-      closeRef.current?.focus();
-      return;
-    }
-    if (
-      panelRef.current?.contains(document.activeElement) ||
-      document.activeElement === document.body
-    ) {
-      document.querySelector<HTMLElement>('button[aria-haspopup="menu"]')?.focus();
-    }
-  }, [closeRef, open, panelRef]);
-}
-
-function MutationNotice({
-  error,
-  conflict,
-  editing,
-  onReload,
-  onDiscard,
-}: Readonly<{
-  error: CommandError | null;
-  conflict: boolean;
-  editing: boolean;
-  onReload: () => void;
-  onDiscard: () => void;
-}>) {
-  if (error === null) {
-    return null;
-  }
-  return (
-    <div className="reader__text-error" role="alert">
-      <p>{error.message}</p>
-      {conflict && (
-        <div className="reader__text-error-actions">
-          <button type="button" className="reader__text-action" onClick={onReload}>
-            Reload text
-          </button>
-          {editing && (
-            <button type="button" className="reader__text-action" onClick={onDiscard}>
-              Discard changes
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function RepairPrompt({
-  disabled,
-  onConfirm,
-  onCancel,
-}: Readonly<{ disabled: boolean; onConfirm: () => void; onCancel: () => void }>) {
-  return (
-    <fieldset className="reader__repair">
-      <legend className="reader__kicker">Confirm repair</legend>
-      <p className="reader__text-muted">
-        Repair this page file? The raw file is copied to ocr/repair-backups/ first. This does not
-        run OCR.
-      </p>
-      <div className="reader__text-error-actions">
-        <button
-          type="button"
-          className="reader__text-action"
-          disabled={disabled}
-          onClick={onConfirm}
-        >
-          Confirm repair
-        </button>
-        <button type="button" className="reader__text-action" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </fieldset>
-  );
-}
 
 function ReadingActions({
   view,
@@ -231,7 +157,7 @@ function ReadingPane({
   busy: boolean;
   pageStatus: OcrPageStatus | undefined;
   settings: TextSettings;
-  onSettingsChange: (patch: Partial<TextSettings>) => void;
+  onSettingsChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
   actions: TextActionsHandle;
   refresh: () => void;
   repairConfirm: boolean;
@@ -528,7 +454,7 @@ function PanelContent({
   pageStatus: OcrPageStatus | undefined;
   skipped: boolean;
   settings: TextSettings;
-  onSettingsChange: (patch: Partial<TextSettings>) => void;
+  onSettingsChange: (patch: Partial<Omit<TextSettings, "open">>) => void;
   actions: TextActionsHandle;
   refresh: () => void;
   repairConfirm: boolean;
@@ -607,6 +533,11 @@ export function TextPanel({
   settings,
   onSettingsChange,
   onClose,
+  mode = "in-flow",
+  dock = "right",
+  onDockChange,
+  closeRef: closeHandlerRef,
+  leaveRef,
 }: Readonly<Props>) {
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -630,18 +561,48 @@ export function TextPanel({
     replace: pageText.replace,
   });
   const validationError = draftValidationError(actions.draft);
+  const perform = (action: DiscardAction) => {
+    if (action.kind === "edit") {
+      actions.startEdit();
+      return;
+    }
+    actions.cancelEdit();
+    if (action.kind === "close") {
+      onClose();
+      return;
+    }
+    if (action.kind === "leave") {
+      action.leave();
+      return;
+    }
+    setConfirmRepairPage(null);
+    setSelection({ spread, page: action.page });
+  };
+  const guard = useDiscardGuard(actions.unsavedPage, actions.saves, spread, perform);
   const selectPage = (page: number) => {
     // Selecting the tab that is already active changes nothing: Home on the first tab or a
     // second click must not drop an unsaved draft through cancelEdit.
     if (page === activePage) return;
-    if (actions.editing) actions.cancelEdit();
-    setConfirmRepairPage(null);
-    setSelection({ spread, page });
+    guard.request({ kind: "page", page });
   };
-  const close = () => {
-    actions.cancelEdit();
-    onClose();
-  };
+  const close = () => guard.request({ kind: "close" });
+  // Escape answers an open question with "keep" before it can close the panel.
+  const escape = () => (guard.asking ? guard.dismiss() : close());
+  useEffect(() => {
+    if (!closeHandlerRef) return;
+    closeHandlerRef.current = escape;
+    return () => {
+      if (closeHandlerRef.current === escape) closeHandlerRef.current = null;
+    };
+  });
+  useEffect(() => {
+    if (!leaveRef) return;
+    const gate = (leave: () => void) => guard.request({ kind: "leave", leave });
+    leaveRef.current = gate;
+    return () => {
+      if (leaveRef.current === gate) leaveRef.current = null;
+    };
+  });
   const tabId = activePage === null ? undefined : `reader-text-tab-${activePage}`;
 
   return (
@@ -651,10 +612,14 @@ export function TextPanel({
       className="reader__panel reader__panel--text"
       aria-label="Text"
       data-open={open}
+      data-mode={mode}
       inert={!open}
     >
       <div className="reader__panel-head">
         <h2 className="reader__kicker">Text</h2>
+        {onDockChange && (
+          <PaneDockControl pane="Text" dock={dock} onChange={onDockChange} />
+        )}
         <button
           ref={closeRef}
           type="button"
@@ -665,6 +630,14 @@ export function TextPanel({
           <CloseIcon />
         </button>
       </div>
+      {guard.asking && actions.unsavedPage !== null && (
+        <DiscardPrompt
+          page={actions.unsavedPage}
+          disabled={actions.pending}
+          onDiscard={guard.confirm}
+          onKeep={guard.dismiss}
+        />
+      )}
       <div className="reader__text-panel">
         <PanelContent
           pages={pages}
@@ -682,7 +655,7 @@ export function TextPanel({
           skipped={isPageSkipped(pageText.view, pageStatus)}
           settings={settings}
           onSettingsChange={onSettingsChange}
-          actions={actions}
+          actions={{ ...actions, startEdit: () => guard.request({ kind: "edit" }) }}
           refresh={pageText.refresh}
           repairConfirm={activePage !== null && confirmRepairPage === activePage}
           onSelectPage={selectPage}
