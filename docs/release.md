@@ -55,9 +55,43 @@ leaves the draft private. A retry resumes the draft only when it still carries t
 workflow's marker, and publishes it only after the full asset set is present. A draft without
 that marker is left alone. A tag that already has a published release is refused.
 
-Protect `v*.*.*` tags with a repository ruleset that blocks updates and deletions. The
-publish check refuses a tag that has already moved. The ruleset closes the gap between that
-check and publication. A repository admin has to create that ruleset.
+Protect `v*.*.*` tags before pushing the release tag. A repository admin creates a tag
+ruleset, targets tags matching `v*.*.*`, enables **Restrict updates** and **Restrict
+deletions**, and leaves **Restrict creations** off so the release tag can still be pushed.
+Set enforcement to Active and grant no bypass. The publish check refuses a tag that has
+already moved. The ruleset closes the gap between that check and publication, and it keeps
+the tag from moving after the release is public. The API form of that target is
+`refs/tags/v*.*.*`.
+
+## Retry a failed draft
+
+A failed upload can leave an empty asset in `starter` state. The next publish run refuses
+that asset and does not delete it. A maintainer finishes the retry by hand:
+
+1. Confirm the release is still a draft. `GET /repos/{owner}/{repo}/releases/tags/{tag}`
+   returns only a published release, so use the release view instead:
+
+   ```sh
+   gh release view vMAJOR.MINOR.PATCH --repo kgforais1/scriptorium --json isDraft,databaseId,assets
+   ```
+
+   Stop if `isDraft` is false. Do not delete an asset from a public release.
+2. List that draft's assets and find the placeholder. A failed upload is usually
+   `state` `starter`, size 0, or a digest that does not match the local file:
+
+   ```sh
+   gh api "repos/kgforais1/scriptorium/releases/RELEASE_ID/assets" --jq '.[] | {id, name, state, size, digest}'
+   ```
+
+3. Delete only that placeholder asset. Leave the draft and the tag in place:
+
+   ```sh
+   gh api --method DELETE "repos/kgforais1/scriptorium/releases/assets/ASSET_ID"
+   ```
+
+4. Rerun the failed **Publish the GitHub Release** job while that workflow run's artifacts
+   are still available. Those artifacts are kept for 7 days. The retry resumes the same
+   workflow-owned draft and uploads the missing file.
 
 Intel Mac builds are not published. `scripts/fetch_tesseract.sh` has no macOS x86_64
 sidecar.

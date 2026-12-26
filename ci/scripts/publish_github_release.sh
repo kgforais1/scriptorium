@@ -138,6 +138,7 @@ upload_or_reuse() {
     remote_digest="$(printf '%s' "${matches}" | jq -r '.[0].digest')"
     if [ "${state}" != "uploaded" ] || [ "${remote_digest}" != "${digest}" ]; then
       echo "draft ${release_id} asset ${name} does not match the local file" >&2
+      echo "see docs/release.md to remove a failed draft asset and rerun the publish job" >&2
       exit 1
     fi
     echo "reusing ${name}"
@@ -182,6 +183,7 @@ require_matching_assets() {
     remote_digest="$(printf '%s' "${matches}" | jq -r '.[0].digest')"
     if [ "${count}" -ne 1 ] || [ "${state}" != "uploaded" ] || [ "${remote_digest}" != "${digest}" ]; then
       echo "draft ${release_id} asset ${name} does not match the local file" >&2
+      echo "see docs/release.md to remove a failed draft asset and rerun the publish job" >&2
       exit 1
     fi
   done
