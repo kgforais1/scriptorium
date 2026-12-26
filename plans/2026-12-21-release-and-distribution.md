@@ -85,8 +85,8 @@ release. The GitHub Release itself waits for the workflow to land on `main` and 
   `templates/release-checklist.md` is a generic harness template. [`docs/release.md`](../docs/release.md)
   describes the unsigned GitHub Release path.
 - **Versioning**: the release branch sets `VERSION`, `package.json`, `src-tauri/Cargo.toml`,
-  `src-tauri/tauri.conf.json`, and `pyproject.toml` to 0.3.0. The release workflow checks
-  that those files agree, and that a tag matches `VERSION`.
+  `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `pyproject.toml` to 0.3.0. The
+  release workflow checks that those files agree, and that a tag matches `VERSION`.
 
 ## Approach
 
@@ -249,7 +249,7 @@ for a dry run), with macOS, Windows, and Linux jobs:
 - [ ] One version source with a CI consistency check.
       The release workflow checks that the version files agree. This item stays open
       until that check has run in CI.
-- [ ] One dry-run tag on a scratch branch proves the workflow.
+- [ ] One manual `workflow_dispatch` run on a branch proves the workflow builds the packages.
 
 ### Phase 6: Docs and close-out
 - [ ] `docs/release.md`, getting-started install update, changelogs, `to_do.md`, and
@@ -266,7 +266,7 @@ for a dry run), with macOS, Windows, and Linux jobs:
       matching certification checks pass.
 - [ ] Linux: the published `.deb` and AppImage each install or launch far enough to run
       the same OCR smoke test.
-- [ ] The release workflow produces the same artifacts from a tag on a scratch branch.
+- [ ] The release workflow produces the same artifacts from a manual run on a branch.
 - [ ] `cargo test`, `pnpm test`, lint, typecheck, coverage, and local Sonar stay clean
       (this plan should add no product code).
 

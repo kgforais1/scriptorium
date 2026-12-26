@@ -1,7 +1,7 @@
-# release.yml — builds the desktop packages and, on a version tag, publishes them to a
+# release.yml — builds the desktop packages and, on a version-tag push, publishes them to a
 # GitHub Release. The packages match v0.2.0's signing posture: macOS is ad-hoc signed and
 # not notarized; Windows and Linux are unsigned. A workflow_dispatch run builds and keeps
-# the artifacts, and publishes nothing.
+# the artifacts, and publishes nothing. Publish also requires the tagged commit to be on main.
 # Action refs are pinned to full commit SHAs; trailing comments keep Dependabot updates working.
 
 name: Release
@@ -140,14 +140,16 @@ jobs:
           test -n "${appimage}" && test -f "${appimage}"
           case "${deb}" in *"${VERSION}"*) ;; *) echo "deb name lacks ${VERSION}: ${deb}" >&2; exit 1 ;; esac
           case "${appimage}" in *"${VERSION}"*) ;; *) echo "AppImage name lacks ${VERSION}: ${appimage}" >&2; exit 1 ;; esac
-          mkdir -p dist
-          cp "${deb}" "${appimage}" dist/
+          test "$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' | wc -l | tr -d ' ')" -eq 1
+          test "$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | wc -l | tr -d ' ')" -eq 1
+          mkdir -p release-assets
+          cp "${deb}" "${appimage}" release-assets/
 
       - name: Upload the Linux packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-release
-          path: dist/*
+          path: release-assets/
           if-no-files-found: error
           retention-days: 7
 
@@ -252,14 +254,15 @@ jobs:
           setup="$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe' -print -quit)"
           test -n "${setup}" && test -f "${setup}"
           case "${setup}" in *"${VERSION}"*) ;; *) echo "installer name lacks ${VERSION}: ${setup}" >&2; exit 1 ;; esac
-          mkdir -p dist
-          cp "${setup}" dist/
+          test "$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe' | wc -l | tr -d ' ')" -eq 1
+          mkdir -p release-assets
+          cp "${setup}" release-assets/
 
       - name: Upload the Windows package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-release
-          path: dist/*
+          path: release-assets/
           if-no-files-found: error
           retention-days: 7
 
@@ -347,11 +350,11 @@ jobs:
       - name: Check the third-party notices
         run: pnpm licenses:check
 
-      - name: Build the DMG
+      - name: Build the app and DMG
         env:
           TESSERACT_ASSET_CACHE: .tesseract-assets
           PDFIUM_ARCHIVE_CACHE: .pdfium-archives
-        run: pnpm tauri build --bundles dmg
+        run: pnpm tauri build --bundles app,dmg
 
       - name: Check the macOS package
         env:
@@ -362,23 +365,24 @@ jobs:
           dmg="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)"
           test -d "${app}"
           test -n "${dmg}" && test -f "${dmg}"
+          test "$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | wc -l | tr -d ' ')" -eq 1
           case "${dmg}" in *"${VERSION}"*) ;; *) echo "DMG name lacks ${VERSION}: ${dmg}" >&2; exit 1 ;; esac
           case "${dmg}" in *aarch64*) ;; *) echo "DMG is not the Apple silicon build: ${dmg}" >&2; exit 1 ;; esac
           codesign --verify --deep --strict "${app}"
-          mkdir -p dist
-          cp "${dmg}" dist/
+          mkdir -p release-assets
+          cp "${dmg}" release-assets/
 
       - name: Upload the macOS package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-release
-          path: dist/*
+          path: release-assets/
           if-no-files-found: error
           retention-days: 7
 
   publish:
     name: Publish the GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [version, linux, windows, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -386,33 +390,67 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
+      - name: Require the tagged commit on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "tagged commit ${GITHUB_SHA} is not on main" >&2
+            exit 1
+          fi
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: linux-release
-          path: dist
+          path: release-assets
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-release
-          path: dist
+          path: release-assets
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-release
-          path: dist
+          path: release-assets
 
       - name: Write checksums and release notes
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 4
-          (cd dist && sha256sum -- * > SHA256SUMS)
+          shopt -s nullglob
+          debs=(release-assets/*.deb)
+          appimages=(release-assets/*.AppImage)
+          setups=(release-assets/*-setup.exe)
+          dmgs=(release-assets/*.dmg)
+          test "${#debs[@]}" -eq 1
+          test "${#appimages[@]}" -eq 1
+          test "${#setups[@]}" -eq 1
+          test "${#dmgs[@]}" -eq 1
+          case "${debs[0]}" in *"${VERSION}"*) ;; *) echo "deb name lacks ${VERSION}: ${debs[0]}" >&2; exit 1 ;; esac
+          case "${appimages[0]}" in *"${VERSION}"*) ;; *) echo "AppImage name lacks ${VERSION}: ${appimages[0]}" >&2; exit 1 ;; esac
+          case "${setups[0]}" in *"${VERSION}"*) ;; *) echo "installer name lacks ${VERSION}: ${setups[0]}" >&2; exit 1 ;; esac
+          case "${dmgs[0]}" in *"${VERSION}"*) ;; *) echo "DMG name lacks ${VERSION}: ${dmgs[0]}" >&2; exit 1 ;; esac
+          case "${dmgs[0]}" in *aarch64*) ;; *) echo "DMG is not the Apple silicon build: ${dmgs[0]}" >&2; exit 1 ;; esac
+          extras="$(find release-assets -maxdepth 1 -type f ! -name '*.deb' ! -name '*.AppImage' ! -name '*-setup.exe' ! -name '*.dmg' | wc -l | tr -d ' ')"
+          test "${extras}" -eq 0
+          (
+            cd release-assets
+            sha256sum -- \
+              "$(basename "${debs[0]}")" \
+              "$(basename "${appimages[0]}")" \
+              "$(basename "${setups[0]}")" \
+              "$(basename "${dmgs[0]}")" \
+              > SHA256SUMS
+          )
           python3 - "${VERSION}" <<'PY'
           import pathlib, sys, textwrap
           version = sys.argv[1]
@@ -447,7 +485,22 @@ jobs:
             echo "release ${GITHUB_REF_NAME} already exists" >&2
             exit 1
           fi
+          shopt -s nullglob
+          debs=(release-assets/*.deb)
+          appimages=(release-assets/*.AppImage)
+          setups=(release-assets/*-setup.exe)
+          dmgs=(release-assets/*.dmg)
+          test "${#debs[@]}" -eq 1
+          test "${#appimages[@]}" -eq 1
+          test "${#setups[@]}" -eq 1
+          test "${#dmgs[@]}" -eq 1
+          test -f release-assets/SHA256SUMS
           gh release create "${GITHUB_REF_NAME}" \
+            --verify-tag \
             --title "Scriptorium ${VERSION}" \
             --notes-file notes.md \
-            dist/*
+            "${debs[0]}" \
+            "${appimages[0]}" \
+            "${setups[0]}" \
+            "${dmgs[0]}" \
+            release-assets/SHA256SUMS

@@ -30,7 +30,6 @@ uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Turning a page no longer shows a sudden step in the shading along the fold when you let go of a held drag at the end of a turn, in both directions. The turning page's shadow on the page it lands on now fades out as the page settles instead of vanishing with it. The shading band along the fold is also softer than before — on the turning page and on the resting pages — and it fades in over a slightly wider strip ([plan](plans/archive/completed/2026-12-16-page-shading-release-fix.md)).
 - The reader clears a page's "did not load" note once that page loads after all, for example after the graphics context comes back. A whole-scene error note also clears once a later resize or scene change works.
-- The macOS app is now signed ad hoc. macOS no longer calls the downloaded app damaged, and lets you open it through **Privacy & Security → Open Anyway**.
 
 ### Security
 - The `serde_json` crate is now 1.0.157. Reading a JSON document into a `Value` from
@@ -65,6 +64,9 @@ uses [Semantic Versioning](https://semver.org/).
 - CI dependency audit is a merge gate (`Dependency audit` job); see [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md).
 - Book package schema tightened: page images must be at least 1×1; page `file` paths reject traversal/absolutes (including `.` / `..` segments and trailing periods); book `id` and page path components reject Windows-reserved device names; page paths must be unique case-insensitively; `title`/`rights`/`attribution` length bounds and `pages` capped at 100000; numeric fields bounded to Rust integer ranges; book `id` constrained to a portable library directory slug; unknown JSON keys rejected at deserialize; `createdAt`/`updatedAt` must be RFC 3339; loaders must clamp or reject out-of-range `lastReadPage` and enforce `pages[i].index == i` / non-zero `byteSize` ([`docs/book-format.md`](docs/book-format.md)).
 - Book format v1 evolution: because loaders reject unknown keys, adding any new `meta.json` field requires a `formatVersion` bump (not silent additive extension) ([`docs/book-format.md`](docs/book-format.md#evolution-rule)).
+
+### Fixed
+- The macOS app is signed ad hoc. macOS no longer calls the downloaded app damaged, and lets you open it through **Privacy & Security → Open Anyway**.
 
 ## [0.1.2] - 2026-08-23
 

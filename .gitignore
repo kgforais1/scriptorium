@@ -238,5 +238,8 @@ src-tauri/tessdata/
 # cargo llvm-cov output
 lcov.info
 
+# Release workflow staging directory. Vite writes the frontend to dist/.
+release-assets/
+
 # Built sidecar binaries (scripts/build_tesseract.sh)
 src-tauri/binaries/

@@ -1,6 +1,6 @@
 # Releasing Scriptorium
 
-Last reviewed: 2026-12-25
+Last reviewed: 2026-12-26
 
 How to publish a GitHub Release of the desktop app. Signing, notarization, and the
 Microsoft Store stay in the [release plan](../plans/2026-12-21-release-and-distribution.md).
@@ -27,12 +27,13 @@ release workflow reads the public changelog section for the GitHub Release notes
 ## Build and publish
 
 1. Merge the version bump to `main`.
-2. Optionally run the **Release** workflow by hand. That builds the packages and keeps
-   them as workflow artifacts. It publishes nothing.
+2. Optionally run the **Release** workflow by hand on a branch. That builds the packages
+   and keeps them as workflow artifacts. It publishes nothing. Do not push a scratch tag
+   to dry-run the workflow.
 3. Tag the merge commit `vMAJOR.MINOR.PATCH` and push the tag.
 
-The tag starts [`.github/workflows/release.yml`](../.github/workflows/release.yml). It
-checks that the tag matches `VERSION`, builds:
+The tag push starts [`.github/workflows/release.yml`](../.github/workflows/release.yml). It
+checks that the tag matches `VERSION`, that the tagged commit is on `main`, and builds:
 
 - macOS Apple silicon: `Scriptorium_<version>_aarch64.dmg`
 - Windows: the NSIS `*-setup.exe`

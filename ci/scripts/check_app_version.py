@@ -3,8 +3,8 @@
 check_app_version.py — keep the app version files on one value.
 
 Reads VERSION and checks that package.json, src-tauri/tauri.conf.json,
-src-tauri/Cargo.toml, and pyproject.toml carry the same MAJOR.MINOR.PATCH.
-When GITHUB_REF is a v-tag, the tag must match that version.
+src-tauri/Cargo.toml, src-tauri/Cargo.lock, and pyproject.toml carry the same
+MAJOR.MINOR.PATCH. When GITHUB_REF is a v-tag, the tag must match that version.
 
 Inputs:
   --root PATH   repository root (default: current working directory)
@@ -26,6 +26,7 @@ import json
 import os
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -35,6 +36,19 @@ CARGO_VERSION_RE = re.compile(r'^version = "([^"]+)"$', re.MULTILINE)
 def read_version_file(root: Path) -> str:
     """Return the stripped contents of VERSION."""
     return (root / "VERSION").read_text(encoding="utf-8").strip()
+
+
+def read_cargo_lock_version(root: Path) -> str | None:
+    """Return the scriptorium package version from Cargo.lock, if it is unique."""
+    lock = tomllib.loads((root / "src-tauri" / "Cargo.lock").read_text(encoding="utf-8"))
+    matches = [
+        package.get("version")
+        for package in lock.get("package", [])
+        if package.get("name") == "scriptorium"
+    ]
+    if len(matches) != 1 or not isinstance(matches[0], str):
+        return None
+    return matches[0]
 
 
 def collect_versions(root: Path) -> dict[str, str | None]:
@@ -47,6 +61,7 @@ def collect_versions(root: Path) -> dict[str, str | None]:
         "package.json": package.get("version"),
         "src-tauri/tauri.conf.json": tauri.get("version"),
         "src-tauri/Cargo.toml": cargo.group(1) if cargo else None,
+        "src-tauri/Cargo.lock": read_cargo_lock_version(root),
         "pyproject.toml": pyproject.group(1) if pyproject else None,
     }
 
@@ -77,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         version = check_versions(args.root, os.environ.get("GITHUB_REF"))
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, json.JSONDecodeError, tomllib.TOMLDecodeError) as exc:
         print(exc, file=sys.stderr)
         return 1
     print(version)

@@ -26,7 +26,12 @@ def load_module():
 check_app_version = load_module()
 
 
-def write_tree(root: Path, version: str = "0.3.0", cargo: str | None = None) -> None:
+def write_tree(
+    root: Path,
+    version: str = "0.3.0",
+    cargo: str | None = None,
+    lock: str | None = None,
+) -> None:
     """Write a minimal set of version files under root."""
     (root / "src-tauri").mkdir()
     (root / "VERSION").write_text(f"{version}\n", encoding="utf-8")
@@ -36,6 +41,10 @@ def write_tree(root: Path, version: str = "0.3.0", cargo: str | None = None) -> 
     )
     (root / "src-tauri" / "Cargo.toml").write_text(
         f'[package]\nversion = "{cargo or version}"\n', encoding="utf-8"
+    )
+    (root / "src-tauri" / "Cargo.lock").write_text(
+        f'[[package]]\nname = "scriptorium"\nversion = "{lock or version}"\n',
+        encoding="utf-8",
     )
     (root / "pyproject.toml").write_text(f'version = "{version}"\n', encoding="utf-8")
 
@@ -53,6 +62,13 @@ class CheckAppVersionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_tree(root, cargo="0.2.0")
+            with self.assertRaises(ValueError):
+                check_app_version.check_versions(root, None)
+
+    def test_cargo_lock_mismatch_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_tree(root, lock="0.2.0")
             with self.assertRaises(ValueError):
                 check_app_version.check_versions(root, None)
 
