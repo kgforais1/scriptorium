@@ -12,8 +12,9 @@ Internal / developer-facing changes that do not belong in the public
 - The release plan and backlog record that unsigned v0.3.0 is published. Signing,
   notarization, and the Microsoft Store remain
   (`plans/2026-12-21-release-and-distribution.md`, `to_do.md`, `plans/README.md`).
-  The plan also says the release workflow runs the macOS bundle check, and that the
-  branch dry run is still open.
+  The plan also says the release workflow runs the macOS bundle check. The release
+  workflow item stays open until signing secrets and the universal macOS path are done.
+  The branch dry run is still open.
 
 ## [0.3.0] - 2026-12-25
 
