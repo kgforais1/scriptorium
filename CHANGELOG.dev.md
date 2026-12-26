@@ -5,8 +5,23 @@ Internal / developer-facing changes that do not belong in the public
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
 ### Fixed
 
+- The version checker reads `[package].version` from `Cargo.toml` and `[project].version`
+  from `pyproject.toml`, so a `version` key in another table cannot hide a mismatch
+  (`ci/scripts/check_app_version.py`).
+- The getting-started guide tells Windows and Linux x86-64 readers to download a package
+  from a 0.3.0 or later release, and to build from source while the latest release is
+  still v0.2.0 (`docs/user/getting-started.md`).
+- The release check gate opens only `https://api.github.com`, refuses a redirect to another
+  host or to HTTP, and strips the GitHub token from failure logs
+  (`ci/scripts/require_release_checks.py`). Check-run helpers are no longer named with
+  `trusted`, which code scanning treated as secret data. Release publish and bundle smoke
+  scripts use `[[` for conditional tests (`ci/scripts/publish_github_release.sh`,
+  `ci/scripts/check_linux_bundle.sh`, `ci/scripts/check_macos_bundle.sh`,
+  `ci/scripts/check_windows_bundle.sh`).
 - Rust coverage removes the runner image's broken Microsoft apt source before installing the
   Tauri Linux dependencies and verifies `cargo-llvm-cov` before use rather than trusting the
   binary cache. A blocked apt update or a stale tool cache no longer fails the coverage job.
@@ -40,6 +55,7 @@ Internal / developer-facing changes that do not belong in the public
   status 2, and documents how to create the report directory before scoring.
 
 ### Added
+- Unsigned GitHub Release workflow (`.github/workflows/release.yml`, `docs/release.md`). A `v*.*.*` tag push builds the Apple silicon DMG, the Windows NSIS installer, and the Linux `.deb` and AppImage, checks that the version files agree (including `Cargo.lock`), and publishes those assets with `SHA256SUMS` when the tagged commit is on `main` and the required checks for that commit passed. Semgrep is read from the merged pull request, because that check does not run on `main`. Linux and Windows packages run the same smoke checks as `bundle.yml` (`ci/scripts/check_linux_bundle.sh`, `ci/scripts/check_windows_bundle.sh`); macOS runs `ci/scripts/check_macos_bundle.sh` against the app inside the DMG. Packages stage in `release-assets/`, apart from the Vite `dist/` output. The macOS job builds `--bundles app,dmg` so the `.app` remains for `codesign`. The GitHub Release is created as a draft, assets are uploaded to that draft id, and an existing asset is reused only when its digest matches. The draft is published only after those digests match and the remote tag still points at the built commit. A failure leaves the draft private, and a retry resumes that workflow-owned draft by id after the full asset set is present. A failed upload can leave a `starter` asset that the retry refuses; `docs/release.md` says how to remove only that `starter` asset from the draft and rerun the publish job. An uploaded asset with a different digest is compared with the original artifacts before anything is removed. A required check counts only when it comes from the expected GitHub Actions workflow path and event, and Semgrep is read only from a `pull_request` run on the merged `main` pull request whose merge commit is the tagged SHA. A manual run builds, smoke-tests, and keeps the artifacts without publishing. The packages stay unsigned, matching v0.2.0.
 - E2E harness and gated CI (`.github/workflows/e2e.yml`, `bundle.yml` gains `workflow_call`, bundle artifacts, and a five-second launch canary per platform, `e2e/`, `scripts/generate-fixture-book.py --ocr-text`). WebdriverIO and `@wdio/tauri-service` drive the installed app through `tauri-driver` on Linux (WebKitWebDriver under Xvfb with Mesa software GL); the Windows job is blocked because hosted runners' WebView2 refuses msedgedriver's remote-debugging port. The suite is seeded through `state.json` in an isolated data root and covering auto-open, a page turn, a search jump, the text panel, and the Select-text toggle. It runs weekly (Tuesdays 05:41 UTC), on a `v*` tag push, on dispatch, and on an `e2e`-labeled PR, and calls the Bundle workflow in the same run instead of matching a cross-run artifact. macOS stays manual (no tauri-driver support).
 - [M2b manual-pass polish plan](plans/archive/completed/2026-12-21-m2b-manual-pass-polish.md) registration (`plans/README.md`, `to_do.md`). It scopes the quick items from the 2026-12-21 Dulac pass: brighter active/other marks, a visible Select-text state, re-showing marks after a cancelled peek, and settling Merge next line.
 - [Release and distribution plan](plans/2026-12-21-release-and-distribution.md) registration (`plans/README.md`, `to_do.md`). It drafts a notarized universal macOS release, a Windows MSIX/Microsoft Store path, and one tag-driven release workflow. `docs/user/getting-started.md` now points Mac source builds at the `CARGO_PROFILE_RELEASE_STRIP=none` workaround already documented in `docs/development.md`.
@@ -57,6 +73,8 @@ Internal / developer-facing changes that do not belong in the public
 - `tests/test_tauri_csp.py` locks the production CSP object, empty configured asset scope, and default capability permissions. The production directive names must be exactly the approved set, and each source list must equal that directive's approved sources. Permissions are the union of the `*.json` capability files that `app.security.capabilities` selects (all of them when it is absent or empty) and that Tauri would apply to the `main` window (`windows` or `webviews` glob), and that union must be `core:default` and `dialog:allow-open`. Any other file under `src-tauri/capabilities/`, or an `app.security.capabilities` entry that is not a string identifier of one of those JSON files, fails until this test is extended. A10–A12 were already covered in Rust tests; the release-build console CSP check remains manual (`docs/manual-test-m1.md` section 8). The `pageLabel` length test uses U+1F4D4 (`📖`), one scalar and two UTF-16 units, so a UTF-16 count cannot pass 256.
 
 ### Changed
+- Approved the [release and distribution plan](plans/2026-12-21-release-and-distribution.md) and put it on Next Up (`plans/README.md`, `to_do.md`). The plan now records that v0.2.0 published only a manual Apple silicon DMG, that the next app release is a new version, that Tauri 2 cannot emit MSIX, and that GitHub Releases should also carry the Windows NSIS installer and the Linux packages CI already builds. Phase 1 still picks the Store packaging path. The owner then chose an unsigned 0.3.0 GitHub Release before signing and the Store.
+- Version 0.3.0: `VERSION`, `package.json`, `src-tauri/Cargo.toml` (and `Cargo.lock`), `tauri.conf.json`, and `pyproject.toml` now agree.
 - E2E close-out (`docs/ci-and-hooks.md`, [`archived E2E plan`](plans/archive/completed/2026-12-21-e2e-smoke-testing.md), `to_do.md`, `e2e/wdio.conf.ts`, `.github/workflows/e2e.yml`). The docs now list the weekly, `v*` tag, dispatch, and `e2e`-label triggers. A failed suite writes a screenshot and the error text under `tmp/`, and the E2E workflow uploads that directory. Remaining Verification items are deferred to Icebox pointers.
 - Recorded the 2026-12-13 reader feedback in
   [`assessments/2026-12-13-reader-feedback.md`](assessments/2026-12-13-reader-feedback.md) and

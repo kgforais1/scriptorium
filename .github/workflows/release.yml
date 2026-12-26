@@ -1,0 +1,511 @@
+# release.yml — builds the desktop packages and, on a version-tag push, publishes them to a
+# GitHub Release. The packages match v0.2.0's signing posture: macOS is ad-hoc signed and
+# not notarized; Windows and Linux are unsigned. A workflow_dispatch run builds, smoke-tests,
+# and keeps the artifacts, and publishes nothing. Publish also requires the tagged commit to
+# be on main, the required checks for that commit to have passed, and a draft release whose
+# assets are checked before it is made public. Publish also requires the remote
+# tag to still point at the commit this workflow built.
+# Action refs are pinned to full commit SHAs; trailing comments keep Dependabot updates working.
+
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Check that the version files agree
+        id: version
+        run: python3 ci/scripts/check_app_version.py
+
+  linux:
+    name: Build Linux
+    needs: version
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Enable corepack (pnpm)
+        run: corepack enable
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Cache pdfium archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pdfium-archives
+          key: pdfium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch_pdfium.sh') }}
+
+      - name: Fetch pdfium
+        env:
+          PDFIUM_ARCHIVE_CACHE: .pdfium-archives
+        run: |
+          bash scripts/fetch_pdfium.sh
+          echo "PDFIUM_DYNAMIC_LIB_PATH=${GITHUB_WORKSPACE}/src-tauri/pdfium" >> "$GITHUB_ENV"
+
+      - name: Cache tesseract assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tesseract-assets
+          key: tesseract-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch_tesseract.sh') }}
+
+      - name: Fetch tesseract
+        env:
+          TESSERACT_ASSET_CACHE: .tesseract-assets
+        run: bash scripts/fetch_tesseract.sh
+
+      - name: Install Tauri Linux system deps
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          # xvfb and Mesa's software GL are for the launch canary in the package check.
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb libgl1-mesa-dri libegl1
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: cargo-about version (package.json config.cargoAboutVersion)
+        id: cargo-about-version
+        run: |
+          version=$(node -p 'require("./package.json").config?.cargoAboutVersion ?? ""')
+          if [ -z "$version" ]; then
+            echo "::error::package.json is missing config.cargoAboutVersion"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-about-bin
+        with:
+          path: ~/.cargo/bin/cargo-about
+          key: cargo-about-${{ runner.os }}-ubuntu-22.04-${{ steps.cargo-about-version.outputs.version }}
+
+      - name: Install cargo-about
+        if: steps.cargo-about-bin.outputs.cache-hit != 'true'
+        env:
+          CARGO_ABOUT_VERSION: ${{ steps.cargo-about-version.outputs.version }}
+        run: cargo install cargo-about --locked --version "$CARGO_ABOUT_VERSION" --features cli
+
+      - name: Check the third-party notices
+        run: pnpm licenses:check
+
+      - name: Build the bundles
+        env:
+          TESSERACT_ASSET_CACHE: .tesseract-assets
+          PDFIUM_ARCHIVE_CACHE: .pdfium-archives
+        run: pnpm tauri build --bundles deb,appimage
+
+      - name: Smoke-test the Linux packages
+        run: bash ci/scripts/check_linux_bundle.sh
+
+      - name: Check the Linux packages
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          deb="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)"
+          appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
+          test -n "${deb}" && test -f "${deb}"
+          test -n "${appimage}" && test -f "${appimage}"
+          case "${deb}" in *"${VERSION}"*) ;; *) echo "deb name lacks ${VERSION}: ${deb}" >&2; exit 1 ;; esac
+          case "${appimage}" in *"${VERSION}"*) ;; *) echo "AppImage name lacks ${VERSION}: ${appimage}" >&2; exit 1 ;; esac
+          test "$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' | wc -l | tr -d ' ')" -eq 1
+          test "$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | wc -l | tr -d ' ')" -eq 1
+          mkdir -p release-assets
+          cp "${deb}" "${appimage}" release-assets/
+
+      - name: Upload the Linux packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-release
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Build Windows
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Put Git Bash on PATH for the before-commands
+        run: printf '%s\n' 'C:\Program Files\Git\bin' >> "$GITHUB_PATH"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Enable corepack (pnpm)
+        run: corepack enable
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Cache pdfium archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pdfium-archives
+          key: pdfium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch_pdfium.sh') }}
+
+      - name: Fetch pdfium
+        env:
+          PDFIUM_ARCHIVE_CACHE: .pdfium-archives
+        run: |
+          bash scripts/fetch_pdfium.sh
+          echo "PDFIUM_DYNAMIC_LIB_PATH=${{ github.workspace }}/src-tauri/pdfium" >> "$GITHUB_ENV"
+
+      - name: Cache tesseract assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tesseract-assets
+          key: tesseract-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch_tesseract.sh') }}
+
+      - name: Fetch tesseract
+        env:
+          TESSERACT_ASSET_CACHE: .tesseract-assets
+        run: bash scripts/fetch_tesseract.sh
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: cargo-about version (package.json config.cargoAboutVersion)
+        id: cargo-about-version
+        run: |
+          version=$(node -p 'require("./package.json").config?.cargoAboutVersion ?? ""')
+          if [ -z "$version" ]; then
+            echo "::error::package.json is missing config.cargoAboutVersion"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-about-bin
+        with:
+          path: ~/.cargo/bin/cargo-about.exe
+          key: cargo-about-${{ runner.os }}-${{ steps.cargo-about-version.outputs.version }}
+
+      - name: Install cargo-about
+        if: steps.cargo-about-bin.outputs.cache-hit != 'true'
+        env:
+          CARGO_ABOUT_VERSION: ${{ steps.cargo-about-version.outputs.version }}
+        run: cargo install cargo-about --locked --version "$CARGO_ABOUT_VERSION" --features cli
+
+      - name: Check the third-party notices
+        run: pnpm licenses:check
+
+      - name: Build the bundle
+        env:
+          TESSERACT_ASSET_CACHE: .tesseract-assets
+          PDFIUM_ARCHIVE_CACHE: .pdfium-archives
+        run: pnpm tauri build --bundles nsis
+
+      - name: Smoke-test the Windows package
+        run: bash ci/scripts/check_windows_bundle.sh
+
+      - name: Check the Windows package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          setup="$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe' -print -quit)"
+          test -n "${setup}" && test -f "${setup}"
+          case "${setup}" in *"${VERSION}"*) ;; *) echo "installer name lacks ${VERSION}: ${setup}" >&2; exit 1 ;; esac
+          test "$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe' | wc -l | tr -d ' ')" -eq 1
+          mkdir -p release-assets
+          cp "${setup}" release-assets/
+
+      - name: Upload the Windows package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-release
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: Build macOS
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      # Harmless when the runner SDK does not need it; required on the local Xcode 27.2 SDK.
+      CARGO_PROFILE_RELEASE_STRIP: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Enable corepack (pnpm)
+        run: corepack enable
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Cache pdfium archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pdfium-archives
+          key: pdfium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch_pdfium.sh') }}
+
+      - name: Fetch pdfium
+        env:
+          PDFIUM_ARCHIVE_CACHE: .pdfium-archives
+        run: |
+          bash scripts/fetch_pdfium.sh
+          echo "PDFIUM_DYNAMIC_LIB_PATH=${GITHUB_WORKSPACE}/src-tauri/pdfium" >> "$GITHUB_ENV"
+
+      - name: Cache tesseract assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tesseract-assets
+          key: tesseract-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch_tesseract.sh') }}
+
+      - name: Fetch tesseract
+        env:
+          TESSERACT_ASSET_CACHE: .tesseract-assets
+        run: bash scripts/fetch_tesseract.sh
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: cargo-about version (package.json config.cargoAboutVersion)
+        id: cargo-about-version
+        run: |
+          version=$(node -p 'require("./package.json").config?.cargoAboutVersion ?? ""')
+          if [ -z "$version" ]; then
+            echo "::error::package.json is missing config.cargoAboutVersion"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-about-bin
+        with:
+          path: ~/.cargo/bin/cargo-about
+          key: cargo-about-${{ runner.os }}-${{ steps.cargo-about-version.outputs.version }}
+
+      - name: Install cargo-about
+        if: steps.cargo-about-bin.outputs.cache-hit != 'true'
+        env:
+          CARGO_ABOUT_VERSION: ${{ steps.cargo-about-version.outputs.version }}
+        run: cargo install cargo-about --locked --version "$CARGO_ABOUT_VERSION" --features cli
+
+      - name: Check the third-party notices
+        run: pnpm licenses:check
+
+      - name: Build the app and DMG
+        env:
+          TESSERACT_ASSET_CACHE: .tesseract-assets
+          PDFIUM_ARCHIVE_CACHE: .pdfium-archives
+        run: pnpm tauri build --bundles app,dmg
+
+      - name: Smoke-test the macOS package
+        run: bash ci/scripts/check_macos_bundle.sh
+
+      - name: Check the macOS package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          app="src-tauri/target/release/bundle/macos/Scriptorium.app"
+          dmg="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)"
+          test -d "${app}"
+          test -n "${dmg}" && test -f "${dmg}"
+          test "$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | wc -l | tr -d ' ')" -eq 1
+          case "${dmg}" in *"${VERSION}"*) ;; *) echo "DMG name lacks ${VERSION}: ${dmg}" >&2; exit 1 ;; esac
+          case "${dmg}" in *aarch64*) ;; *) echo "DMG is not the Apple silicon build: ${dmg}" >&2; exit 1 ;; esac
+          codesign --verify --deep --strict "${app}"
+          mkdir -p release-assets
+          cp "${dmg}" release-assets/
+
+      - name: Upload the macOS package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-release
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [version, linux, windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      checks: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Require the tagged commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "tagged commit ${GITHUB_SHA} is not on main" >&2
+            exit 1
+          fi
+          # The commits endpoint peels an annotated tag to the commit it names.
+          tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_REF_NAME}" --jq .sha)"
+          if [ "${tag_sha}" != "${GITHUB_SHA}" ]; then
+            echo "tag ${GITHUB_REF_NAME} points at ${tag_sha}, not ${GITHUB_SHA}" >&2
+            exit 1
+          fi
+
+      - name: Require passing checks for the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/scripts/require_release_checks.py
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-release
+          path: release-assets
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-release
+          path: release-assets
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-release
+          path: release-assets
+
+      - name: Write checksums and release notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          debs=(release-assets/*.deb)
+          appimages=(release-assets/*.AppImage)
+          setups=(release-assets/*-setup.exe)
+          dmgs=(release-assets/*.dmg)
+          test "${#debs[@]}" -eq 1
+          test "${#appimages[@]}" -eq 1
+          test "${#setups[@]}" -eq 1
+          test "${#dmgs[@]}" -eq 1
+          case "${debs[0]}" in *"${VERSION}"*) ;; *) echo "deb name lacks ${VERSION}: ${debs[0]}" >&2; exit 1 ;; esac
+          case "${appimages[0]}" in *"${VERSION}"*) ;; *) echo "AppImage name lacks ${VERSION}: ${appimages[0]}" >&2; exit 1 ;; esac
+          case "${setups[0]}" in *"${VERSION}"*) ;; *) echo "installer name lacks ${VERSION}: ${setups[0]}" >&2; exit 1 ;; esac
+          case "${dmgs[0]}" in *"${VERSION}"*) ;; *) echo "DMG name lacks ${VERSION}: ${dmgs[0]}" >&2; exit 1 ;; esac
+          case "${dmgs[0]}" in *aarch64*) ;; *) echo "DMG is not the Apple silicon build: ${dmgs[0]}" >&2; exit 1 ;; esac
+          extras="$(find release-assets -maxdepth 1 -type f ! -name '*.deb' ! -name '*.AppImage' ! -name '*-setup.exe' ! -name '*.dmg' | wc -l | tr -d ' ')"
+          test "${extras}" -eq 0
+          (
+            cd release-assets
+            sha256sum -- \
+              "$(basename "${debs[0]}")" \
+              "$(basename "${appimages[0]}")" \
+              "$(basename "${setups[0]}")" \
+              "$(basename "${dmgs[0]}")" \
+              > SHA256SUMS
+          )
+          python3 - "${VERSION}" <<'PY'
+          import pathlib, sys, textwrap
+          version = sys.argv[1]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          marker = f"## [{version}]"
+          start = text.find(marker)
+          if start < 0:
+              raise SystemExit(f"CHANGELOG.md has no {marker} section")
+          rest = text[start:]
+          nxt = rest.find("\n## [", 1)
+          section = rest if nxt < 0 else rest[:nxt]
+          download = textwrap.dedent("""\
+              ## Download
+
+              These packages are unsigned, the same posture as v0.2.0.
+
+              - macOS, Apple silicon, macOS 13.3 or later: the `.dmg`. The app is ad-hoc signed and not notarized. After the first launch is blocked, open System Settings → Privacy & Security and click Open Anyway.
+              - Windows: the NSIS `-setup.exe`. SmartScreen may warn because the installer is unsigned.
+              - Linux: the `.deb` and the AppImage.
+              - Intel Mac: not supported. The OCR sidecar has no Intel build.
+              """)
+          pathlib.Path("notes.md").write_text(section.strip() + "\n\n" + download, encoding="utf-8")
+          PY
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash ci/scripts/publish_github_release.sh

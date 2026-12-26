@@ -9,6 +9,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
 ### Added
 - The text and notes panels can dock to the left, right, or bottom of the reader, and both can stay open at once (Text above Notes when they share a side, side by side along the bottom). The book canvas resizes to the remaining space, a narrow window lets the panel float over the book instead of squeezing it, and each panel header has **Left**, **Bottom**, and **Right** dock buttons. Open state and dock positions are remembered per book. Open panels no longer cover the header controls, and the page no longer draws beneath the header and bottom bar ([plan](plans/archive/completed/2026-12-18-dockable-reader-panes.md)).
 - You can resize the text and notes panels by dragging the divider at their edge, or with the arrow keys when the divider has focus. Panels that share an edge have a second divider between them. Double-click a divider to restore the default size. Sizes are remembered per book.
@@ -18,7 +20,7 @@ uses [Semantic Versioning](https://semver.org/).
 - The app bundle now includes the Tesseract OCR sidecar and its English language data.
 - Books are recognised automatically after import. The reader header shows progress, "Stopping…", "Text ready" (with a failed-page count), "Text incomplete, N pages left", "Reading text in another window", or why recognition is unavailable, and a **Text** menu offers **Recognise text again**, **Stop**, and **Resume**. Opening an existing book does not start OCR; **Resume** runs its unfinished pages.
 - You can now make a book from a PDF. Choose a folder that holds the PDF, alone or with images. Each page of the PDF becomes one page of the book, drawn at up to 300 DPI, and the PDF itself is kept with the book. Any text in the PDF is saved for search later. Password-protected PDFs are refused with a clear message, and a book may have at most 100000 pages.
-- A macOS download for Apple silicon (macOS 13.3 or later) is on the [v0.2.0 release](https://github.com/kgforais1/scriptorium/releases/tag/v0.2.0). The README and the getting-started guide explain how to open it.
+- GitHub Releases carry the Apple silicon `.dmg`, the Windows NSIS installer, and the Linux x86-64 `.deb` and AppImage. The packages are unsigned. The README and the getting-started guide explain how to open them.
 - You can now choose where new books are saved. On first run Scriptorium creates `<Documents>/Scriptorium` (falling back to its app-data `books/` folder when Documents cannot be used); the home screen shows the current folder and offers a **Change…** button. Changing the folder affects new imports only — existing books stay where they are and keep opening and saving normally. If the saved folder is missing, the home screen shows the remembered folder; if `state.json` is unreadable it shows the error instead. Either way it offers **Retry** and **Choose folder** ([plan](plans/2026-12-19-save-folder-picker.md)).
 - Search and copy the recognised text in the reader. A search field in the header (Cmd+F on a Mac, Ctrl+F elsewhere) lists matches with their page label and a snippet, jumps to a match, and steps through them. **Select text** in the **Text** menu makes the page text selectable and copyable. Both use the published text (your correction, then OCR, then PDF), and matches are marked on the scan (a page with no positioned words, such as a PDF-only page, still jumps but shows no mark). Match highlights are brighter, the current match stays clearly stronger than the others, and the **Text** menu's **Select text** item shows a checkmark while it is on. Hit marks stay on the pages after you dismiss the results list, until you change or clear the query.
 
@@ -28,7 +30,6 @@ uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Turning a page no longer shows a sudden step in the shading along the fold when you let go of a held drag at the end of a turn, in both directions. The turning page's shadow on the page it lands on now fades out as the page settles instead of vanishing with it. The shading band along the fold is also softer than before — on the turning page and on the resting pages — and it fades in over a slightly wider strip ([plan](plans/archive/completed/2026-12-16-page-shading-release-fix.md)).
 - The reader clears a page's "did not load" note once that page loads after all, for example after the graphics context comes back. A whole-scene error note also clears once a later resize or scene change works.
-- The macOS app is now signed ad hoc. macOS no longer calls the downloaded app damaged, and lets you open it through **Privacy & Security → Open Anyway**.
 
 ### Security
 - The `serde_json` crate is now 1.0.157. Reading a JSON document into a `Value` from
@@ -63,6 +64,9 @@ uses [Semantic Versioning](https://semver.org/).
 - CI dependency audit is a merge gate (`Dependency audit` job); see [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md).
 - Book package schema tightened: page images must be at least 1×1; page `file` paths reject traversal/absolutes (including `.` / `..` segments and trailing periods); book `id` and page path components reject Windows-reserved device names; page paths must be unique case-insensitively; `title`/`rights`/`attribution` length bounds and `pages` capped at 100000; numeric fields bounded to Rust integer ranges; book `id` constrained to a portable library directory slug; unknown JSON keys rejected at deserialize; `createdAt`/`updatedAt` must be RFC 3339; loaders must clamp or reject out-of-range `lastReadPage` and enforce `pages[i].index == i` / non-zero `byteSize` ([`docs/book-format.md`](docs/book-format.md)).
 - Book format v1 evolution: because loaders reject unknown keys, adding any new `meta.json` field requires a `formatVersion` bump (not silent additive extension) ([`docs/book-format.md`](docs/book-format.md#evolution-rule)).
+
+### Fixed
+- The macOS app is signed ad hoc. macOS no longer calls the downloaded app damaged, and lets you open it through **Privacy & Security → Open Anyway**.
 
 ## [0.1.2] - 2026-08-23
 

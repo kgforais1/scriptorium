@@ -1,6 +1,6 @@
 # Scriptorium — CI & hooks
 
-Last reviewed: 2026-11-28
+Last reviewed: 2026-12-26
 
 ## Recommendation (what runs where)
 
@@ -143,6 +143,20 @@ so only Linux runs. macOS is not automated either: `tauri-driver` does not suppo
 the manual pass covers the native macOS webview. `pnpm shots` is a separate browser
 screenshot check (Chromium against Vite with a stubbed Tauri bridge), not webview or IPC
 coverage. A run is a smoke of the real IPC seam, not a replacement for the manual script.
+
+## Release (`release.yml`)
+
+The `Release` workflow builds the macOS DMG, the Windows NSIS installer, and the Linux
+`.deb` and AppImage, then smoke-tests those packages before upload. A `workflow_dispatch`
+run keeps the files as artifacts and publishes nothing. A `v*.*.*` tag push publishes them
+to a GitHub Release when the tag matches `VERSION`, the tagged commit is on `main`, the remote
+tag still points at that commit, and the required checks for that commit passed from the
+expected GitHub Actions workflows. The release is drafted, assets are uploaded to that draft
+id, matching digests are reused, and only then is it published. The packages are unsigned.
+A failed upload can leave a draft asset in `starter` state that a retry refuses.
+[`docs/release.md`](release.md) says how to confirm the draft, remove only that `starter`
+asset, and rerun the publish job. An uploaded asset with a different digest is compared
+with the original artifacts before anything is removed.
 
 ## Bundled C library CVEs
 
