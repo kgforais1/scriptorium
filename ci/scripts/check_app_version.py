@@ -29,7 +29,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$", re.ASCII)
 CARGO_VERSION_RE = re.compile(r'^version = "([^"]+)"$', re.MULTILINE)
 
 
@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         version = check_versions(args.root, os.environ.get("GITHUB_REF"))
-    except (OSError, ValueError, json.JSONDecodeError, tomllib.TOMLDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         print(exc, file=sys.stderr)
         return 1
     print(version)
