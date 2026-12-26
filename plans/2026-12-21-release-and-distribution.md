@@ -58,8 +58,9 @@ was published on 2026-12-26.
   `src-tauri/tauri.conf.json` sets `signingIdentity` to `"-"`. There is no notarization, so
   Gatekeeper requires **Privacy & Security → Open Anyway** (documented in `README.md` and
   `docs/user/getting-started.md`). `src-tauri/Entitlements.plist` still disables library
-  validation for that ad-hoc signature. The macOS bundle check is run by hand;
-  `.github/workflows/bundle.yml` has no macOS job.
+  validation for that ad-hoc signature. The release workflow runs the macOS bundle
+  check (`ci/scripts/check_macos_bundle.sh`). `.github/workflows/bundle.yml` has no
+  macOS job.
 - **Intel Mac**: `scripts/fetch_tesseract.sh` has no macOS x86_64 asset, and
   `scripts/build_tesseract.sh` exits on that host. `scripts/fetch_pdfium.sh` does have a
   macOS x86_64 archive. An Intel download without OCR stays out of scope.
@@ -248,8 +249,10 @@ for a dry run), with macOS, Windows, and Linux jobs:
 - [x] `release.yml` on tags with macOS, Windows, and Linux jobs, secrets documented,
       checksums and artifacts uploaded; the macOS job takes the universal path only when
       the Intel Tesseract slice exists, and says so otherwise.
-      The unsigned GitHub Release path is written. Signing secrets wait for the later
-      signed release. Tag run 51913728091 published the v0.3.0 packages.
+      The unsigned GitHub Release path is written. That path uses no signing secrets;
+      signing secrets wait for the later signed release. The macOS job builds the
+      Apple silicon DMG only, and the release notes say so, because no Intel Tesseract
+      sidecar exists. Tag run 51913728091 published the v0.3.0 packages.
 - [x] One version source with a CI consistency check.
       The release workflow checks that the version files agree. That check passed on
       the v0.3.0 tag run and on the main dry run.
@@ -259,6 +262,8 @@ for a dry run), with macOS, Windows, and Linux jobs:
 ### Phase 6: Docs and close-out
 - [ ] `docs/release.md`, getting-started install update, changelogs, `to_do.md`, and
       archive this plan.
+      The install docs, changelogs, and `to_do.md` now record the published unsigned
+      release. Archive waits until signing, notarization, and the Store are done.
 
 ## Verification
 
