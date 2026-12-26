@@ -34,8 +34,8 @@ release workflow reads the public changelog section for the GitHub Release notes
 
 The tag push starts [`.github/workflows/release.yml`](../.github/workflows/release.yml). It
 checks that the tag matches `VERSION`, that the tagged commit is on `main`, and that the
-required checks for that commit passed. Semgrep runs on the pull request, so that check is
-read from the merged pull request head. The workflow then builds and smoke-tests:
+required checks for that commit passed from the expected workflow path and event. Semgrep is
+read only from the pull-request run on the merged pull request head. The workflow then builds and smoke-tests:
 
 - macOS Apple silicon: `Scriptorium_<version>_aarch64.dmg`
 - Windows: the NSIS `*-setup.exe`

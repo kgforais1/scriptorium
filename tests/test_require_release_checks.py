@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "ci" / "scripts" / "require_release_checks.py"
+SHA = "tagged-sha"
 
 
 def load_module():
@@ -28,7 +29,9 @@ def run(
     run_id: int,
     status: str,
     conclusion: str | None,
-    workflow: str = "CI",
+    path: str = ".github/workflows/ci.yml",
+    event: str = "push",
+    sha: str = SHA,
     slug: str = "github-actions",
     app_id: int = 15368,
 ) -> dict:
@@ -38,7 +41,10 @@ def run(
         "id": run_id,
         "status": status,
         "conclusion": conclusion,
-        "workflow_name": workflow,
+        "head_sha": sha,
+        "workflow_path": path,
+        "workflow_event": event,
+        "workflow_head_sha": sha,
         "app": {"slug": slug, "id": app_id},
     }
 
@@ -53,7 +59,8 @@ class RequireReleaseChecksTests(unittest.TestCase):
                 [
                     run("Lint & format", 1, "completed", "failure"),
                     run("Lint & format", 4, "completed", "success"),
-                ]
+                ],
+                SHA,
             )
         )
         state, detail = checks.evaluate_checks(("Lint & format",), latest)
@@ -63,7 +70,7 @@ class RequireReleaseChecksTests(unittest.TestCase):
     def test_failed_check_fails_closed(self) -> None:
         """A completed check that did not succeed blocks the release."""
         latest = checks.latest_by_name(
-            checks.trusted_check_runs([run("Tests & coverage", 2, "completed", "failure")])
+            checks.trusted_check_runs([run("Tests & coverage", 2, "completed", "failure")], SHA)
         )
         state, detail = checks.evaluate_checks(("Tests & coverage",), latest)
         self.assertEqual(state, "fail")
@@ -78,24 +85,39 @@ class RequireReleaseChecksTests(unittest.TestCase):
     def test_pending_check_waits(self) -> None:
         """An in-progress check keeps the gate waiting."""
         latest = checks.latest_by_name(
-            checks.trusted_check_runs([run("Rust (src-tauri)", 3, "in_progress", None)])
+            checks.trusted_check_runs([run("Rust (src-tauri)", 3, "in_progress", None)], SHA)
         )
         state, detail = checks.evaluate_checks(("Rust (src-tauri)",), latest)
         self.assertEqual(state, "wait")
         self.assertIn("in_progress", detail)
 
-    def test_other_apps_and_workflows_are_ignored(self) -> None:
-        """A matching name from another app or workflow does not satisfy the gate."""
+    def test_other_apps_events_and_commits_are_ignored(self) -> None:
+        """A matching name from another source, event, or commit does not count."""
         trusted = checks.trusted_check_runs(
             [
                 run(
-                    "Lint & format", 1, "completed", "success", slug="sonarqubecloud", app_id=12526
+                    "Lint & format",
+                    1,
+                    "completed",
+                    "success",
+                    slug="sonarqubecloud",
+                    app_id=12526,
                 ),
-                run("Lint & format", 2, "completed", "success", workflow="Other"),
-                run("Lint & format", 3, "completed", "success"),
-            ]
+                run("Lint & format", 2, "completed", "success", event="pull_request"),
+                run("Lint & format", 3, "completed", "success", sha="other-sha"),
+                run(
+                    "SAST — Semgrep",
+                    4,
+                    "completed",
+                    "success",
+                    path=".github/workflows/security.yml",
+                    event="schedule",
+                ),
+                run("Lint & format", 5, "completed", "success"),
+            ],
+            SHA,
         )
-        self.assertEqual([item["id"] for item in trusted], [3])
+        self.assertEqual([item["id"] for item in trusted], [5])
 
     def test_release_pull_requires_main_merge_commit(self) -> None:
         """Semgrep is read only from the pull request that merged this commit to main."""
@@ -127,8 +149,14 @@ class RequireReleaseChecksTests(unittest.TestCase):
     def test_semgrep_is_required(self) -> None:
         """The Semgrep check name matches the ruleset context."""
         self.assertEqual(checks.SEMGREP_CHECK, "SAST — Semgrep")
-        self.assertEqual(checks.CHECK_WORKFLOW["SAST — Semgrep"], "Security")
-        self.assertEqual(checks.CHECK_WORKFLOW["Analyze (python)"], "Push on main")
+        self.assertEqual(
+            checks.CHECK_SOURCE["SAST — Semgrep"],
+            (".github/workflows/security.yml", "pull_request"),
+        )
+        self.assertEqual(
+            checks.CHECK_SOURCE["Analyze (python)"],
+            ("dynamic/github-code-scanning/codeql", "dynamic"),
+        )
         self.assertIn("Rust coverage", checks.REQUIRED_ON_COMMIT)
         self.assertNotIn(checks.SEMGREP_CHECK, checks.REQUIRED_ON_COMMIT)
 

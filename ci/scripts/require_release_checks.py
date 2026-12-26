@@ -3,9 +3,10 @@
 
 What it does:
     Reads GitHub check runs for ``GITHUB_SHA``. A required check counts only when
-    it comes from the GitHub Actions app and the expected workflow. ``SAST — Semgrep``
-    runs on pull requests, not on ``main``, so this script requires that check on
-    the head of the merged ``main`` pull request whose merge commit is the tagged SHA.
+    it comes from the GitHub Actions app, the expected workflow path, the expected
+    event, and the commit being checked. ``SAST — Semgrep`` is required only from
+    a ``pull_request`` run of ``security.yml`` on the head of the merged ``main``
+    pull request whose merge commit is the tagged SHA.
 
 Inputs:
     ``GITHUB_REPOSITORY``, ``GITHUB_SHA``, and ``GH_TOKEN`` or ``GITHUB_TOKEN``.
@@ -60,14 +61,15 @@ REQUIRED_ON_COMMIT = CI_CHECKS + CODEQL_CHECKS
 SEMGREP_CHECK = "SAST — Semgrep"
 GITHUB_ACTIONS_SLUG = "github-actions"
 GITHUB_ACTIONS_APP_ID = 15368
-# CodeQL default setup names the main-branch workflow after the push event.
-CHECK_WORKFLOW = {
-    **{name: "CI" for name in CI_CHECKS},
-    **{name: "Push on main" for name in CODEQL_CHECKS},
-    SEMGREP_CHECK: "Security",
+# Match workflow path and event. Display names can be shared, and CodeQL's
+# default-setup run uses event ``dynamic`` rather than ``push``.
+CHECK_SOURCE = {
+    **{name: (".github/workflows/ci.yml", "push") for name in CI_CHECKS},
+    **{name: ("dynamic/github-code-scanning/codeql", "dynamic") for name in CODEQL_CHECKS},
+    SEMGREP_CHECK: (".github/workflows/security.yml", "pull_request"),
 }
 PENDING_STATUSES = {"queued", "in_progress", "pending", "waiting", "requested"}
-JOB_URL = re.compile(r"/actions/runs/\d+/job/(\d+)(?:$|[/?#])")
+RUN_URL = re.compile(r"/actions/runs/(\d+)/job/\d+(?:$|[/?#])")
 
 
 def is_github_actions(run: dict[str, Any]) -> bool:
@@ -85,40 +87,46 @@ def is_github_actions(run: dict[str, Any]) -> bool:
     return app.get("slug") == GITHUB_ACTIONS_SLUG and app.get("id") == GITHUB_ACTIONS_APP_ID
 
 
-def actions_job_id(details_url: object) -> int | None:
-    """Return the Actions job id from a check run's details URL.
+def actions_run_id(details_url: object) -> int | None:
+    """Return the Actions run id from a check run's details URL.
 
     Args:
         details_url: The check run ``details_url`` value.
 
     Returns:
-        The job id, or None when the URL is not an Actions job URL.
+        The workflow run id, or None when the URL is not an Actions job URL.
     """
     if not isinstance(details_url, str):
         return None
-    match = JOB_URL.search(details_url)
+    match = RUN_URL.search(details_url)
     if match is None:
         return None
     return int(match.group(1))
 
 
-def trusted_check_runs(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep check runs from the expected GitHub Actions workflow.
+def trusted_check_runs(runs: list[dict[str, Any]], expected_sha: str) -> list[dict[str, Any]]:
+    """Keep check runs from the expected workflow path, event, and commit.
 
     Args:
         runs: Check-run objects. Each trusted run must already carry
-            ``workflow_name``.
+            ``workflow_path``, ``workflow_event``, and ``workflow_head_sha``.
+        expected_sha: The commit the check must have run on.
 
     Returns:
-        The runs whose app, name, and workflow match the release gate.
+        The runs whose app, source, event, and commit match the release gate.
     """
     trusted: list[dict[str, Any]] = []
     for run in runs:
         name = run.get("name")
         if not isinstance(name, str) or not is_github_actions(run):
             continue
-        expected = CHECK_WORKFLOW.get(name)
-        if expected is None or run.get("workflow_name") != expected:
+        expected = CHECK_SOURCE.get(name)
+        if expected is None:
+            continue
+        path, event = expected
+        if run.get("head_sha") != expected_sha or run.get("workflow_head_sha") != expected_sha:
+            continue
+        if run.get("workflow_path") != path or run.get("workflow_event") != event:
             continue
         trusted.append(run)
     return trusted
@@ -261,8 +269,8 @@ def fetch_check_runs(repo: str, sha: str, token: str) -> list[dict[str, Any]]:
         page += 1
 
 
-def attach_workflow_names(repo: str, runs: list[dict[str, Any]], token: str) -> None:
-    """Fill ``workflow_name`` on GitHub Actions check runs.
+def attach_workflow_sources(repo: str, runs: list[dict[str, Any]], token: str) -> None:
+    """Fill workflow path, event, and head SHA on GitHub Actions check runs.
 
     Args:
         repo: ``owner/name``.
@@ -270,21 +278,33 @@ def attach_workflow_names(repo: str, runs: list[dict[str, Any]], token: str) -> 
         token: GitHub token.
 
     Raises:
-        ValueError: A job response had no workflow name.
+        ValueError: A workflow run response was missing path, event, or head SHA.
     """
-    cache: dict[int, str] = {}
+    cache: dict[int, tuple[str, str, str]] = {}
     for run in runs:
         if not is_github_actions(run):
             continue
-        job_id = actions_job_id(run.get("details_url"))
-        if job_id is None:
+        run_id = actions_run_id(run.get("details_url"))
+        if run_id is None:
             continue
-        if job_id not in cache:
-            payload = github_get(f"/repos/{repo}/actions/jobs/{job_id}", token)
-            if not isinstance(payload, dict) or not isinstance(payload.get("workflow_name"), str):
-                raise ValueError(f"Actions job {job_id} had no workflow name")
-            cache[job_id] = payload["workflow_name"]
-        run["workflow_name"] = cache[job_id]
+        if run_id not in cache:
+            payload = github_get(f"/repos/{repo}/actions/runs/{run_id}", token)
+            if not isinstance(payload, dict):
+                raise ValueError(f"Actions run {run_id} was not an object")
+            path = payload.get("path")
+            event = payload.get("event")
+            head_sha = payload.get("head_sha")
+            if (
+                not isinstance(path, str)
+                or not isinstance(event, str)
+                or not isinstance(head_sha, str)
+            ):
+                raise ValueError(f"Actions run {run_id} had no path, event, or head SHA")
+            cache[run_id] = (path, event, head_sha)
+        path, event, head_sha = cache[run_id]
+        run["workflow_path"] = path
+        run["workflow_event"] = event
+        run["workflow_head_sha"] = head_sha
 
 
 def fetch_pulls(repo: str, sha: str, token: str) -> list[dict[str, Any]]:
@@ -316,27 +336,21 @@ def latest_trusted_runs(repo: str, sha: str, token: str) -> dict[str, dict[str, 
         A mapping of check name to the newest trusted run.
     """
     runs = fetch_check_runs(repo, sha, token)
-    attach_workflow_names(repo, runs, token)
-    return latest_by_name(trusted_check_runs(runs))
+    attach_workflow_sources(repo, runs, token)
+    return latest_by_name(trusted_check_runs(runs, sha))
 
 
-def semgrep_state(
-    repo: str, sha: str, token: str, tagged_latest: dict[str, dict[str, Any]]
-) -> tuple[str, str]:
-    """Require Semgrep on the tagged commit, or on its merged pull-request head.
+def semgrep_state(repo: str, sha: str, token: str) -> tuple[str, str]:
+    """Require a pull-request Semgrep run on the merged pull request head.
 
     Args:
         repo: ``owner/name``.
         sha: Tagged commit SHA.
         token: GitHub token.
-        tagged_latest: Newest trusted check runs on the tagged commit.
 
     Returns:
         ``("pass", "")``, ``("wait", reason)``, or ``("fail", reason)``.
     """
-    tagged = evaluate_checks((SEMGREP_CHECK,), tagged_latest)
-    if tagged[0] != "wait" or SEMGREP_CHECK in tagged_latest:
-        return tagged
     head = release_pull_head(fetch_pulls(repo, sha, token), sha)
     if head is None:
         return "wait", "no merged main pull request has this commit as its merge commit"
@@ -409,7 +423,7 @@ def main() -> int:
             if commit_state == "fail":
                 print(commit_detail, file=sys.stderr)
                 return 1
-            semgrep, semgrep_detail = semgrep_state(repo, sha, token, latest)
+            semgrep, semgrep_detail = semgrep_state(repo, sha, token)
             if semgrep == "fail":
                 print(semgrep_detail, file=sys.stderr)
                 return 1
