@@ -1,6 +1,6 @@
 # Developing Scriptorium
 
-Last reviewed: 2026-12-13
+Last reviewed: 2026-12-25
 
 How to build Scriptorium from source, run its tools, and find your way around the repository.
 Agents start at [`AGENTS.md`](../AGENTS.md).
@@ -56,7 +56,8 @@ produces proc-macro dylibs with a mis-aligned LINKEDIT string pool, and the buil
 CARGO_PROFILE_RELEASE_STRIP=none pnpm tauri build --bundles app
 ```
 
-The bundle is ad-hoc signed; the build prints its path.
+The bundle is ad-hoc signed; the build prints its path. To publish a GitHub Release, see
+[`docs/release.md`](release.md).
 
 ## Book fixtures
 

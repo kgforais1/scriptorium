@@ -1,6 +1,6 @@
 # Documentation Navigation
 
-Last reviewed: 2026-11-01
+Last reviewed: 2026-12-25
 
 Quick navigation guide for this template's documentation. Use this to find what you need without loading everything.
 
@@ -38,6 +38,7 @@ Quick navigation guide for this template's documentation. Use this to find what 
 - [`AGENTS.md`](../AGENTS.md) - Single source of truth for AI agents
 - [`README.md`](../README.md) - Project overview
 - [`development.md`](development.md) - Build from source, tools, and the directory map
+- [`release.md`](release.md) - Publish an unsigned GitHub Release
 - [`inventory/README.md`](../inventory/README.md) - Tool/skill menu (not a checklist)
 
 ### Using the app

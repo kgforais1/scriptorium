@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""
+check_app_version.py — keep the app version files on one value.
+
+Reads VERSION and checks that package.json, src-tauri/tauri.conf.json,
+src-tauri/Cargo.toml, and pyproject.toml carry the same MAJOR.MINOR.PATCH.
+When GITHUB_REF is a v-tag, the tag must match that version.
+
+Inputs:
+  --root PATH   repository root (default: current working directory)
+  GITHUB_REF    optional; refs/tags/vX.Y.Z is checked against VERSION
+  GITHUB_OUTPUT optional; writes version=X.Y.Z for a later workflow step
+
+Outputs:
+  Prints the agreed version. Exit 0 on success; exit 1 on a mismatch or a
+  malformed VERSION; exit 2 on a usage error.
+
+Requirements:
+  Python 3.11+ (stdlib only).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+CARGO_VERSION_RE = re.compile(r'^version = "([^"]+)"$', re.MULTILINE)
+
+
+def read_version_file(root: Path) -> str:
+    """Return the stripped contents of VERSION."""
+    return (root / "VERSION").read_text(encoding="utf-8").strip()
+
+
+def collect_versions(root: Path) -> dict[str, str | None]:
+    """Return the version string found in each tracked version file."""
+    package = json.loads((root / "package.json").read_text(encoding="utf-8"))
+    tauri = json.loads((root / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+    cargo = CARGO_VERSION_RE.search((root / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8"))
+    pyproject = CARGO_VERSION_RE.search((root / "pyproject.toml").read_text(encoding="utf-8"))
+    return {
+        "package.json": package.get("version"),
+        "src-tauri/tauri.conf.json": tauri.get("version"),
+        "src-tauri/Cargo.toml": cargo.group(1) if cargo else None,
+        "pyproject.toml": pyproject.group(1) if pyproject else None,
+    }
+
+
+def check_versions(root: Path, github_ref: str | None) -> str:
+    """Return VERSION after confirming the other files, and the tag, agree."""
+    version = read_version_file(root)
+    if not VERSION_RE.fullmatch(version):
+        raise ValueError(f"VERSION must be MAJOR.MINOR.PATCH, got: {version}")
+    mismatches = [
+        f"{name} is {found}, VERSION is {version}"
+        for name, found in collect_versions(root).items()
+        if found != version
+    ]
+    if mismatches:
+        raise ValueError("; ".join(mismatches))
+    if github_ref and github_ref.startswith("refs/tags/v"):
+        tag = github_ref.removeprefix("refs/tags/v")
+        if tag != version:
+            raise ValueError(f"tag {github_ref} does not match VERSION {version}")
+    return version
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the version check and write the GitHub Actions output when asked."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    args = parser.parse_args(argv)
+    try:
+        version = check_versions(args.root, os.environ.get("GITHUB_REF"))
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print(version)
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with Path(output).open("a", encoding="utf-8") as handle:
+            handle.write(f"version={version}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

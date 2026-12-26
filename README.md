@@ -16,7 +16,7 @@
 </p>
 <!-- markdownlint-enable MD033 MD041 -->
 
-Last reviewed: 2026-11-02
+Last reviewed: 2026-12-25
 
 Scriptorium turns a folder of scanned pages into a book you can read like the real thing. Pages
 curl as you turn them, the scans stay exactly as they were captured, and the app remembers
@@ -47,11 +47,12 @@ people who read them.
 
 ## Get started
 
-Scriptorium is in early development. Download the macOS build for Apple silicon (macOS 13.3 or
-later) from the [latest release](https://github.com/kgforais1/scriptorium/releases/latest). The
-app is not notarized yet, so macOS blocks the first launch. After it does, open **System
-Settings → Privacy & Security** and click **Open Anyway**. On Windows, Linux, or an Intel Mac,
-build it from source as described in [Developing Scriptorium](docs/development.md). Then:
+Scriptorium is in early development. Download the packages from the
+[latest release](https://github.com/kgforais1/scriptorium/releases/latest): the Apple silicon
+`.dmg` (macOS 13.3 or later), the Windows NSIS installer, or the Linux `.deb` or AppImage.
+The packages are unsigned. On a Mac, the first launch is blocked; open **System Settings →
+Privacy & Security** and click **Open Anyway**. On Windows, SmartScreen may warn. Intel Macs
+are not supported yet, because the OCR sidecar has no Intel build. Then:
 
 1. Click **Open…** and choose a folder of scanned pages.
 2. Check the title in the dialog and press **Create**.
@@ -63,8 +64,8 @@ builds a sample book from a public-domain picture book.
 
 ## Roadmap
 
-Coming next are OCR text you can search and select, a library view of all your books, and
-curator notes that pin stories to places on a page. See the
+OCR text you can search and select is in the current release. Coming next are a library view
+of all your books and curator notes that pin stories to places on a page. See the
 [product roadmap](plans/2026-08-23-product-roadmap.md) for the full plan, and the
 [changelog](CHANGELOG.md) for what each release added.
 

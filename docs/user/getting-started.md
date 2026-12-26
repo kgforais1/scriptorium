@@ -1,6 +1,6 @@
 # Getting started with Scriptorium
 
-Last reviewed: 2026-12-24
+Last reviewed: 2026-12-25
 
 Scriptorium turns a folder of scanned pages into a virtual book. You open the book on a
 wooden desk and turn its pages like a real one. This guide is for curators who make books and
@@ -8,8 +8,11 @@ for readers who open them.
 
 ## Install
 
-On a Mac with Apple silicon and macOS 13.3 or later, download the `.dmg` file from the
-[latest release](https://github.com/kgforais1/scriptorium/releases/latest). Open it and drag
+Download the packages from the
+[latest release](https://github.com/kgforais1/scriptorium/releases/latest). They are unsigned,
+the same posture as the earlier Apple silicon DMG.
+
+On a Mac with Apple silicon and macOS 13.3 or later, download the `.dmg` file. Open it and drag
 Scriptorium to your Applications folder. The app is not notarized yet, so macOS blocks the first
 launch:
 
@@ -19,14 +22,16 @@ launch:
 
 On macOS 14 and earlier you can instead right-click the app and choose **Open**.
 
-On Windows, Linux, or an Intel Mac, build the app from source:
+On Windows, download the NSIS `-setup.exe` and run it. SmartScreen may warn because the
+installer is unsigned.
 
-1. Install the tools listed under "Prerequisites" in
-   [Developing Scriptorium](../development.md#prerequisites): Rust, Node, pnpm, and cargo-about.
-2. Run `pnpm install`.
-3. Run `pnpm tauri build`.
-4. The build prints the path of the finished app. Open that app.
+On Linux, download the `.deb` or the AppImage. Install the `.deb` with your package manager,
+or mark the AppImage executable and run it.
 
+Intel Macs are not supported yet. The OCR sidecar has no Intel build, and
+`pnpm tesseract:fetch` stops on that host.
+
+To build from source on a supported host, follow [Developing Scriptorium](../development.md).
 On a Mac, a release build also needs one extra setting with current Xcode versions; see
 [Release build on macOS](../development.md#release-build-on-macos).
 
@@ -44,7 +49,7 @@ Scriptorium reads these file types:
 - BMP and GIF files. A GIF uses its first frame.
 - TIFF files. Each page of a multi-page TIFF becomes one page of the book.
 - JPEG 2000 files (`.jp2`, `.j2k`, and `.jpf`).
-- PDF files, from the release after v0.2.0 or a build from source. Each page of a PDF becomes
+- PDF files. Each page of a PDF becomes
   one page of the book, drawn as an image. Scriptorium keeps the PDF itself too, and saves any
   text the PDF holds. A PDF that needs a password to open is refused. Pages are drawn at up to
   300 DPI, and very large pages are scaled down.
@@ -113,7 +118,6 @@ Press **Close book** to return to the home screen.
 
 ## Text recognition (OCR)
 
-Text recognition is available from the release after v0.2.0, or in a build from source.
 Scriptorium recognises the text on each page after you import a book and stores it with the
 book. The text is used by search and by selecting and copying page text (see
 [Search the book and copy text](#search-the-book-and-copy-text)). Recognition runs in the

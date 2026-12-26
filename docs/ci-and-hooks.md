@@ -1,6 +1,6 @@
 # Scriptorium — CI & hooks
 
-Last reviewed: 2026-11-28
+Last reviewed: 2026-12-25
 
 ## Recommendation (what runs where)
 
@@ -143,6 +143,13 @@ so only Linux runs. macOS is not automated either: `tauri-driver` does not suppo
 the manual pass covers the native macOS webview. `pnpm shots` is a separate browser
 screenshot check (Chromium against Vite with a stubbed Tauri bridge), not webview or IPC
 coverage. A run is a smoke of the real IPC seam, not a replacement for the manual script.
+
+## Release (`release.yml`)
+
+The `Release` workflow builds the macOS DMG, the Windows NSIS installer, and the Linux
+`.deb` and AppImage. A `workflow_dispatch` run keeps those files as artifacts and publishes
+nothing. A `v*.*.*` tag push publishes them to a GitHub Release when the tag matches
+`VERSION`. The packages are unsigned. See [`docs/release.md`](release.md).
 
 ## Bundled C library CVEs
 
