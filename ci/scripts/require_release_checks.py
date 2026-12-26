@@ -238,9 +238,74 @@ def github_api_url(path: str) -> str:
         or parsed.hostname != GITHUB_API_HOST
         or parsed.username is not None
         or "@" in parsed.netloc
+        or parsed.port not in (None, 443)
     ):
         raise ValueError("GitHub API URL must be https://api.github.com")
     return url
+
+
+def redirect_stays_on_github_api(url: str) -> bool:
+    """Return whether a redirect target is still the HTTPS GitHub API.
+
+    Args:
+        url: Absolute redirect URL.
+
+    Returns:
+        True only for ``https://api.github.com`` with no userinfo and the
+        default HTTPS port.
+    """
+    parsed = urllib.parse.urlparse(url)
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname == GITHUB_API_HOST
+        and port in (None, 443)
+        and parsed.username is None
+        and "@" not in parsed.netloc
+    )
+
+
+class GitHubApiRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only when the next request stays on the GitHub API."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        """Return the redirected request, or refuse a target off the API host.
+
+        Args:
+            req: The request that received the redirect.
+            fp: The redirect response body.
+            code: The redirect status.
+            msg: The redirect reason.
+            headers: The redirect response headers.
+            newurl: The ``Location`` URL, which may be relative.
+
+        Returns:
+            The next request when it stays on ``https://api.github.com``.
+
+        Raises:
+            urllib.error.HTTPError: The redirect leaves that HTTPS host.
+        """
+        absolute = urllib.parse.urljoin(req.full_url, newurl)
+        if not redirect_stays_on_github_api(absolute):
+            raise urllib.error.HTTPError(
+                absolute,
+                code,
+                "redirect left https://api.github.com",
+                headers,
+                fp,
+            )
+        return super().redirect_request(req, fp, code, msg, headers, absolute)
 
 
 def without_credential(text: str, credential: str) -> str:
@@ -270,7 +335,7 @@ def github_get(path: str, token: str) -> Any:
 
     Raises:
         ValueError: The path is not an HTTPS URL on ``api.github.com``.
-        urllib.error.URLError: The request failed.
+        urllib.error.URLError: The request failed, or a redirect left that host.
         json.JSONDecodeError: The body was not JSON.
     """
     request = urllib.request.Request(
@@ -282,8 +347,9 @@ def github_get(path: str, token: str) -> Any:
             "User-Agent": "scriptorium-release-checks",
         },
     )
-    # github_api_url already requires https://api.github.com. Bandit still flags urlopen.
-    with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
+    # The first URL and every redirect must stay on https://api.github.com.
+    opener = urllib.request.build_opener(GitHubApiRedirectHandler())
+    with opener.open(request, timeout=30) as response:
         return json.loads(response.read().decode("utf-8"))
 
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib.util
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -178,6 +180,28 @@ class RequireReleaseChecksTests(unittest.TestCase):
             "lookup failed: [redacted]",
         )
         self.assertEqual(checks.without_credential("check failed", "ghp_example"), "check failed")
+
+    def test_redirect_stays_on_the_github_api(self) -> None:
+        """A redirect may continue only on https://api.github.com."""
+        handler = checks.GitHubApiRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/owner/name")
+        redirected = handler.redirect_request(
+            request,
+            None,
+            302,
+            "Found",
+            {},
+            "https://api.github.com/repos/owner/other",
+        )
+        self.assertIsNotNone(redirected)
+        assert redirected is not None
+        self.assertEqual(redirected.full_url, "https://api.github.com/repos/owner/other")
+        with self.assertRaises(urllib.error.HTTPError):
+            handler.redirect_request(request, None, 302, "Found", {}, "https://example.com/steal")
+        with self.assertRaises(urllib.error.HTTPError):
+            handler.redirect_request(
+                request, None, 302, "Found", {}, "http://api.github.com/repos/owner/name"
+            )
 
 
 if __name__ == "__main__":

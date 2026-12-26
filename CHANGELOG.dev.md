@@ -9,9 +9,10 @@ Internal / developer-facing changes that do not belong in the public
 
 ### Fixed
 
-- The release check gate opens only `https://api.github.com` and strips the GitHub token from
-  failure logs (`ci/scripts/require_release_checks.py`). Check-run helpers are no longer named
-  with `trusted`, which code scanning treated as secret data. Release publish and bundle smoke
+- The release check gate opens only `https://api.github.com`, refuses a redirect to another
+  host or to HTTP, and strips the GitHub token from failure logs
+  (`ci/scripts/require_release_checks.py`). Check-run helpers are no longer named with
+  `trusted`, which code scanning treated as secret data. Release publish and bundle smoke
   scripts use `[[` for conditional tests (`ci/scripts/publish_github_release.sh`,
   `ci/scripts/check_linux_bundle.sh`, `ci/scripts/check_macos_bundle.sh`,
   `ci/scripts/check_windows_bundle.sh`).
