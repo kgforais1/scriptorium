@@ -223,6 +223,8 @@ for a dry run), with macOS, Windows, and Linux jobs:
 - [ ] Confirm the first macOS download is Apple silicon only until an Intel Tesseract
       sidecar exists, and that GitHub Releases also attach the NSIS installer, the
       `.deb`, and the AppImage.
+      v0.3.0 attaches those packages and is Apple silicon only. This confirmation
+      stays open with the other Phase 1 owner decisions.
 
 ### Phase 2: macOS signed and notarized build
 - [ ] Developer ID signing with hardened runtime and a minimal entitlements file; nested
@@ -250,7 +252,8 @@ for a dry run), with macOS, Windows, and Linux jobs:
       checksums and artifacts uploaded; the macOS job takes the universal path only when
       the Intel Tesseract slice exists, and says so otherwise.
       Tag run 51913728091 published the unsigned v0.3.0 packages, with checksums.
-      The unsigned path uses no signing secrets, and `release.yml` documents none.
+      The unsigned path uses no signing secrets, and `release.yml` documents no
+      signing secrets.
       The macOS job builds the Apple silicon DMG only, and the release notes say so,
       because no Intel Tesseract sidecar exists. Signing secrets and the universal
       path stay open for the later signed release.
