@@ -1,0 +1,213 @@
+# Plan: Cap decoded scan size, with room for a later 4× zoom
+
+Last reviewed: 2026-12-26
+Date: 2026-12-26
+Author: Grok (plan author)
+Status: draft
+Linked issue/PR: [PR #68](https://github.com/kgforais1/scriptorium/pull/68) (CodeRabbit: bound decoded scan size)
+
+## Goal
+
+The reader decodes every page at the saved image's full size, then draws the whole page into a texture whose height is at most 2048, and can be shorter when the memory budget or the GPU says so. A large scan therefore allocates a full-size bitmap that the book never shows. This plan caps the bitmap the reader keeps and paints. A scan larger than the allowance is decoded down to that allowance. A scan that already fits the allowance stays at its saved size. That includes the 4960×7016 example from PR #68, which is under the allowance and stays about 139 MB as RGBA. The allowance is four times the largest page texture the reader can build, so a later magnifier or pinch zoom of about 4× can use those pixels when the saved file has them. A file shorter than that allowance cannot supply a full 4× view. The saved page file is not rewritten, and the reader still shows the whole page.
+
+## Current state
+
+- `decodeRaw` in `src/features/reader/engine/decode.ts` and the worker in `src/features/reader/engine/workerCore.ts` both call `createImageBitmap(blob)` with no resize. `decodeWorker.ts` passes that call straight through.
+- `FlipbookEngine.create` decodes page 1 with `decodeRaw` before the page box exists. The box aspect is `first.height / first.width`. A proportional resize keeps that aspect. `MAX_TEXTURE_SIZE` is read after that decode, in the engine constructor.
+- Later pages decode through the worker when it can compose, and through `decodePage` on the main thread otherwise. The worker already receives `boxAspect` and `texH`. `decodePage` currently ignores the compose target. `decodeRaw` takes the page and the abort signal.
+- `paintPage` fits the scan inside the page box with no stretch and no crop. `textureHeight` in `texSize.ts` is the smallest of the display height, `TEX_HEIGHT_MAX` (2048), the 256 MB budget height, the GPU `MAX_TEXTURE_SIZE`, and the height at which the texture width still fits that GPU maximum (`byWidth`). The result is never below 1.
+- Prefetch can start up to eight page loads at once (`engine.ts`). On the main-thread path, the raw scan stays alive until the texture upload closes it. On the worker path, the raw scan is closed after the worker composes the texture-sized page, and only that composed bitmap reaches the main thread.
+- Page size in `meta.json` is written at ingest from the display image. The loader rejects a width or height below 1. It checks the file's byte size and sha256. It does not re-read the image dimensions. The text layer places boxes from those recorded sizes and from normalized coordinates, not from the decoded bitmap.
+- Ingest keeps a JPEG, PNG, or WebP display image at its original pixel size. A converted input is stored at the decoded size, and the untouched original is kept under `originals/`. A PDF page is already limited to a 4000 pixel long edge and 12,000,000 pixels. JPEG 2000 ingest refuses an image over 150,000,000 pixels, and the reader never decodes the JP2 itself.
+- CodeRabbit's example on PR #68 was a 4960×7016 scan, about 139 MB as RGBA. That finding was deferred to `to_do.md`. The Unplanned line is now this plan's Active plans row.
+- No reader zoom or magnifier exists. M7 on the roadmap still owns deep zoom, a magnifier, and pinch zoom. The M1 manual check still expects a pinch not to zoom.
+- The OCR input step already decodes a large JPEG at a reduced DCT scale (`src-tauri/src/ocr/input.rs`). The reader's `createImageBitmap` path does not use that step.
+
+## The allowance
+
+`ZOOM_ALLOWANCE` is 4. The owner asked to leave room for about 4× zoom later. Confirm that number before implementation if it should change.
+
+The allowance is measured against the largest page texture the reader can build, not against the current window. A small window today must not throw away pixels that a maximised window would use. The current display height is left out of the allowance for that reason. The budget and the GPU stay in, because they limit the texture even on a large display.
+
+For a book with page-box aspect `boxAspect` (height over width) and GPU limit `maxTex`:
+
+- `texH` is `textureHeight({ boxAspect, maxTex, devicePixelHeight: Number.POSITIVE_INFINITY })`. That is the largest texture height the budget and the GPU allow, capped at 2048.
+- `texW` is `textureWidth(texH, boxAspect)`.
+- The allowance box is `ZOOM_ALLOWANCE * texW` wide by `ZOOM_ALLOWANCE * texH` tall.
+
+On a square page box, with a GPU that does not lower the texture, `texH` is 2048 and the 4× allowance is 8192 pixels on each side. On a page box of aspect 0.5, the budget height is 1448. With a GPU that does not lower that texture, `texW` is 2896 and the 4× allowance is 11584×5792.
+
+The engine reads `MAX_TEXTURE_SIZE` before page 1 is decoded, and every decode path receives that `maxTex`.
+
+### Size rule
+
+The decoded scan keeps the source aspect. It is never scaled up, and it is never cropped. Letterbox bars are painted later. They are not part of the decoded bitmap.
+
+Given source size `srcW`×`srcH` and allowance `allowW`×`allowH`:
+
+1. If `srcW <= allowW` and `srcH <= allowH`, the target is the source size.
+2. Otherwise `scale = min(allowW / srcW, allowH / srcH)`.
+3. `width = max(1, round(srcW * scale))` and `height = max(1, round(srcH * scale))`. `round` is half up, matching `Math.round` for these positive sizes.
+4. If rounding pushed `width` above `allowW`, set `width` to `allowW` and set `height` to `max(1, round(width * srcH / srcW))`. If rounding pushed `height` above `allowH`, set `height` to `allowH` and set `width` to `max(1, round(height * srcW / srcH))`.
+5. Neither side may exceed the source side.
+
+A scan fits inside the allowance box exactly when `paintPage` would not have to shrink it to draw it in that box. The letterboxed draw size and this fit test agree.
+
+Page 1 has no page box yet. Its own aspect becomes the box, so page 1 uses `boxAspect = height / width` from the recorded page size. `decodeRaw` uses that recorded aspect when the caller passes no box aspect.
+
+Worked sizes. The square rows assume a GPU whose limits do not lower the 2048 texture. The landscape row uses page-box aspect 0.5 and a GPU that does not lower the budget height of 1448.
+
+| Saved scan | Decoded size | Why |
+|---|---|---|
+| 1000×1400, square box | unchanged | Already inside the 8192×8192 allowance. |
+| 4960×7016, square box | unchanged | 7016 is under 8192, so the cap leaves the saved size. Those pixels support a zoom of about 3.4× on a 2048 texture. They do not supply a full 4× view. The cap does not throw them away. |
+| 10000×14000, square box | 5851×8192 | Scaled to the allowance. The whole page is still there. The saved file stays 10000×14000. |
+| 12000×8000, box aspect 0.5 | 8688×5792 | The allowance is 11584×5792. The scan is scaled to the tall side of that allowance. |
+
+A PDF page is already at most 4000 pixels on the long edge, so this cap does not shrink PDF pages. The scans this cap is for are large image imports.
+
+## Out of scope
+
+- Building the magnifier, pinch zoom, pan, deep zoom, or fullscreen page view. Those stay on the M7 roadmap.
+- Changing ingest, PDF render caps, or any saved page file. A zoom past 4×, and the roadmap's fullscreen view at full scan resolution, can read the saved file again.
+- Raising `TEX_HEIGHT_MAX` or `TEX_BUDGET`.
+- OCR, the text layer, and search. Their boxes are normalized to the recorded page size.
+- Refusing a book because a page is large. The page still opens.
+
+## Approach
+
+Add one pure size rule, then use it on every decode path. Ask `createImageBitmap` for that size when the page is larger. If the bitmap that comes back is still larger, draw it down and close the oversized bitmap. Keep the saved file unchanged.
+
+The size rule lives in a new `src/features/reader/engine/decodeSize.ts`, with its own tests. Both `decode.ts` and `workerCore.ts` call it. The worker request gains the page's recorded width and height, which `PageSource` already carries, and the GPU `maxTex`. `decodeRaw` gains `maxTex`. When `decodeRaw` is called with no box aspect, it uses the page's recorded aspect. `decodePage` passes the compose target's `boxAspect`. `FlipbookEngine.create` reads `MAX_TEXTURE_SIZE` before it decodes page 1, and the decoder client sends `maxTex` with each worker request.
+
+Resize options, when the rule asks for a smaller bitmap:
+
+- Set `resizeWidth` and `resizeHeight` from one scale, so the aspect stays the recorded aspect.
+- Set `resizeQuality` to `"high"`, matching `paintPage`.
+- Do not pass a crop rectangle. The HTML rules scale the whole image. If only one of the two resize fields is set, the other follows the source aspect. This plan sets both from the same scale.
+- Never pass a resize larger than the source.
+
+`createImageBitmap` resize is available in Safari 15 and later, and the macOS floor is 13.3. A webview can still ignore the options. After decode, if either side of the bitmap is larger than the target, scale it on a canvas at the target size, close the larger bitmap, and keep the smaller one. The same fallback covers a recorded size that disagrees with the file: the target is recomputed from the bitmap's own size.
+
+Page 1 still decodes with `decodeRaw`, because the page box is not known yet. The allowance uses the budget and GPU height from "The allowance", not the current window's `texH`. The current texture height on the compose target is the paint size. It is not the decode allowance.
+
+### Peak memory
+
+The backlog item exists so a huge scan does not spike memory. `createImageBitmap` resize makes the returned bitmap smaller. It does not, by itself, prove that the decoder never allocated the full scan.
+
+Current Chromium `image_bitmap.cc` decodes the frame with `DecodeFrameBufferAtIndex` and scales afterward. Current WebKit `ImageBitmap` reads the image at its stored size and draws that into the resized buffer. Those sources are the reason this plan does not treat the resize option as the whole memory fix. The app's own webviews still have to be measured: WKWebView, WebView2, and WebKitGTK.
+
+Phase 3 records that measurement. The memory goal is met only when the peak allocation for an oversized page is below the current full-scan peak. If a webview's peak stays at the full-scan size, the reader must get a smaller image without decoding the full scan in the webview. The chosen fallback is a host decode: Rust reads the saved page and returns the smaller image. The saved file stays unchanged.
+
+A host decode that allocates the full scan and then scales it moves the spike from the webview to the host. That does not meet the memory goal. The OCR input step already decodes a large JPEG at a reduced DCT scale. A host decode for this plan has to bound the allocation for JPEG, PNG, and WebP. Phase 3 records the process peak, and it records whether each of those formats was decoded at the capped size. If a format cannot avoid the full allocation, that limit is written in this plan and the memory item stays open for that format. The fallback is part of this plan only when the measurement shows the spike remains. It is not built on a guess.
+
+### Alternatives considered
+
+| Option | Why not chosen |
+|---|---|
+| Decode at the current texture size, about 2048 pixels tall | A later 4× view would only have the pixels of today's texture, and would look soft. |
+| Cap ingest and rewrite display images | Existing books stay large, and a rewritten display image throws away pixels the saved page should keep for a later zoom past 4×. |
+| Refuse pages over the allowance | A large scan should still open. |
+| Trust `createImageBitmap` resize as the memory fix | Current Chromium and WebKit scale after a full decode. The measurement decides whether a host decode is required. |
+| Build deep zoom now and decode tiles | That is the M7 feature. This plan only leaves pixels for about 4×. |
+| Measure the allowance from `TEX_HEIGHT_MAX` alone | A landscape page box is budget-limited below 2048, and a small GPU can lower the texture further. A flat 2048 allowance would keep more pixels than 4× the texture that reader can build. |
+
+## Proposed file changes
+
+```
+src/features/reader/engine/decodeSize.ts          — pure allowance and target size
+src/features/reader/engine/decodeSize.test.ts     — size-rule tests
+src/features/reader/engine/decode.ts              — cap the main-thread decode
+src/features/reader/engine/decode.test.ts         — resize options, fallback, abort close
+src/features/reader/engine/workerCore.ts          — cap the worker decode
+src/features/reader/engine/workerCore.test.ts     — worker uses the same cap
+src/features/reader/engine/decodeWorker.ts        — pass resize options through
+src/features/reader/engine/decoderClient.ts       — send recorded page size and maxTex
+src/features/reader/engine/decoderClient.test.ts  — worker request carries size and maxTex
+src/features/reader/engine/engine.ts              — read maxTex before the page 1 decode
+docs/adr/0001-flipbook-engine.md                  — decoding note states the cap and the 4× allowance
+```
+
+A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before.
+
+## Phases & checklist
+
+### Phase 1: Size rule
+
+- [ ] Add `ZOOM_ALLOWANCE = 4` and a pure function that returns the decode size for a page, given the recorded width and height and the page-box aspect.
+- [ ] Leave a scan unchanged when it already fits the allowance box. Never return a size larger than the source. Never crop.
+- [ ] Use page 1's own aspect when the book box is not known yet.
+- [ ] Unit-test the table in "The allowance", a letterboxed page whose aspect differs from the box, and a page already smaller than the allowance.
+- [ ] Unit-test a landscape box whose budget height is below 2048, and a GPU limit that lowers the allowance further.
+- [ ] Pass `maxTex` into the size rule. Leave the current display height out of the allowance.
+
+### Phase 2: Both decode paths
+
+- [ ] `decodeRaw` and `decodePage` request the capped size and keep the whole page.
+- [ ] The worker request carries the recorded width and height, and the worker applies the same cap before `paintPage`.
+- [ ] If the bitmap is still larger than the target, scale it down and close the oversized bitmap.
+- [ ] An abort during decode still closes the bitmap.
+- [ ] Page 1's aspect, used for the book box, stays the saved page's aspect.
+- [ ] Tests cover a page under the cap, a page over the cap, a webview that ignores the resize options, and the abort close.
+- [ ] Read `MAX_TEXTURE_SIZE` before the page 1 decode, and send `maxTex` on the worker request. Cover that request in `decoderClient.test.ts`.
+- [ ] Name the ignore-resize test in `decode.test.ts` and `workerCore.test.ts`.
+
+### Phase 3: Peak memory
+
+- [ ] On WKWebView, decode one scan larger than the allowance and one scan under it. Record the webview memory peak for the current full decode and for the capped decode.
+- [ ] Repeat that measurement on WebView2 and on WebKitGTK.
+- [ ] If a webview still peaks at the full-scan allocation, add the host decode for oversized pages, using the same size rule, and measure again. Leave this item unchecked until that path exists or the measurement shows the webview peak fell.
+- [ ] Record the three results in this plan. Do not mark the memory goal done from the resize option alone.
+- [ ] If the host decode is added, record the process peak and whether JPEG, PNG, and WebP were decoded at the capped size. A full decode followed by a scale does not close this item.
+
+### Phase 4: Docs and backlog
+
+- [ ] Update the decoding note in `docs/adr/0001-flipbook-engine.md` with the cap, the 4× allowance, and the fact that saved files stay unchanged.
+- [ ] When this plan is archived, remove its Active plans row from `to_do.md` and its row from `plans/README.md`, and log the change in `CHANGELOG.dev.md`. A user-visible memory fix also gets a `CHANGELOG.md` note if opening a large book no longer spikes memory.
+
+## Verification
+
+- [ ] `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass.
+- [ ] A page larger than the allowance still shows the whole page, with the same letterbox as today.
+- [ ] A page at or under the allowance decodes at its saved size.
+- [ ] The text layer still lines up on a capped page. Boxes stay normalized to the recorded page size.
+- [ ] The Phase 3 memory notes are filled in for WKWebView, WebView2, and WebKitGTK.
+- [ ] `python3 ci/scripts/check_doc_links.py --offline` reports no broken links in the edited docs.
+
+## Open questions
+
+- [ ] Confirm `ZOOM_ALLOWANCE = 4` before implementation. The owner said "maybe 4×".
+- [ ] Phase 3 decides whether the host decode is required. That decision waits on the measurement.
+
+## Risks
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Resize options shrink the returned bitmap, and the webview still allocates the full scan | high | high | Phase 3 measures the peak. A remaining spike requires the host decode before this plan is done. |
+| A host decode allocates the full scan and then scales it | med | high | Phase 3 records the process peak. A moved spike does not close the memory item. |
+| A recorded page size disagrees with the file, and both resize fields distort the page | low | med | Recompute the target from the decoded bitmap and scale with one factor. |
+| The cap uses the current window's texture height and throws away pixels a larger window needs | med | med | The allowance uses the budget and GPU height, not the current display height. |
+| The allowance ignores the budget or the GPU and keeps more pixels than 4× the texture | med | med | `texH` comes from `textureHeight` with an unbounded display height. |
+| Eight prefetched decodes overlap, and the peak is several capped bitmaps at once | med | med | The cap bounds each bitmap. Phase 3 records the peak with the normal prefetch, not a single page in isolation. |
+| A later zoom past 4× looks soft | med | low | Saved files stay unchanged. M7 can decode the saved page again for a closer view. |
+| The PR #68 scan stays about 139 MB because it fits the 4× allowance | high | med | The goal states that trade-off. A smaller allowance would need a new owner decision. |
+
+## Completion steps (when status = complete)
+
+When this plan is complete, follow this workflow:
+
+1. **Update plan status** to `complete` or `abandoned`
+2. **Move this file** to `plans/archive/completed/` (or `plans/archive/superseded/` if abandoned;
+   `plans/deferred/` if postponed). See [`../plans/README.md`](../plans/README.md).
+3. **Log every meaningful completion once** (skip only truly trivial edits; public impact
+   first — see [`../policies/changelog-conventions.md`](../policies/changelog-conventions.md)):
+   - User-visible changes (incl. caller-facing security) → `CHANGELOG.md`
+   - Internal/harness/CI tooling → `CHANGELOG.dev.md`
+   - Operational maintenance → `MAINTENANCE.md`
+4. **Remove related items from `to_do.md`** (**Next Up** and **Active plans**); it is not a
+   completion-history file.
+5. **Clean up `.context/` scratch files** (archive or delete)
+6. **Update `orchestration-state.md`** if present (set phase to `complete`/`blocked`)
+7. **Reference the completion** with links to related commits/PRs
+
+Use [`prompts/cleanup-completed-work.md`](../prompts/cleanup-completed-work.md) for systematic cleanup.

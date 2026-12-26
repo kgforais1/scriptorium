@@ -5,6 +5,10 @@ Internal / developer-facing changes that do not belong in the public
 
 ## [Unreleased]
 
+### Added
+- Draft plan for capping the reader decode while keeping pixels for a later 4× zoom
+  (`plans/2026-12-26-decoded-scan-cap.md`).
+
 ### Changed
 - README and the getting-started guide no longer say the latest release may still be
   v0.2.0, and they no longer tell Windows and Linux readers to build from source until
