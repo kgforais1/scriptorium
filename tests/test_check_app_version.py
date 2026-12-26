@@ -47,7 +47,10 @@ def write_tree(
         f'[[package]]\nname = "scriptorium"\nversion = "{lock or version}"\n',
         encoding="utf-8",
     )
-    (root / "pyproject.toml").write_text(f'version = "{version}"\n', encoding="utf-8")
+    (root / "pyproject.toml").write_text(
+        f'[project]\nname = "scriptorium"\nversion = "{version}"\n',
+        encoding="utf-8",
+    )
 
 
 class CheckAppVersionTests(unittest.TestCase):
@@ -63,6 +66,23 @@ class CheckAppVersionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_tree(root, cargo="0.2.0")
+            with self.assertRaises(ValueError):
+                check_app_version.check_versions(root, None)
+
+    def test_version_comes_from_the_manifest_table(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_tree(root)
+            (root / "src-tauri" / "Cargo.toml").write_text(
+                '[workspace.package]\nversion = "0.3.0"\n\n'
+                '[package]\nname = "scriptorium"\nversion = "0.2.0"\n',
+                encoding="utf-8",
+            )
+            (root / "pyproject.toml").write_text(
+                '[tool.release]\nversion = "0.3.0"\n\n'
+                '[project]\nname = "scriptorium"\nversion = "0.2.0"\n',
+                encoding="utf-8",
+            )
             with self.assertRaises(ValueError):
                 check_app_version.check_versions(root, None)
 

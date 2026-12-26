@@ -30,7 +30,6 @@ import tomllib
 from pathlib import Path
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$", re.ASCII)
-CARGO_VERSION_RE = re.compile(r'^version = "([^"]+)"$', re.MULTILINE)
 
 
 def read_version_file(root: Path) -> str:
@@ -51,18 +50,28 @@ def read_cargo_lock_version(root: Path) -> str | None:
     return matches[0]
 
 
+def read_toml_table_version(path: Path, table: str) -> str | None:
+    """Return table.version from a TOML file, or None when that value is missing."""
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    section = data.get(table)
+    if not isinstance(section, dict):
+        return None
+    version = section.get("version")
+    return version if isinstance(version, str) else None
+
+
 def collect_versions(root: Path) -> dict[str, str | None]:
     """Return the version string found in each tracked version file."""
     package = json.loads((root / "package.json").read_text(encoding="utf-8"))
     tauri = json.loads((root / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
-    cargo = CARGO_VERSION_RE.search((root / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8"))
-    pyproject = CARGO_VERSION_RE.search((root / "pyproject.toml").read_text(encoding="utf-8"))
     return {
         "package.json": package.get("version"),
         "src-tauri/tauri.conf.json": tauri.get("version"),
-        "src-tauri/Cargo.toml": cargo.group(1) if cargo else None,
+        "src-tauri/Cargo.toml": read_toml_table_version(
+            root / "src-tauri" / "Cargo.toml", "package"
+        ),
         "src-tauri/Cargo.lock": read_cargo_lock_version(root),
-        "pyproject.toml": pyproject.group(1) if pyproject else None,
+        "pyproject.toml": read_toml_table_version(root / "pyproject.toml", "project"),
     }
 
 

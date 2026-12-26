@@ -9,6 +9,9 @@ Internal / developer-facing changes that do not belong in the public
 
 ### Fixed
 
+- The version checker reads `[package].version` from `Cargo.toml` and `[project].version`
+  from `pyproject.toml`, so a `version` key in another table cannot hide a mismatch
+  (`ci/scripts/check_app_version.py`).
 - The release check gate opens only `https://api.github.com`, refuses a redirect to another
   host or to HTTP, and strips the GitHub token from failure logs
   (`ci/scripts/require_release_checks.py`). Check-run helpers are no longer named with
