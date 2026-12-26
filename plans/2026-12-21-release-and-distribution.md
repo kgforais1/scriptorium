@@ -246,13 +246,14 @@ for a dry run), with macOS, Windows, and Linux jobs:
       v0.3.0 carries those four packages and `SHA256SUMS`.
 
 ### Phase 5: Automated release workflow
-- [x] `release.yml` on tags with macOS, Windows, and Linux jobs, secrets documented,
+- [ ] `release.yml` on tags with macOS, Windows, and Linux jobs, secrets documented,
       checksums and artifacts uploaded; the macOS job takes the universal path only when
       the Intel Tesseract slice exists, and says so otherwise.
-      The unsigned GitHub Release path is written. That path uses no signing secrets;
-      signing secrets wait for the later signed release. The macOS job builds the
-      Apple silicon DMG only, and the release notes say so, because no Intel Tesseract
-      sidecar exists. Tag run 51913728091 published the v0.3.0 packages.
+      Tag run 51913728091 published the unsigned v0.3.0 packages, with checksums.
+      The unsigned path uses no signing secrets, and `release.yml` documents none.
+      The macOS job builds the Apple silicon DMG only, and the release notes say so,
+      because no Intel Tesseract sidecar exists. Signing secrets and the universal
+      path stay open for the later signed release.
 - [x] One version source with a CI consistency check.
       The release workflow checks that the version files agree. That check passed on
       the v0.3.0 tag run and on the main dry run.
@@ -262,8 +263,9 @@ for a dry run), with macOS, Windows, and Linux jobs:
 ### Phase 6: Docs and close-out
 - [ ] `docs/release.md`, getting-started install update, changelogs, `to_do.md`, and
       archive this plan.
-      The install docs, changelogs, and `to_do.md` now record the published unsigned
-      release. Archive waits until signing, notarization, and the Store are done.
+      `docs/release.md` already described the unsigned tag path on `main` and needed
+      no edit. The install docs, changelogs, and `to_do.md` now record the published
+      unsigned release. Archive waits until signing, notarization, and the Store are done.
 
 ## Verification
 
