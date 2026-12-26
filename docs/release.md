@@ -33,9 +33,10 @@ release workflow reads the public changelog section for the GitHub Release notes
 3. Tag the merge commit `vMAJOR.MINOR.PATCH` and push the tag.
 
 The tag push starts [`.github/workflows/release.yml`](../.github/workflows/release.yml). It
-checks that the tag matches `VERSION`, that the tagged commit is on `main`, and that the
-required checks for that commit passed from the expected workflow path and event. Semgrep is
-read only from the pull-request run on the merged pull request head. The workflow then builds and smoke-tests:
+checks that the tag matches `VERSION`, that the tagged commit is on `main`, that the remote
+tag still points at that commit, and that the required checks for that commit passed from the
+expected workflow path and event. Semgrep is read only from the pull-request run on the merged
+pull request head. The workflow then builds and smoke-tests:
 
 - macOS Apple silicon: `Scriptorium_<version>_aarch64.dmg`
 - Windows: the NSIS `*-setup.exe`
@@ -45,11 +46,18 @@ Linux and Windows use the same package checks as [`bundle.yml`](../.github/workf
 the sidecar layout, the OCR smoke image, and a five-second launch. macOS mounts the DMG and
 runs the signature, resource, and OCR checks against the `Scriptorium.app` inside it.
 
-The GitHub Release is created as a draft. The workflow uploads those files and `SHA256SUMS`,
-checks that the draft has exactly those assets, and then publishes that same release id. A
-failure leaves the draft private. A retry resumes the draft only when it still carries this
+The GitHub Release is created as a draft. The workflow uploads those files and `SHA256SUMS`
+to that draft's id. An asset already on the draft is reused only when its digest matches the
+local file. A different digest stops the run and leaves the existing asset in place. The
+workflow then checks that the draft has exactly those assets and digests, checks that the
+remote tag still points at the built commit, and publishes that same release id. A failure
+leaves the draft private. A retry resumes the draft only when it still carries this
 workflow's marker, and publishes it only after the full asset set is present. A draft without
 that marker is left alone. A tag that already has a published release is refused.
+
+Protect `v*.*.*` tags with a repository ruleset that blocks updates and deletions. The
+publish check refuses a tag that has already moved. The ruleset closes the gap between that
+check and publication. A repository admin has to create that ruleset.
 
 Intel Mac builds are not published. `scripts/fetch_tesseract.sh` has no macOS x86_64
 sidecar.

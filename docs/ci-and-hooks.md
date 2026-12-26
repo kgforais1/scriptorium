@@ -149,9 +149,10 @@ coverage. A run is a smoke of the real IPC seam, not a replacement for the manua
 The `Release` workflow builds the macOS DMG, the Windows NSIS installer, and the Linux
 `.deb` and AppImage, then smoke-tests those packages before upload. A `workflow_dispatch`
 run keeps the files as artifacts and publishes nothing. A `v*.*.*` tag push publishes them
-to a GitHub Release when the tag matches `VERSION`, the tagged commit is on `main`, and the
-required checks for that commit passed from the expected GitHub Actions workflows. The release
-is drafted, the assets are checked, and only then is it published. The packages are unsigned.
+to a GitHub Release when the tag matches `VERSION`, the tagged commit is on `main`, the remote
+tag still points at that commit, and the required checks for that commit passed from the
+expected GitHub Actions workflows. The release is drafted, assets are uploaded to that draft
+id, matching digests are reused, and only then is it published. The packages are unsigned.
 See [`docs/release.md`](release.md).
 
 ## Bundled C library CVEs

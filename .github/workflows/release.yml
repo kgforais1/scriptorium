@@ -3,7 +3,8 @@
 # not notarized; Windows and Linux are unsigned. A workflow_dispatch run builds, smoke-tests,
 # and keeps the artifacts, and publishes nothing. Publish also requires the tagged commit to
 # be on main, the required checks for that commit to have passed, and a draft release whose
-# assets are checked before it is made public.
+# assets are checked before it is made public. Publish also requires the remote
+# tag to still point at the commit this workflow built.
 # Action refs are pinned to full commit SHAs; trailing comments keep Dependabot updates working.
 
 name: Release
@@ -413,11 +414,19 @@ jobs:
           python-version: "3.12"
 
       - name: Require the tagged commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
           if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
             echo "tagged commit ${GITHUB_SHA} is not on main" >&2
+            exit 1
+          fi
+          # The commits endpoint peels an annotated tag to the commit it names.
+          tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_REF_NAME}" --jq .sha)"
+          if [ "${tag_sha}" != "${GITHUB_SHA}" ]; then
+            echo "tag ${GITHUB_REF_NAME} points at ${tag_sha}, not ${GITHUB_SHA}" >&2
             exit 1
           fi
 
