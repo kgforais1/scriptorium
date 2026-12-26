@@ -9,6 +9,9 @@ allowBuilds:
 # 11.0.10 is the first release without the proto cache-key bypass (Dependabot #35).
 # cross-spawn 7.0.x has Windows command/argument injection advisories (Dependabot #32-#34);
 # ESLint is the only consumer here and it is dev-only.
+# glob 13.0.5-14.0.5 lets ignore patterns bypass braceExpandMax (Dependabot #38); Mocha pins
+# ^13.0.0 (dev-only E2E) and only uses hasMagic/sync, which glob 14 keeps.
 overrides:
   minimatch@<11.0.10: ^11.0.10
   cross-spawn: 7.1.2
+  glob@>=13.0.5 <14.0.6: 14.0.9
