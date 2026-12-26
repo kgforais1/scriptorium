@@ -9,6 +9,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- The install notes point Windows and Linux x86-64 readers at the packages on the latest release. Version 0.3.0 publishes the Apple silicon DMG, the Windows installer, and the Linux `.deb` and AppImage.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

@@ -5,6 +5,14 @@ Internal / developer-facing changes that do not belong in the public
 
 ## [Unreleased]
 
+### Changed
+- README and the getting-started guide no longer say the latest release may still be
+  v0.2.0, and they no longer tell Windows and Linux readers to build from source until
+  0.3.0 ships (`README.md`, `docs/user/getting-started.md`).
+- The release plan and backlog record that unsigned v0.3.0 is published. Signing,
+  notarization, and the Microsoft Store remain
+  (`plans/2026-12-21-release-and-distribution.md`, `to_do.md`, `plans/README.md`).
+
 ## [0.3.0] - 2026-12-25
 
 ### Fixed
