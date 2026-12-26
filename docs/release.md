@@ -46,10 +46,10 @@ the sidecar layout, the OCR smoke image, and a five-second launch. macOS mounts 
 runs the signature, resource, and OCR checks against the `Scriptorium.app` inside it.
 
 The GitHub Release is created as a draft. The workflow uploads those files and `SHA256SUMS`,
-checks that the draft has exactly those assets, and then publishes it. A failure before publish
-deletes the draft this workflow created and leaves the tag, so the workflow can be re-run. A
-draft without this workflow's marker is left alone. A tag that already has a published release
-is refused.
+checks that the draft has exactly those assets, and then publishes that same release id. A
+failure leaves the draft private. A retry resumes the draft only when it still carries this
+workflow's marker, and publishes it only after the full asset set is present. A draft without
+that marker is left alone. A tag that already has a published release is refused.
 
 Intel Mac builds are not published. `scripts/fetch_tesseract.sh` has no macOS x86_64
 sidecar.
