@@ -55,7 +55,7 @@ class RequireReleaseChecksTests(unittest.TestCase):
     def test_latest_run_wins(self) -> None:
         """A newer rerun replaces an older failure of the same check."""
         latest = checks.latest_by_name(
-            checks.trusted_check_runs(
+            checks.accepted_check_runs(
                 [
                     run("Lint & format", 1, "completed", "failure"),
                     run("Lint & format", 4, "completed", "success"),
@@ -70,7 +70,7 @@ class RequireReleaseChecksTests(unittest.TestCase):
     def test_failed_check_fails_closed(self) -> None:
         """A completed check that did not succeed blocks the release."""
         latest = checks.latest_by_name(
-            checks.trusted_check_runs([run("Tests & coverage", 2, "completed", "failure")], SHA)
+            checks.accepted_check_runs([run("Tests & coverage", 2, "completed", "failure")], SHA)
         )
         state, detail = checks.evaluate_checks(("Tests & coverage",), latest)
         self.assertEqual(state, "fail")
@@ -85,7 +85,7 @@ class RequireReleaseChecksTests(unittest.TestCase):
     def test_pending_check_waits(self) -> None:
         """An in-progress check keeps the gate waiting."""
         latest = checks.latest_by_name(
-            checks.trusted_check_runs([run("Rust (src-tauri)", 3, "in_progress", None)], SHA)
+            checks.accepted_check_runs([run("Rust (src-tauri)", 3, "in_progress", None)], SHA)
         )
         state, detail = checks.evaluate_checks(("Rust (src-tauri)",), latest)
         self.assertEqual(state, "wait")
@@ -93,7 +93,7 @@ class RequireReleaseChecksTests(unittest.TestCase):
 
     def test_other_apps_events_and_commits_are_ignored(self) -> None:
         """A matching name from another source, event, or commit does not count."""
-        trusted = checks.trusted_check_runs(
+        accepted = checks.accepted_check_runs(
             [
                 run(
                     "Lint & format",
@@ -117,7 +117,7 @@ class RequireReleaseChecksTests(unittest.TestCase):
             ],
             SHA,
         )
-        self.assertEqual([item["id"] for item in trusted], [5])
+        self.assertEqual([item["id"] for item in accepted], [5])
 
     def test_release_pull_requires_main_merge_commit(self) -> None:
         """Semgrep is read only from the pull request that merged this commit to main."""
@@ -159,6 +159,25 @@ class RequireReleaseChecksTests(unittest.TestCase):
         )
         self.assertIn("Rust coverage", checks.REQUIRED_ON_COMMIT)
         self.assertNotIn(checks.SEMGREP_CHECK, checks.REQUIRED_ON_COMMIT)
+
+    def test_github_api_url_requires_https_api_host(self) -> None:
+        """Only a relative path on the GitHub API host is opened."""
+        self.assertEqual(
+            checks.github_api_url("/repos/owner/name"),
+            "https://api.github.com/repos/owner/name",
+        )
+        with self.assertRaises(ValueError):
+            checks.github_api_url("https://example.com/repos/owner/name")
+        with self.assertRaises(ValueError):
+            checks.github_api_url("//example.com/repos/owner/name")
+
+    def test_logged_text_drops_the_credential(self) -> None:
+        """A failure message does not repeat the GitHub token."""
+        self.assertEqual(
+            checks.without_credential("lookup failed: ghp_example", "ghp_example"),
+            "lookup failed: [redacted]",
+        )
+        self.assertEqual(checks.without_credential("check failed", "ghp_example"), "check failed")
 
 
 if __name__ == "__main__":

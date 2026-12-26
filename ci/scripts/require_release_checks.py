@@ -30,8 +30,11 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
+
+GITHUB_API_HOST = "api.github.com"
 
 # Checks the default-branch ruleset requires, limited to jobs that run on a push
 # to main. Semgrep is required separately, on the pull-request head.
@@ -104,18 +107,18 @@ def actions_run_id(details_url: object) -> int | None:
     return int(match.group(1))
 
 
-def trusted_check_runs(runs: list[dict[str, Any]], expected_sha: str) -> list[dict[str, Any]]:
+def accepted_check_runs(runs: list[dict[str, Any]], expected_sha: str) -> list[dict[str, Any]]:
     """Keep check runs from the expected workflow path, event, and commit.
 
     Args:
-        runs: Check-run objects. Each trusted run must already carry
+        runs: Check-run objects. Each accepted run must already carry
             ``workflow_path``, ``workflow_event``, and ``workflow_head_sha``.
         expected_sha: The commit the check must have run on.
 
     Returns:
         The runs whose app, source, event, and commit match the release gate.
     """
-    trusted: list[dict[str, Any]] = []
+    accepted: list[dict[str, Any]] = []
     for run in runs:
         name = run.get("name")
         if not isinstance(name, str) or not is_github_actions(run):
@@ -128,8 +131,8 @@ def trusted_check_runs(runs: list[dict[str, Any]], expected_sha: str) -> list[di
             continue
         if run.get("workflow_path") != path or run.get("workflow_event") != event:
             continue
-        trusted.append(run)
-    return trusted
+        accepted.append(run)
+    return accepted
 
 
 def latest_by_name(runs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -213,6 +216,48 @@ def release_pull_head(pulls: list[dict[str, Any]], tagged_sha: str) -> str | Non
     return heads[0]
 
 
+def github_api_url(path: str) -> str:
+    """Return the HTTPS GitHub API URL for a relative path.
+
+    Args:
+        path: Path and query, starting with ``/``.
+
+    Returns:
+        The absolute URL on ``api.github.com``.
+
+    Raises:
+        ValueError: The path is not relative, or the URL is not HTTPS on
+            ``api.github.com``.
+    """
+    if not path.startswith("/") or path.startswith("//") or "://" in path:
+        raise ValueError("GitHub API path must start with /")
+    url = f"https://{GITHUB_API_HOST}{path}"
+    parsed = urllib.parse.urlparse(url)
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != GITHUB_API_HOST
+        or parsed.username is not None
+        or "@" in parsed.netloc
+    ):
+        raise ValueError("GitHub API URL must be https://api.github.com")
+    return url
+
+
+def without_credential(text: str, credential: str) -> str:
+    """Return text with the GitHub credential removed.
+
+    Args:
+        text: Message that might include the credential.
+        credential: The token read from the environment.
+
+    Returns:
+        The message, with the credential replaced when it was present.
+    """
+    if credential and credential in text:
+        return text.replace(credential, "[redacted]")
+    return text
+
+
 def github_get(path: str, token: str) -> Any:
     """GET a GitHub API path and decode the JSON body.
 
@@ -224,11 +269,12 @@ def github_get(path: str, token: str) -> Any:
         The decoded JSON value.
 
     Raises:
+        ValueError: The path is not an HTTPS URL on ``api.github.com``.
         urllib.error.URLError: The request failed.
         json.JSONDecodeError: The body was not JSON.
     """
     request = urllib.request.Request(
-        f"https://api.github.com{path}",
+        github_api_url(path),
         headers={
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {token}",
@@ -236,7 +282,8 @@ def github_get(path: str, token: str) -> Any:
             "User-Agent": "scriptorium-release-checks",
         },
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
+    # github_api_url already requires https://api.github.com. Bandit still flags urlopen.
+    with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -324,8 +371,8 @@ def fetch_pulls(repo: str, sha: str, token: str) -> list[dict[str, Any]]:
     return [item for item in payload if isinstance(item, dict)]
 
 
-def latest_trusted_runs(repo: str, sha: str, token: str) -> dict[str, dict[str, Any]]:
-    """Return the newest trusted check run for each name on one commit.
+def latest_accepted_runs(repo: str, sha: str, token: str) -> dict[str, dict[str, Any]]:
+    """Return the newest accepted check run for each name on one commit.
 
     Args:
         repo: ``owner/name``.
@@ -333,11 +380,11 @@ def latest_trusted_runs(repo: str, sha: str, token: str) -> dict[str, dict[str, 
         token: GitHub token.
 
     Returns:
-        A mapping of check name to the newest trusted run.
+        A mapping of check name to the newest accepted run.
     """
     runs = fetch_check_runs(repo, sha, token)
     attach_workflow_sources(repo, runs, token)
-    return latest_by_name(trusted_check_runs(runs, sha))
+    return latest_by_name(accepted_check_runs(runs, sha))
 
 
 def semgrep_state(repo: str, sha: str, token: str) -> tuple[str, str]:
@@ -354,7 +401,7 @@ def semgrep_state(repo: str, sha: str, token: str) -> tuple[str, str]:
     head = release_pull_head(fetch_pulls(repo, sha, token), sha)
     if head is None:
         return "wait", "no merged main pull request has this commit as its merge commit"
-    latest = latest_trusted_runs(repo, head, token)
+    latest = latest_accepted_runs(repo, head, token)
     state, detail = evaluate_checks((SEMGREP_CHECK,), latest)
     if state == "pass":
         return "pass", ""
@@ -418,14 +465,14 @@ def main() -> int:
     last_wait = "required checks have not been read"
     while True:
         try:
-            latest = latest_trusted_runs(repo, sha, token)
+            latest = latest_accepted_runs(repo, sha, token)
             commit_state, commit_detail = evaluate_checks(REQUIRED_ON_COMMIT, latest)
             if commit_state == "fail":
-                print(commit_detail, file=sys.stderr)
+                print(without_credential(commit_detail, token), file=sys.stderr)
                 return 1
             semgrep, semgrep_detail = semgrep_state(repo, sha, token)
             if semgrep == "fail":
-                print(semgrep_detail, file=sys.stderr)
+                print(without_credential(semgrep_detail, token), file=sys.stderr)
                 return 1
             if commit_state == "pass" and semgrep == "pass":
                 print(f"required checks passed for {sha}")
@@ -433,6 +480,7 @@ def main() -> int:
             last_wait = "; ".join(part for part in (commit_detail, semgrep_detail) if part)
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             last_wait = f"GitHub check lookup failed: {exc}"
+        last_wait = without_credential(last_wait, token)
         if time.monotonic() >= deadline:
             print(f"required checks did not pass: {last_wait}", file=sys.stderr)
             return 1

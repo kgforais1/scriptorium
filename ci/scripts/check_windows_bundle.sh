@@ -25,7 +25,7 @@ dump_tree() {
 }
 
 require_file() {
-  if [ -z "$1" ] || [ ! -f "$1" ]; then
+  if [[ -z "$1" || ! -f "$1" ]]; then
     echo "expected file missing: ${1:-<none found>}" >&2
     echo "bundle tree under $2:" >&2
     dump_tree "$2" >&2
@@ -35,7 +35,7 @@ require_file() {
 
 require_exec() {
   require_file "$1" "$2"
-  if [ ! -x "$1" ]; then
+  if [[ ! -x "$1" ]]; then
     ls -l "$1" >&2 || true
     echo "expected an executable at $1" >&2
     exit 1
@@ -48,12 +48,12 @@ FOUND=""
 find_one() {
   local root="$1" pattern="$2" kind="$3" what="$4"
   FOUND="$(find "${root}" -path "${pattern}" -print -quit)"
-  if [ -z "${FOUND}" ]; then
+  if [[ -z "${FOUND}" ]]; then
     echo "expected ${what}, no match for ${pattern} under ${root}" >&2
     dump_tree "${root}" >&2
     exit 1
   fi
-  if [ "${kind}" = exec ]; then
+  if [[ "${kind}" == exec ]]; then
     require_exec "${FOUND}" "${root}"
   else
     require_file "${FOUND}" "${root}"

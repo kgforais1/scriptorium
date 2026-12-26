@@ -25,7 +25,7 @@ dump_tree() {
 }
 
 require_file() {
-  if [ -z "$1" ] || [ ! -f "$1" ]; then
+  if [[ -z "$1" || ! -f "$1" ]]; then
     echo "expected file missing: ${1:-<none found>}" >&2
     echo "bundle tree under $2:" >&2
     dump_tree "$2" >&2
@@ -35,7 +35,7 @@ require_file() {
 
 require_exec() {
   require_file "$1" "$2"
-  if [ ! -x "$1" ]; then
+  if [[ ! -x "$1" ]]; then
     ls -l "$1" >&2 || true
     echo "expected an executable at $1" >&2
     exit 1
@@ -48,12 +48,12 @@ FOUND=""
 find_one() {
   local root="$1" pattern="$2" kind="$3" what="$4"
   FOUND="$(find "${root}" -path "${pattern}" -print -quit)"
-  if [ -z "${FOUND}" ]; then
+  if [[ -z "${FOUND}" ]]; then
     echo "expected ${what}, no match for ${pattern} under ${root}" >&2
     dump_tree "${root}" >&2
     exit 1
   fi
-  if [ "${kind}" = exec ]; then
+  if [[ "${kind}" == exec ]]; then
     require_exec "${FOUND}" "${root}"
   else
     require_file "${FOUND}" "${root}"
@@ -62,7 +62,7 @@ find_one() {
 }
 
 dmg_count="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | wc -l | tr -d ' ')"
-if [ "${dmg_count}" -ne 1 ]; then
+if [[ "${dmg_count}" -ne 1 ]]; then
   echo "expected exactly one DMG, found ${dmg_count}" >&2
   exit 1
 fi
@@ -79,7 +79,7 @@ hdiutil attach -nobrowse -readonly -mountpoint "${mount_point}" "${dmg}" > /dev/
 
 # Check the app inside the DMG, which is the copy the release publishes.
 app="${mount_point}/Scriptorium.app"
-if [ ! -d "${app}" ]; then
+if [[ ! -d "${app}" ]]; then
   echo "DMG does not contain Scriptorium.app: ${dmg}" >&2
   dump_tree "${mount_point}" >&2
   exit 1

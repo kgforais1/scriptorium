@@ -44,7 +44,7 @@ release_id=""
 release_json=""
 upload_url=""
 
-if [ ! -f notes.md ]; then
+if [[ ! -f notes.md ]]; then
   echo "notes.md is missing" >&2
   exit 1
 fi
@@ -54,11 +54,11 @@ debs=(release-assets/*.deb)
 appimages=(release-assets/*.AppImage)
 setups=(release-assets/*-setup.exe)
 dmgs=(release-assets/*.dmg)
-test "${#debs[@]}" -eq 1
-test "${#appimages[@]}" -eq 1
-test "${#setups[@]}" -eq 1
-test "${#dmgs[@]}" -eq 1
-test -f release-assets/SHA256SUMS
+[[ "${#debs[@]}" -eq 1 ]]
+[[ "${#appimages[@]}" -eq 1 ]]
+[[ "${#setups[@]}" -eq 1 ]]
+[[ "${#dmgs[@]}" -eq 1 ]]
+[[ -f release-assets/SHA256SUMS ]]
 
 assets=(
   "${debs[0]}"
@@ -85,7 +85,7 @@ local_digest() {
 require_tag_matches_build() {
   local tag_sha
   tag_sha="$(gh api "repos/${repo}/commits/${tag}" --jq .sha)"
-  if [ "${tag_sha}" != "${built_sha}" ]; then
+  if [[ "${tag_sha}" != "${built_sha}" ]]; then
     echo "tag ${tag} points at ${tag_sha}, not built commit ${built_sha}" >&2
     exit 1
   fi
@@ -100,7 +100,7 @@ require_owned_draft() {
   draft="$(printf '%s' "${release_json}" | jq -r .draft)"
   body="$(printf '%s' "${release_json}" | jq -r .body)"
   upload_url="$(printf '%s' "${release_json}" | jq -r .upload_url)"
-  if [ "${draft}" != "true" ]; then
+  if [[ "${draft}" != "true" ]]; then
     echo "release ${release_id} is not a draft" >&2
     exit 1
   fi
@@ -112,7 +112,7 @@ require_owned_draft() {
       ;;
   esac
   expected_upload="https://uploads.github.com/repos/${repo}/releases/${release_id}/assets{?name,label}"
-  if [ "${upload_url}" != "${expected_upload}" ]; then
+  if [[ "${upload_url}" != "${expected_upload}" ]]; then
     echo "release ${release_id} has an unexpected upload URL" >&2
     exit 1
   fi
@@ -129,19 +129,19 @@ upload_or_reuse() {
   require_owned_draft
   matches="$(printf '%s' "${release_json}" | jq -c --arg name "${name}" '[.assets[] | select(.name == $name)]')"
   count="$(printf '%s' "${matches}" | jq 'length')"
-  if [ "${count}" -gt 1 ]; then
+  if [[ "${count}" -gt 1 ]]; then
     echo "draft ${release_id} has more than one asset named ${name}" >&2
     exit 1
   fi
-  if [ "${count}" -eq 1 ]; then
+  if [[ "${count}" -eq 1 ]]; then
     state="$(printf '%s' "${matches}" | jq -r '.[0].state')"
     remote_digest="$(printf '%s' "${matches}" | jq -r '.[0].digest')"
-    if [ "${state}" = "starter" ]; then
+    if [[ "${state}" == "starter" ]]; then
       echo "draft ${release_id} asset ${name} is in starter state" >&2
       echo "see docs/release.md to remove that starter asset and rerun the publish job" >&2
       exit 1
     fi
-    if [ "${state}" != "uploaded" ] || [ "${remote_digest}" != "${digest}" ]; then
+    if [[ "${state}" != "uploaded" || "${remote_digest}" != "${digest}" ]]; then
       echo "draft ${release_id} asset ${name} does not match the local file" >&2
       echo "if the asset is uploaded, compare it with the original workflow artifacts before removing anything" >&2
       exit 1
@@ -162,12 +162,12 @@ upload_or_reuse() {
   )"
   state="$(printf '%s' "${uploaded_json}" | jq -r .state)"
   remote_digest="$(printf '%s' "${uploaded_json}" | jq -r .digest)"
-  if [ "${state}" = "starter" ]; then
+  if [[ "${state}" == "starter" ]]; then
     echo "upload of ${name} to draft ${release_id} left a starter asset" >&2
     echo "see docs/release.md to remove that starter asset and rerun the publish job" >&2
     exit 1
   fi
-  if [ "${state}" != "uploaded" ] || [ "${remote_digest}" != "${digest}" ]; then
+  if [[ "${state}" != "uploaded" || "${remote_digest}" != "${digest}" ]]; then
     echo "upload of ${name} to draft ${release_id} did not match the local file" >&2
     echo "if the asset is uploaded, compare it with the original workflow artifacts before removing anything" >&2
     exit 1
@@ -180,7 +180,7 @@ require_matching_assets() {
   require_owned_draft
   assets_json="$(gh api "repos/${repo}/releases/${release_id}/assets?per_page=100")"
   uploaded="$(printf '%s' "${assets_json}" | jq -r '[.[].name] | sort | join(" ")')"
-  if [ "${uploaded}" != "${expected}" ]; then
+  if [[ "${uploaded}" != "${expected}" ]]; then
     echo "draft ${release_id} has assets: ${uploaded}" >&2
     echo "expected: ${expected}" >&2
     exit 1
@@ -192,12 +192,12 @@ require_matching_assets() {
     count="$(printf '%s' "${matches}" | jq 'length')"
     state="$(printf '%s' "${matches}" | jq -r '.[0].state')"
     remote_digest="$(printf '%s' "${matches}" | jq -r '.[0].digest')"
-    if [ "${count}" -eq 1 ] && [ "${state}" = "starter" ]; then
+    if [[ "${count}" -eq 1 && "${state}" == "starter" ]]; then
       echo "draft ${release_id} asset ${name} is in starter state" >&2
       echo "see docs/release.md to remove that starter asset and rerun the publish job" >&2
       exit 1
     fi
-    if [ "${count}" -ne 1 ] || [ "${state}" != "uploaded" ] || [ "${remote_digest}" != "${digest}" ]; then
+    if [[ "${count}" -ne 1 || "${state}" != "uploaded" || "${remote_digest}" != "${digest}" ]]; then
       echo "draft ${release_id} asset ${name} does not match the local file" >&2
       echo "if the asset is uploaded, compare it with the original workflow artifacts before removing anything" >&2
       exit 1
@@ -213,11 +213,11 @@ if existing="$(gh release view "${tag}" --repo "${repo}" --json databaseId,isDra
   draft_state="$(printf '%s' "${existing}" | jq -r .isDraft)"
   release_id="$(printf '%s' "${existing}" | jq -r .databaseId)"
   existing_body="$(printf '%s' "${existing}" | jq -r .body)"
-  if [ "${draft_state}" = "false" ]; then
+  if [[ "${draft_state}" == "false" ]]; then
     echo "release ${tag} already exists" >&2
     exit 1
   fi
-  if [ "${draft_state}" != "true" ]; then
+  if [[ "${draft_state}" != "true" ]]; then
     echo "release ${tag} has an unexpected draft state: ${draft_state}" >&2
     exit 1
   fi
@@ -244,7 +244,7 @@ else
   rm -f "${payload}"
   # The id comes from the create response, not from a later lookup by tag.
   release_id="$(printf '%s' "${created}" | jq -r .id)"
-  if [ "${release_id}" = "null" ] || [ -z "${release_id}" ]; then
+  if [[ "${release_id}" == "null" || -z "${release_id}" ]]; then
     echo "release create did not return an id" >&2
     exit 1
   fi
