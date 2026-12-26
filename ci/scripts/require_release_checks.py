@@ -431,7 +431,7 @@ def main() -> int:
                 print(f"required checks passed for {sha}")
                 return 0
             last_wait = "; ".join(part for part in (commit_detail, semgrep_detail) if part)
-        except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             last_wait = f"GitHub check lookup failed: {exc}"
         if time.monotonic() >= deadline:
             print(f"required checks did not pass: {last_wait}", file=sys.stderr)
