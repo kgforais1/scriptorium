@@ -153,8 +153,10 @@ to a GitHub Release when the tag matches `VERSION`, the tagged commit is on `mai
 tag still points at that commit, and the required checks for that commit passed from the
 expected GitHub Actions workflows. The release is drafted, assets are uploaded to that draft
 id, matching digests are reused, and only then is it published. The packages are unsigned.
-A failed upload can leave a draft asset that a retry refuses. [`docs/release.md`](release.md)
-says how to confirm the draft, remove that placeholder, and rerun the publish job.
+A failed upload can leave a draft asset in `starter` state that a retry refuses.
+[`docs/release.md`](release.md) says how to confirm the draft, remove only that `starter`
+asset, and rerun the publish job. An uploaded asset with a different digest is compared
+with the original artifacts before anything is removed.
 
 ## Bundled C library CVEs
 

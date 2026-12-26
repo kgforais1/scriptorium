@@ -66,7 +66,7 @@ the tag from moving after the release is public. The API form of that target is
 ## Retry a failed draft
 
 A failed upload can leave an empty asset in `starter` state. The next publish run refuses
-that asset and does not delete it. A maintainer finishes the retry by hand:
+that asset and does not delete it. A maintainer finishes that retry by hand:
 
 1. Confirm the release is still a draft. `GET /repos/{owner}/{repo}/releases/tags/{tag}`
    returns only a published release, so use the release view instead:
@@ -76,20 +76,24 @@ that asset and does not delete it. A maintainer finishes the retry by hand:
    ```
 
    Stop if `isDraft` is false. Do not delete an asset from a public release.
-2. List that draft's assets and find the placeholder. A failed upload is usually
-   `state` `starter`, size 0, or a digest that does not match the local file:
+2. List that draft's assets:
 
    ```sh
    gh api "repos/kgforais1/scriptorium/releases/RELEASE_ID/assets" --jq '.[] | {id, name, state, size, digest}'
    ```
 
-3. Delete only that placeholder asset. Leave the draft and the tag in place:
+   Remove an asset only when its `state` is `starter`. A `starter` asset is the failed
+   upload placeholder.
+3. If an asset is `uploaded` and its digest differs from the local file, stop. Compare
+   that asset with the original workflow artifacts before removing anything. A rebuilt
+   package can have a different digest from a valid draft asset.
+4. Delete only a confirmed `starter` asset. Leave the draft and the tag in place:
 
    ```sh
    gh api --method DELETE "repos/kgforais1/scriptorium/releases/assets/ASSET_ID"
    ```
 
-4. Rerun the failed **Publish the GitHub Release** job while that workflow run's artifacts
+5. Rerun the failed **Publish the GitHub Release** job while that workflow run's artifacts
    are still available. Those artifacts are kept for 7 days. The retry resumes the same
    workflow-owned draft and uploads the missing file.
 

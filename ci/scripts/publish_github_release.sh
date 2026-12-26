@@ -136,9 +136,14 @@ upload_or_reuse() {
   if [ "${count}" -eq 1 ]; then
     state="$(printf '%s' "${matches}" | jq -r '.[0].state')"
     remote_digest="$(printf '%s' "${matches}" | jq -r '.[0].digest')"
+    if [ "${state}" = "starter" ]; then
+      echo "draft ${release_id} asset ${name} is in starter state" >&2
+      echo "see docs/release.md to remove that starter asset and rerun the publish job" >&2
+      exit 1
+    fi
     if [ "${state}" != "uploaded" ] || [ "${remote_digest}" != "${digest}" ]; then
       echo "draft ${release_id} asset ${name} does not match the local file" >&2
-      echo "see docs/release.md to remove a failed draft asset and rerun the publish job" >&2
+      echo "if the asset is uploaded, compare it with the original workflow artifacts before removing anything" >&2
       exit 1
     fi
     echo "reusing ${name}"
@@ -157,8 +162,14 @@ upload_or_reuse() {
   )"
   state="$(printf '%s' "${uploaded_json}" | jq -r .state)"
   remote_digest="$(printf '%s' "${uploaded_json}" | jq -r .digest)"
+  if [ "${state}" = "starter" ]; then
+    echo "upload of ${name} to draft ${release_id} left a starter asset" >&2
+    echo "see docs/release.md to remove that starter asset and rerun the publish job" >&2
+    exit 1
+  fi
   if [ "${state}" != "uploaded" ] || [ "${remote_digest}" != "${digest}" ]; then
     echo "upload of ${name} to draft ${release_id} did not match the local file" >&2
+    echo "if the asset is uploaded, compare it with the original workflow artifacts before removing anything" >&2
     exit 1
   fi
 }
@@ -181,9 +192,14 @@ require_matching_assets() {
     count="$(printf '%s' "${matches}" | jq 'length')"
     state="$(printf '%s' "${matches}" | jq -r '.[0].state')"
     remote_digest="$(printf '%s' "${matches}" | jq -r '.[0].digest')"
+    if [ "${count}" -eq 1 ] && [ "${state}" = "starter" ]; then
+      echo "draft ${release_id} asset ${name} is in starter state" >&2
+      echo "see docs/release.md to remove that starter asset and rerun the publish job" >&2
+      exit 1
+    fi
     if [ "${count}" -ne 1 ] || [ "${state}" != "uploaded" ] || [ "${remote_digest}" != "${digest}" ]; then
       echo "draft ${release_id} asset ${name} does not match the local file" >&2
-      echo "see docs/release.md to remove a failed draft asset and rerun the publish job" >&2
+      echo "if the asset is uploaded, compare it with the original workflow artifacts before removing anything" >&2
       exit 1
     fi
   done
