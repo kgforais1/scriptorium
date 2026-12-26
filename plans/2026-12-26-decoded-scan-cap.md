@@ -25,7 +25,7 @@ The reader decodes every page at the saved image's full size, then draws the who
 
 ## The allowance
 
-`ZOOM_ALLOWANCE` is 4. The owner asked to leave room for about 4× zoom later. Confirm that number before implementation if it should change.
+`ZOOM_ALLOWANCE` is 4. That is the draft value every allowance size and worked example in this plan uses. The owner asked to leave room for about 4× zoom later. Confirm that number before implementation if it should change. A different value rescales the allowance box and the worked sizes.
 
 The allowance is measured against the largest page texture the reader can build, not against the current window. A small window today must not throw away pixels that a maximised window would use. The current display height is left out of the allowance for that reason. The budget and the GPU stay in, because they limit the texture even on a large display.
 
@@ -37,7 +37,7 @@ For a book with page-box aspect `boxAspect` (height over width) and GPU limit `m
 
 On a square page box, with a GPU that does not lower the texture, `texH` is 2048 and the 4× allowance is 8192 pixels on each side. On a page box of aspect 0.5, the budget height is 1448. With a GPU that does not lower that texture, `texW` is 2896 and the 4× allowance is 11584×5792.
 
-The engine reads `MAX_TEXTURE_SIZE` before page 1 is decoded, and every decode path receives that `maxTex`.
+After this change, the engine reads `MAX_TEXTURE_SIZE` before page 1 is decoded, and every decode path receives that `maxTex`. Today that read happens after the page 1 decode.
 
 ### Size rule
 
@@ -78,7 +78,7 @@ A PDF page is already at most 4000 pixels on the long edge, so this cap does not
 
 Add one pure size rule, then use it on every decode path. Ask `createImageBitmap` for that size when the page is larger. If the bitmap that comes back is still larger, draw it down and close the oversized bitmap. Keep the saved file unchanged.
 
-The size rule lives in a new `src/features/reader/engine/decodeSize.ts`, with its own tests. Both `decode.ts` and `workerCore.ts` call it. The worker request gains the page's recorded width and height, which `PageSource` already carries, and the GPU `maxTex`. `decodeRaw` gains `maxTex`. When `decodeRaw` is called with no box aspect, it uses the page's recorded aspect. `decodePage` passes the compose target's `boxAspect`. `FlipbookEngine.create` reads `MAX_TEXTURE_SIZE` before it decodes page 1, and the decoder client sends `maxTex` with each worker request.
+The size rule lives in a new `src/features/reader/engine/decodeSize.ts`, with its own tests. Both `decode.ts` and `workerCore.ts` call it. `ComposeTarget` gains `maxTex`. `PageTextures` copies the host's `maxTex` onto each target, and the engine's texture host supplies `this.maxTex`. `decodePage` uses `target.boxAspect` and `target.maxTex` for the size rule. The worker request gains the page's recorded width and height, which `PageSource` already carries, and `target.maxTex`. `decodeRaw` gains `maxTex`. When `decodeRaw` is called with no box aspect, it uses the page's recorded aspect. After this change, `FlipbookEngine.create` reads `MAX_TEXTURE_SIZE` before it decodes page 1, and passes that value to `decodeRaw`. A caller-supplied decoder receives `maxTex` on the compose target.
 
 Resize options, when the rule asks for a smaller bitmap:
 
@@ -124,7 +124,9 @@ src/features/reader/engine/workerCore.test.ts     — worker uses the same cap
 src/features/reader/engine/decodeWorker.ts        — pass resize options through
 src/features/reader/engine/decoderClient.ts       — send recorded page size and maxTex
 src/features/reader/engine/decoderClient.test.ts  — worker request carries size and maxTex
-src/features/reader/engine/engine.ts              — read maxTex before the page 1 decode
+src/features/reader/engine/pageTextures.ts        — compose target carries the host maxTex
+src/features/reader/engine/pageTextures.test.ts   — host and target fixtures include maxTex
+src/features/reader/engine/engine.ts              — read maxTex before page 1, and supply it to the texture host
 docs/adr/0001-flipbook-engine.md                  — decoding note states the cap and the 4× allowance
 ```
 
@@ -134,7 +136,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 ### Phase 1: Size rule
 
-- [ ] Add `ZOOM_ALLOWANCE = 4` and a pure function that returns the decode size for a page, given the recorded width and height and the page-box aspect.
+- [ ] Add `ZOOM_ALLOWANCE = 4` and a pure function that returns the decode size for a page, given the recorded width and height, the page-box aspect, and `maxTex`.
 - [ ] Leave a scan unchanged when it already fits the allowance box. Never return a size larger than the source. Never crop.
 - [ ] Use page 1's own aspect when the book box is not known yet.
 - [ ] Unit-test the table in "The allowance", a letterboxed page whose aspect differs from the box, and a page already smaller than the allowance.
@@ -149,7 +151,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 - [ ] An abort during decode still closes the bitmap.
 - [ ] Page 1's aspect, used for the book box, stays the saved page's aspect.
 - [ ] Tests cover a page under the cap, a page over the cap, a webview that ignores the resize options, and the abort close.
-- [ ] Read `MAX_TEXTURE_SIZE` before the page 1 decode, and send `maxTex` on the worker request. Cover that request in `decoderClient.test.ts`.
+- [ ] Read `MAX_TEXTURE_SIZE` before the page 1 decode, put `maxTex` on the compose target, and send that `maxTex` on the worker request. Cover the target in `pageTextures.test.ts` and the request in `decoderClient.test.ts`.
 - [ ] Name the ignore-resize test in `decode.test.ts` and `workerCore.test.ts`.
 
 ### Phase 3: Peak memory
@@ -176,7 +178,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 ## Open questions
 
-- [ ] Confirm `ZOOM_ALLOWANCE = 4` before implementation. The owner said "maybe 4×".
+- [ ] Confirm `ZOOM_ALLOWANCE = 4` before implementation. The owner said "maybe 4×". This draft uses 4 for every allowance size and worked example.
 - [ ] Phase 3 decides whether the host decode is required. That decision waits on the measurement.
 
 ## Risks
