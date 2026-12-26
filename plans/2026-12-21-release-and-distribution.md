@@ -1,6 +1,6 @@
 # Plan: Release and distribution
 
-Last reviewed: 2026-12-25
+Last reviewed: 2026-12-26
 Date: 2026-12-21
 Author: drafted with the owner in the M2b session
 Status: approved
@@ -26,11 +26,10 @@ Ship Scriptorium as a real release instead of a hand-built Apple silicon DMG:
   publishes from a version tag, so a release is a checklist, not a sequence of manual
   shell commands.
 
-Owner decision 2026-12-25: publish the current code on GitHub now as 0.3.0, unsigned, the
+Owner decision 2026-12-25: publish the current code on GitHub as 0.3.0, unsigned, the
 same posture as v0.2.0. Signing, notarization, and the Microsoft Store stay later phases
-of this plan. The version files, changelogs, and install docs are prepared for that
-release. The GitHub Release itself waits for the workflow to land on `main` and for a
-`v0.3.0` tag.
+of this plan. [v0.3.0](https://github.com/kgforais1/scriptorium/releases/tag/v0.3.0)
+was published on 2026-12-26.
 
 ## Out of scope
 
@@ -47,12 +46,13 @@ release. The GitHub Release itself waits for the workflow to land on `main` and 
 
 ## Current state
 
-- **Last app release**: [v0.2.0](https://github.com/kgforais1/scriptorium/releases/tag/v0.2.0)
-  was published 2026-11-02. Its only asset is `Scriptorium_0.2.0_aarch64.dmg`, replaced
-  2026-11-04 after ad-hoc signing. The release notes say Windows and Linux builds were not
-  available. Later GitHub releases are Tesseract sidecar tags only. That DMG was a manual
-  upload of the host-architecture build. `.github/workflows/release.yml` is written to
-  build and publish the desktop packages; it has not run yet.
+- **Last app release**: [v0.3.0](https://github.com/kgforais1/scriptorium/releases/tag/v0.3.0)
+  was published 2026-12-26 from commit `39b5803`. It carries
+  `Scriptorium_0.3.0_aarch64.dmg`, `Scriptorium_0.3.0_x64-setup.exe`,
+  `Scriptorium_0.3.0_amd64.deb`, `Scriptorium_0.3.0_amd64.AppImage`, and `SHA256SUMS`.
+  The packages are unsigned. The tag run of `.github/workflows/release.yml` built and
+  published them. [v0.2.0](https://github.com/kgforais1/scriptorium/releases/tag/v0.2.0),
+  published 2026-11-02, carried only a manual Apple silicon DMG.
 - **macOS**: `pnpm tauri build` produces an ad-hoc signed `Scriptorium.app` and
   `Scriptorium_<version>_aarch64.dmg` for the host architecture only.
   `src-tauri/tauri.conf.json` sets `signingIdentity` to `"-"`. There is no notarization, so
@@ -67,12 +67,14 @@ release. The GitHub Release itself waits for the workflow to land on `main` and 
   SDK and current Rust toolchain are in use; documented in `docs/development.md` and tracked
   in `to_do.md` so it can be dropped when the toolchain fixes the LINKEDIT corruption.
 - **Windows**: CI builds an unsigned NSIS `*-setup.exe` (`Bundle (Windows)`), installs it,
-  and smoke-tests the sidecar. Nothing is signed or submitted to the Store. There is no
+  and smoke-tests the sidecar. v0.3.0 publishes that installer. Nothing is signed or
+  submitted to the Store. There is no
   MSIX, no Partner Center identity, and no Windows certificate. The installed Tauri CLI is
   2.12.6 and the `tauri` crate is 2.12.7. Tauri 2 bundle targets are `deb`, `rpm`,
   `appimage`, `pacman`, `nsis`, `msi`, `app`, and `dmg`. There is no MSIX target.
 - **Linux**: CI builds a `.deb` and an AppImage and smoke-tests both. The Bundle job uploads
-  only the `.deb`, as a short-lived workflow artifact. The release workflow uploads both.
+  only the `.deb`, as a short-lived workflow artifact. The release workflow publishes both.
+  v0.3.0 carries the Linux x86-64 packages.
 - **Microsoft Store**: the repo has no Store packaging beyond this plan. Tauri's
   [Microsoft Store guide](https://v2.tauri.app/distribute/microsoft-store/) submits an EXE
   or MSI installer. That installer must use the offline WebView2 installer, install
@@ -84,9 +86,9 @@ release. The GitHub Release itself waits for the workflow to land on `main` and 
   Windows NSIS installer, and the Linux packages, and publishes them on a `v*.*.*` tag.
   `templates/release-checklist.md` is a generic harness template. [`docs/release.md`](../docs/release.md)
   describes the unsigned GitHub Release path.
-- **Versioning**: the release branch sets `VERSION`, `package.json`, `src-tauri/Cargo.toml`,
-  `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `pyproject.toml` to 0.3.0. The
-  release workflow checks that those files agree, and that a tag matches `VERSION`.
+- **Versioning**: `VERSION`, `package.json`, `src-tauri/Cargo.toml`,
+  `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `pyproject.toml` carry 0.3.0.
+  The release workflow checks that those files agree, and that a tag matches `VERSION`.
 
 ## Approach
 
@@ -175,9 +177,10 @@ for a dry run), with macOS, Windows, and Linux jobs:
   password), Apple notarization credentials (API key id/issuer/key, or Apple ID + app
   password + team id), and a Windows signing certificate when the Store path or a
   sideload build needs one. Document rotation in the workflow header.
-- Keep a single version source: today `VERSION`, `package.json`, `src-tauri/Cargo.toml`,
-  and `src-tauri/tauri.conf.json` each carry 0.2.0. Pick one, check the others in CI, and
-  tag from it. The next app tag is a new version, not `v0.2.0`.
+- Keep a single version source: `VERSION`, `package.json`, `src-tauri/Cargo.toml`,
+  `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `pyproject.toml` carry 0.3.0.
+  The release workflow checks that those files agree, and a tag must match `VERSION`.
+  The next app tag is a new version, not `v0.3.0`.
 
 ### Documentation
 
@@ -237,19 +240,21 @@ for a dry run), with macOS, Windows, and Linux jobs:
 
 ### Phase 4: Store submission and GitHub assets
 - [ ] First Microsoft Store submission certified and published (or submitted for review).
-- [ ] GitHub Release carries the macOS DMG, the Windows NSIS installer, and the Linux
+- [x] GitHub Release carries the macOS DMG, the Windows NSIS installer, and the Linux
       `.deb` and AppImage (no Mac App Store in this plan).
+      v0.3.0 carries those four packages and `SHA256SUMS`.
 
 ### Phase 5: Automated release workflow
-- [ ] `release.yml` on tags with macOS, Windows, and Linux jobs, secrets documented,
+- [x] `release.yml` on tags with macOS, Windows, and Linux jobs, secrets documented,
       checksums and artifacts uploaded; the macOS job takes the universal path only when
       the Intel Tesseract slice exists, and says so otherwise.
       The unsigned GitHub Release path is written. Signing secrets wait for the later
-      signed release. This item stays open until a tag run publishes the packages.
-- [ ] One version source with a CI consistency check.
-      The release workflow checks that the version files agree. This item stays open
-      until that check has run in CI.
+      signed release. Tag run 51913728091 published the v0.3.0 packages.
+- [x] One version source with a CI consistency check.
+      The release workflow checks that the version files agree. That check passed on
+      the v0.3.0 tag run and on the main dry run.
 - [ ] One manual `workflow_dispatch` run on a branch proves the workflow builds the packages.
+      The successful dry run 51911549091 was dispatched on `main`, not on a branch.
 
 ### Phase 6: Docs and close-out
 - [ ] `docs/release.md`, getting-started install update, changelogs, `to_do.md`, and
@@ -264,8 +269,10 @@ for a dry run), with macOS, Windows, and Linux jobs:
 - [ ] Windows: the Store package and the NSIS installer each install, launch, recognise
       text on one OCR page (the smoke test), and uninstall on a clean Windows VM; the
       matching certification checks pass.
-- [ ] Linux: the published `.deb` and AppImage each install or launch far enough to run
+- [x] Linux: the published `.deb` and AppImage each install or launch far enough to run
       the same OCR smoke test.
+      The v0.3.0 Linux job ran `ci/scripts/check_linux_bundle.sh` on the packages it
+      published: both sidecars read the smoke image, and the installed `.deb` stayed up.
 - [ ] The release workflow produces the same artifacts from a manual run on a branch.
 - [ ] `cargo test`, `pnpm test`, lint, typecheck, coverage, and local Sonar stay clean
       (this plan should add no product code).

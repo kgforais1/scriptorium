@@ -49,14 +49,10 @@ people who read them.
 
 Scriptorium is in early development. Download the packages from the
 [latest release](https://github.com/kgforais1/scriptorium/releases/latest).
-Version 0.3.0 and later publish the Apple silicon `.dmg` (macOS 13.3 or later),
+The latest release publishes the Apple silicon `.dmg` (macOS 13.3 or later),
 the Windows NSIS installer, and the Linux x86-64 `.deb` and AppImage.
-The packages are unsigned. If the latest release is still
-[v0.2.0](https://github.com/kgforais1/scriptorium/releases/tag/v0.2.0), only the
-Apple silicon DMG is published. Until 0.3.0 is published, build from source on
-Windows or Linux x86-64, as described in
-[Developing Scriptorium](docs/development.md). On a Mac, the first launch is
-blocked; open **System Settings → Privacy & Security** and click **Open Anyway**.
+The packages are unsigned. On a Mac, the first launch is blocked; open
+**System Settings → Privacy & Security** and click **Open Anyway**.
 On Windows, SmartScreen may warn. Intel Macs and Linux ARM64 are not supported
 yet, because the OCR sidecar has no build for those hosts. Then:
 

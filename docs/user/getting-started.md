@@ -9,14 +9,10 @@ for readers who open them.
 ## Install
 
 Download the packages from the
-[latest release](https://github.com/kgforais1/scriptorium/releases/latest). They are unsigned,
-the same posture as the earlier Apple silicon DMG.
+[latest release](https://github.com/kgforais1/scriptorium/releases/latest). They are unsigned.
 
-Version 0.3.0 and later publish the Apple silicon DMG, the Windows NSIS installer,
-and the Linux x86-64 `.deb` and AppImage. If the latest release is still
-[v0.2.0](https://github.com/kgforais1/scriptorium/releases/tag/v0.2.0), only the
-Apple silicon DMG is published. Until 0.3.0 is published, build from source on
-Windows or Linux x86-64.
+The latest release publishes the Apple silicon DMG, the Windows NSIS installer,
+and the Linux x86-64 `.deb` and AppImage.
 
 On a Mac with Apple silicon and macOS 13.3 or later, download the `.dmg` file. Open it and drag
 Scriptorium to your Applications folder. The app is not notarized yet, so macOS blocks the first
@@ -28,13 +24,11 @@ launch:
 
 On macOS 14 and earlier you can instead right-click the app and choose **Open**.
 
-On Windows, download the NSIS `-setup.exe` from a 0.3.0 or later release and run it.
-SmartScreen may warn because the installer is unsigned. If the latest release is still
-[v0.2.0](https://github.com/kgforais1/scriptorium/releases/tag/v0.2.0), build from source.
+On Windows, download the NSIS `-setup.exe` and run it.
+SmartScreen may warn because the installer is unsigned.
 
-On Linux x86-64, download the `.deb` or the AppImage from a 0.3.0 or later release.
+On Linux x86-64, download the `.deb` or the AppImage.
 Install the `.deb` with your package manager, or mark the AppImage executable and run it.
-If the latest release is still v0.2.0, build from source.
 
 Intel Macs and Linux ARM64 are not supported yet. The OCR sidecar has no build
 for those hosts, and `pnpm tesseract:fetch` stops on them.
@@ -60,7 +54,7 @@ Scriptorium reads these file types:
 - PDF files, starting with 0.3.0. Each page of a PDF becomes
   one page of the book, drawn as an image. Scriptorium keeps the PDF itself too, and saves any
   text the PDF holds. A PDF that needs a password to open is refused. Pages are drawn at up to
-  300 DPI, and very large pages are scaled down. The published v0.2.0 build does not import PDFs.
+  300 DPI, and very large pages are scaled down.
 
 Scriptorium puts the files in natural order. That means `page2` comes before `page10`, and
 capital letters do not matter. If you want a page in a certain place, number the file names.
@@ -126,7 +120,7 @@ Press **Close book** to return to the home screen.
 
 ## Text recognition (OCR)
 
-Searchable OCR starts with 0.3.0. The published v0.2.0 build does not recognise page text.
+Searchable OCR starts with 0.3.0.
 
 Scriptorium recognises the text on each page after you import a book and stores it with the
 book. The text is used by search and by selecting and copying page text (see
