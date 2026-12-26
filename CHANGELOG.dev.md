@@ -12,6 +12,9 @@ Internal / developer-facing changes that do not belong in the public
 - The version checker reads `[package].version` from `Cargo.toml` and `[project].version`
   from `pyproject.toml`, so a `version` key in another table cannot hide a mismatch
   (`ci/scripts/check_app_version.py`).
+- The getting-started guide tells Windows and Linux x86-64 readers to download a package
+  from a 0.3.0 or later release, and to build from source while the latest release is
+  still v0.2.0 (`docs/user/getting-started.md`).
 - The release check gate opens only `https://api.github.com`, refuses a redirect to another
   host or to HTTP, and strips the GitHub token from failure logs
   (`ci/scripts/require_release_checks.py`). Check-run helpers are no longer named with

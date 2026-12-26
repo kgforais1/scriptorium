@@ -28,11 +28,13 @@ launch:
 
 On macOS 14 and earlier you can instead right-click the app and choose **Open**.
 
-On Windows, download the NSIS `-setup.exe` and run it. SmartScreen may warn because the
-installer is unsigned.
+On Windows, download the NSIS `-setup.exe` from a 0.3.0 or later release and run it.
+SmartScreen may warn because the installer is unsigned. If the latest release is still
+[v0.2.0](https://github.com/kgforais1/scriptorium/releases/tag/v0.2.0), build from source.
 
-On Linux x86-64, download the `.deb` or the AppImage. Install the `.deb` with your
-package manager, or mark the AppImage executable and run it.
+On Linux x86-64, download the `.deb` or the AppImage from a 0.3.0 or later release.
+Install the `.deb` with your package manager, or mark the AppImage executable and run it.
+If the latest release is still v0.2.0, build from source.
 
 Intel Macs and Linux ARM64 are not supported yet. The OCR sidecar has no build
 for those hosts, and `pnpm tesseract:fetch` stops on them.
