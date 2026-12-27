@@ -27,6 +27,10 @@ resolved in this plan or in the commit that built it, and the branch is reviewed
    that is already gone.
 9. `decoderClient.test.ts` covers the `maxTex` on the worker request.
 
+The plan was edited after those reviews only to add this record, and the branch head
+`fc56ccc` is a documentation commit; the last code review of `c61945a` still covers the
+branch content.
+
 The measurement that Finding 4 and Phase 3 still owe is not in this tree: the code, the plan,
 and the reviews are here, but no webview peak for a full or capped decode exists on
 WKWebView, WebView2, or WebKitGTK.
