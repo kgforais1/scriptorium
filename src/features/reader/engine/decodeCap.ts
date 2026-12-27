@@ -23,7 +23,7 @@ export async function decodeCapped(
 ): Promise<ImageBitmap> {
   const header = await readImageHeader(blob);
   signal.throwIfAborted();
-  const bitmap = await decodeBitmap(blob, header, limits, createBitmap);
+  const bitmap = await decodeBitmap(blob, header, limits, signal, createBitmap);
   return finishDecode(bitmap, header, limits, signal);
 }
 
@@ -31,6 +31,7 @@ async function decodeBitmap(
   blob: Blob,
   header: HeaderSize | null,
   limits: DecodeLimits,
+  signal: AbortSignal,
   createBitmap: BitmapDecode,
 ): Promise<ImageBitmap> {
   const target = headerTarget(header, limits);
@@ -39,7 +40,9 @@ async function decodeBitmap(
   }
   try {
     return await createBitmap(blob, { resizeWidth: target.width, resizeHeight: target.height, resizeQuality: "high" });
-  } catch {
+  } catch (err) {
+    // An abort is not a resize rejection. Retrying would decode the scan again.
+    if (signal.aborted) throw err;
     // A webview can reject the resize. Decode the scan and scale it below.
     return createBitmap(blob);
   }
@@ -65,7 +68,14 @@ async function finishDecode(
   const target = decodeSize(bitmap.width, bitmap.height, boxAspect, limits.maxTex);
   if (bitmap.width <= target.width && bitmap.height <= target.height) return bitmap;
   const scaled = await scaleBitmap(bitmap, target.width, target.height);
-  if (!scaled) return bitmap;
+  if (!scaled) {
+    // The page can still open with the full bitmap, unless the decode was aborted.
+    if (signal.aborted) {
+      bitmap.close();
+      signal.throwIfAborted();
+    }
+    return bitmap;
+  }
   bitmap.close();
   if (signal.aborted) {
     scaled.close();

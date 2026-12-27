@@ -63,6 +63,50 @@ describe("decodeRaw", () => {
     expect(full.close).toHaveBeenCalled();
     expect(page.bitmap).toBe(scaled);
   });
+
+  it("keeps the file aspect when the recorded size is square", async () => {
+    const recorded = { url: src.url, width: 10000, height: 10000 };
+    const create = vi.fn(async (_blob: Blob, options?: ImageBitmapOptions) => ({
+      width: options?.resizeWidth ?? 10000,
+      height: options?.resizeHeight ?? 14000,
+      close: vi.fn(),
+    }));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, blob: async () => new Blob([jpegBytes(10000, 14000).buffer as ArrayBuffer]) })));
+    vi.stubGlobal("createImageBitmap", create);
+    const page = await decodeRaw(recorded, new AbortController().signal, { maxTex: 16384, boxAspect: 1 });
+    expect(page.width).not.toBe(page.height);
+    expect(page.width / page.height).toBeCloseTo(10000 / 14000, 2);
+  });
+
+  it("decodes without resize options when the resize request rejects", async () => {
+    const scaled = { width: 1, height: 1, close: vi.fn() };
+    const full = { width: 10000, height: 14000, close: vi.fn() };
+    const create = vi.fn(async (_blob: Blob, options?: ImageBitmapOptions) => {
+      if (options) throw new Error("resize rejected");
+      return full;
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, blob: async () => new Blob([jpegBytes(10000, 14000).buffer as ArrayBuffer]) })));
+    vi.stubGlobal("createImageBitmap", create);
+    vi.stubGlobal("OffscreenCanvas", class {
+      width: number;
+      height: number;
+      constructor(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+        scaled.width = width;
+        scaled.height = height;
+      }
+      getContext() {
+        return { imageSmoothingQuality: "low", drawImage: vi.fn() };
+      }
+      transferToImageBitmap() {
+        return scaled;
+      }
+    });
+    const page = await decodeRaw(src, new AbortController().signal, { maxTex: 16384, boxAspect: 1 });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(page.bitmap).toBe(scaled);
+  });
 });
 
 function jpegBytes(width: number, height: number): Uint8Array {

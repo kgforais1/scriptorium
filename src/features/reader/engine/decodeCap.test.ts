@@ -181,6 +181,26 @@ describe("decodeCapped", () => {
     expect(full.close).toHaveBeenCalled();
   });
 
+  it("closes the full bitmap when allocation fails and the decode is aborted", async () => {
+    const ac = new AbortController();
+    const full = bitmap(10000, 14000);
+    const create = vi.fn(async () => {
+      ac.abort();
+      return full;
+    });
+    await expect(decodeCapped(blobOf(jpeg(10000, 14000)), { maxTex: GPU, boxAspect: 1 }, ac.signal, create)).rejects.toBeTruthy();
+    expect(full.close).toHaveBeenCalled();
+  });
+
+  it("uses the file aspect when the book box is not known yet", async () => {
+    const aspect = 8000 / 12000;
+    const target = decodeSize(12000, 8000, aspect, GPU);
+    const create = vi.fn(async (_blob: Blob, options?: ImageBitmapOptions) => bitmap(options?.resizeWidth ?? 12000, options?.resizeHeight ?? 8000));
+    const out = await decodeCapped(blobOf(jpeg(12000, 8000)), { maxTex: GPU }, new AbortController().signal, create);
+    expect(create).toHaveBeenCalledWith(expect.any(Blob), { resizeWidth: target.width, resizeHeight: target.height, resizeQuality: "high" });
+    expect(out.width / out.height).toBeCloseTo(12000 / 8000, 2);
+  });
+
   it("keeps the file aspect when the recorded size would have been square", async () => {
     const target = decodeSize(10000, 14000, 1, GPU);
     const create = vi.fn(async (_blob: Blob, options?: ImageBitmapOptions) => bitmap(options?.resizeWidth ?? 10000, options?.resizeHeight ?? 14000));

@@ -1,6 +1,6 @@
 # ADR-0001: Page-turn engine — port mockup E's WebGL2 curl engine
 
-Last reviewed: 2026-10-30
+Last reviewed: 2026-12-27
 Date: 2026-10-28
 Status: accepted
 Deciders: product owner, Claude Code (pre-M1 spike)
@@ -105,6 +105,11 @@ Interaction requirements from the plan:
 - **Decoding:** pages decode and letterbox in a worker (`createImageBitmap` plus
   `OffscreenCanvas`). Where a worker has no `OffscreenCanvas`, decoding runs on the main thread
   behind the same interface, so an older webview is slower, not broken. The macOS floor is 13.3.
+  A scan larger than `ZOOM_ALLOWANCE` times the largest page texture the budget and the GPU
+  allow is decoded down to that allowance. The factor is `ZOOM_ALLOWANCE` in `decodeSize.ts`.
+  A scan that already fits stays
+  at its saved size. The saved page file is not rewritten. The peak-memory measurement for this
+  cap is still open.
 - **Reduced motion:** with `prefers-reduced-motion`, a turn is a short cross-fade and the corner
   peek and pulses stop. The setting is read live, so changing it mid-session takes effect.
 - **Context loss:** the engine stops on `webglcontextlost`, and rebuilds its programs and the

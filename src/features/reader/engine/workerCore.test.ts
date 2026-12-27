@@ -180,6 +180,47 @@ describe("createWorkerHandler", () => {
     vi.unstubAllGlobals();
   });
 
+  it("decodes without resize options when the resize request rejects", async () => {
+    const full = { width: 10000, height: 14000, close: vi.fn() };
+    const scaled = { width: 1, height: 1, close: vi.fn() };
+    const create = vi.fn(async (_blob: Blob, options?: ImageBitmapOptions) => {
+      if (options) throw new Error("resize rejected");
+      return full as unknown as ImageBitmap;
+    });
+    vi.stubGlobal("OffscreenCanvas", class {
+      width: number;
+      height: number;
+      constructor(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+        scaled.width = width;
+        scaled.height = height;
+      }
+      getContext() {
+        return { imageSmoothingQuality: "low", drawImage: vi.fn() };
+      }
+      transferToImageBitmap() {
+        return scaled;
+      }
+    });
+    const { handle, ctx } = setup({
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        blob: async () => new Blob([new Uint8Array([
+          0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x36, 0xb0, 0x27, 0x10,
+          0x01, 0x01, 0x11, 0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+        ])]),
+      }),
+      createImageBitmap: create,
+    });
+    handle(request({ boxAspect: 1, maxTex: 16384 }));
+    await flush();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(ctx.drawImage).toHaveBeenCalledWith(scaled, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number));
+    vi.unstubAllGlobals();
+  });
+
   it("runs requests independently by id", async () => {
     const { handle, posted } = setup();
     handle(request({ id: 1 }));

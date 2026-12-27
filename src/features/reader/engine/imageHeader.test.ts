@@ -152,6 +152,10 @@ describe("parseImageHeader", () => {
     expect(parseImageHeader(jpeg(100, 40, 9), false)).toBeNull();
     expect(parseImageHeader(jpeg(100, 40).slice(0, 4), false)).toBeNull();
     expect(parseImageHeader(Uint8Array.from([0, 1, 2, 3]), false)).toBeNull();
+    const badExif = jpeg(100, 40, 1);
+    // The APP1 payload starts after SOI and the marker. Break the TIFF byte order.
+    badExif[12] = 0;
+    expect(parseImageHeader(badExif, false)).toBeNull();
   });
 
   it("returns null when the byte cap is hit before orientation is known", async () => {
