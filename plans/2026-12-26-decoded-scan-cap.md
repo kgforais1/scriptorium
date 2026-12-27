@@ -6,6 +6,31 @@ Author: Grok (plan author)
 Status: in-progress
 Linked issue/PR: [PR #68](https://github.com/kgforais1/scriptorium/pull/68) (CodeRabbit: bound decoded scan size)
 
+Review record: `tmp/2026-12-26-decoded-scan-cap-plan-review.md` (Kilo Flint free and Mistral
+Vibe Mistral 5 Nano, 2026-12-26) listed nine findings and five checked points. Each one is
+resolved in this plan or in the commit that built it, and the branch is reviewed again at
+`c61945a`:
+
+1. The allowance uses the budget-limited `texH`, not 2048, so the landscape row is
+   11584×5792 and 12000×8000 scales to it.
+2. The goal says the cap bounds only scans larger than the allowance, and the 4960×7016 row is
+   unchanged on purpose; it supports about 3.4× on a 2048 texture, not a full 4×.
+3. "The size rule" states the algorithm: keep the source when it fits the allowance box,
+   otherwise one scale, rounded, each side at least 1 and at most the allowance and the source.
+4. The host-decode fallback stays unbuilt. Phase 3 decides whether it is required, and the
+   plan is not marked complete or archived while a format still peaks at the full scan.
+5. The worker closes the raw scan after compose; the main-thread path keeps it until upload.
+6. The current-state texture-height list includes `byWidth`.
+7. `decodeRaw` uses the file's pixel size when the caller passes no box aspect, and that aspect
+   is the reader's file size, not the recorded size.
+8. Archive removes the Active plans row and the `plans/README.md` row, not an Unplanned item
+   that is already gone.
+9. `decoderClient.test.ts` covers the `maxTex` on the worker request.
+
+The measurement that Finding 4 and Phase 3 still owe is not in this tree: the code, the plan,
+and the reviews are here, but no webview peak for a full or capped decode exists on
+WKWebView, WebView2, or WebKitGTK.
+
 ## Goal
 
 The reader decodes every page at the saved image's full size, then draws the whole page into a texture whose height is at most 2048, and can be shorter when the memory budget or the GPU says so. A large scan therefore allocates a full-size bitmap that the book never shows. This plan caps the bitmap the reader keeps and paints. A scan larger than the allowance is decoded down to that allowance. A scan that already fits the allowance stays at its saved size. On a square page box whose GPU does not lower the 2048 texture, that includes the 4960×7016 example from PR #68, which stays about 139 MB as RGBA. A landscape or tall page box can lower the allowance and shrink that same scan. A GPU limit below 2048 can shrink it on a square box too. The allowance is four times the largest page texture the reader can build, so a later magnifier or pinch zoom of about 4× can use those pixels when the saved file has them. A file shorter than that allowance cannot supply a full 4× view. The saved page file is not rewritten, and the reader still shows the whole page.
