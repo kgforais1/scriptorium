@@ -8,7 +8,7 @@ Linked issue/PR: [PR #68](https://github.com/kgforais1/scriptorium/pull/68) (Cod
 
 ## Goal
 
-The reader decodes every page at the saved image's full size, then draws the whole page into a texture whose height is at most 2048, and can be shorter when the memory budget or the GPU says so. A large scan therefore allocates a full-size bitmap that the book never shows. This plan caps the bitmap the reader keeps and paints. A scan larger than the allowance is decoded down to that allowance. A scan that already fits the allowance stays at its saved size. On a square page box, that includes the 4960×7016 example from PR #68, which stays about 139 MB as RGBA. A landscape page box can lower the allowance and shrink that same scan. The allowance is four times the largest page texture the reader can build, so a later magnifier or pinch zoom of about 4× can use those pixels when the saved file has them. A file shorter than that allowance cannot supply a full 4× view. The saved page file is not rewritten, and the reader still shows the whole page.
+The reader decodes every page at the saved image's full size, then draws the whole page into a texture whose height is at most 2048, and can be shorter when the memory budget or the GPU says so. A large scan therefore allocates a full-size bitmap that the book never shows. This plan caps the bitmap the reader keeps and paints. A scan larger than the allowance is decoded down to that allowance. A scan that already fits the allowance stays at its saved size. On a square page box whose GPU does not lower the 2048 texture, that includes the 4960×7016 example from PR #68, which stays about 139 MB as RGBA. A landscape or tall page box can lower the allowance and shrink that same scan. A GPU limit below 2048 can shrink it on a square box too. The allowance is four times the largest page texture the reader can build, so a later magnifier or pinch zoom of about 4× can use those pixels when the saved file has them. A file shorter than that allowance cannot supply a full 4× view. The saved page file is not rewritten, and the reader still shows the whole page.
 
 ## Current state
 
@@ -55,7 +55,7 @@ A scan fits inside the allowance box exactly when `paintPage` would not have to 
 
 Page 1 has no page box yet. Its own aspect becomes the box, so page 1 uses `boxAspect = height / width` from the file's pixel size. `decodeRaw` uses that file aspect when the caller passes no box aspect. The recorded size is not the source of that aspect. The loader does not check the recorded size against the file.
 
-Worked sizes for `ZOOM_ALLOWANCE = 4`. The square rows assume a GPU whose limits do not lower the 2048 texture. The landscape row uses page-box aspect 0.5 and a GPU that does not lower the budget height of 1448. The wide mixed-aspect PDF row uses page-box aspect 0.125 and a GPU that does not lower the budget height of 724. The tall mixed-aspect PDF row uses page-box aspect 8, where the texture height stays 2048 and the texture width is 256. If the constant changes, these rows are recomputed from it.
+Worked sizes for `ZOOM_ALLOWANCE = 4`. The square rows assume a GPU whose limits do not lower the 2048 texture. The landscape row uses page-box aspect 0.5 and a GPU that does not lower the budget height of 1448. The wide mixed-aspect PDF row uses page-box aspect 0.125 and a GPU that does not lower the budget height of 724. The tall mixed-aspect PDF row uses page-box aspect 8 and a GPU that does not lower the 2048 texture, so the texture width is 256. If the constant changes, these rows are recomputed from it.
 
 | Saved scan | Decoded size | Why |
 |---|---|---|
@@ -66,7 +66,7 @@ Worked sizes for `ZOOM_ALLOWANCE = 4`. The square rows assume a GPU whose limits
 | 2000×4000 PDF page, box aspect 0.125 | 1448×2896 | The page meets the PDF import limits. The allowance is 23168×2896, so the cap still scales it to the tall side. |
 | 2000×4000 PDF page, box aspect 8 | 1024×2048 | The allowance is 1024×8192. The height fits, and the width does not. |
 
-A PDF page is at most 4000 pixels on the long edge and 12,000,000 pixels. That import limit is not the decode allowance. The allowance follows the book page box, which page 1 fixes for the book. A page stays at its saved size only when both sides fit that allowance box. A wide page 1 lowers the budget height. A later PDF page can then be taller than the allowance and still shrink. With `ZOOM_ALLOWANCE` at 4, a page box of aspect 8 gives an allowance of 1024×8192. A 2000×4000 PDF page meets the import limits, and its height fits that allowance, but its width does not, so it decodes to 1024×2048. Large image imports are the usual case for this cap. They are not the only pages it can shrink.
+A PDF page is at most 4000 pixels on the long edge and 12,000,000 pixels. That import limit is not the decode allowance. The allowance follows the book page box, which page 1 fixes for the book. A page stays at its saved size only when both sides fit that allowance box. A wide page 1 lowers the budget height. A later PDF page can then be taller than the allowance and still shrink. With `ZOOM_ALLOWANCE` at 4 and a GPU that does not lower the texture, a page box of aspect 8 gives an allowance of 1024×8192. A 2000×4000 PDF page meets the import limits, and its height fits that allowance, but its width does not, so it decodes to 1024×2048. Large image imports are the usual case for this cap. They are not the only pages it can shrink.
 
 ## Out of scope
 
@@ -204,7 +204,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 | The allowance ignores the budget or the GPU and keeps more pixels than 4× the texture | med | med | `texH` comes from `textureHeight` with an unbounded display height. |
 | Eight prefetched decodes overlap, and the peak is several capped bitmaps at once | med | med | The cap bounds each bitmap. Phase 3 records the peak with the normal prefetch, not a single page in isolation. |
 | A later zoom past 4× looks soft | med | low | Saved files stay unchanged. M7 can decode the saved page again for a closer view. |
-| The PR #68 scan stays about 139 MB on a square page box because it fits that 4× allowance | high | med | The goal states that trade-off for a square box. A landscape box can shrink the same scan. A different allowance is a change to `ZOOM_ALLOWANCE`. |
+| The PR #68 scan stays about 139 MB on a square page box whose GPU does not lower the texture, because it fits that 4× allowance | high | med | The goal states that trade-off for that square box. A landscape box, a tall box, or a lower GPU limit can shrink the same scan. A different allowance is a change to `ZOOM_ALLOWANCE`. |
 | A webview rejects the resize request, and the page fails to open | low | high | Catch the rejection, decode without the resize options, and scale with one factor. Phase 3 still measures that peak. |
 
 ## Completion steps (when status = complete)
