@@ -48,7 +48,7 @@ function jpegHeader(bytes: Uint8Array, capped: boolean): HeaderSize | null {
   while (pos + 1 < bytes.length) {
     const step = jpegStep(bytes, pos, orientation);
     if (step.kind === "bad") return null;
-    if (step.kind === "short") return unfinished(size, orientation, capped);
+    if (step.kind === "short") return null;
     if (step.kind === "end") return finish(size, orientation ?? 1);
     if (step.size) size = step.size;
     if (step.orientation !== undefined) orientation = step.orientation;
@@ -116,7 +116,7 @@ function pngHeader(bytes: Uint8Array, capped: boolean): HeaderSize | null {
     const length = readU32(bytes, pos);
     const type = ascii(bytes, pos + 4, 4);
     const data = pos + 8;
-    if (data + length + 4 > bytes.length) return unfinished(size, orientation, capped);
+    if (data + length + 4 > bytes.length) return null;
     if (!sawIhdr) {
       if (type !== "IHDR" || length < 8) return null;
       size = checkedSize(readU32(bytes, data), readU32(bytes, data + 4));
@@ -140,7 +140,7 @@ function webpHeader(bytes: Uint8Array, capped: boolean): HeaderSize | null {
   while (pos + 8 <= bytes.length) {
     const step = webpStep(bytes, pos, size, orientation);
     if (step === "bad") return null;
-    if (step === "short") return unfinished(size, orientation, capped);
+    if (step === "short") return null;
     if (step.size) size = step.size;
     if (step.orientation !== undefined) orientation = step.orientation;
     pos = step.pos;

@@ -163,6 +163,33 @@ describe("decodeCapped", () => {
     expect(full.close).not.toHaveBeenCalled();
   });
 
+  it("keeps the full bitmap when drawing the capped size throws", async () => {
+    vi.stubGlobal("OffscreenCanvas", class {
+      width: number;
+      height: number;
+      constructor(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+      }
+      getContext() {
+        return {
+          imageSmoothingQuality: "low",
+          drawImage() {
+            throw new Error("allocation failed");
+          },
+        };
+      }
+      transferToImageBitmap() {
+        throw new Error("unused");
+      }
+    });
+    const full = bitmap(10000, 14000);
+    const create = vi.fn(async () => full);
+    const out = await decodeCapped(blobOf(jpeg(10000, 14000)), { maxTex: GPU, boxAspect: 1 }, new AbortController().signal, create);
+    expect(out).toBe(full);
+    expect(full.close).not.toHaveBeenCalled();
+  });
+
   it("fails when the full decode rejects", async () => {
     const create = vi.fn(async () => {
       throw new Error("decode failed");

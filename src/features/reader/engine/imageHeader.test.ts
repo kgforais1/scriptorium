@@ -156,6 +156,12 @@ describe("parseImageHeader", () => {
     // The APP1 payload starts after SOI and the marker. Break the TIFF byte order.
     badExif[12] = 0;
     expect(parseImageHeader(badExif, false)).toBeNull();
+    // IHDR is intact, then an eXIf chunk claims more bytes than the file holds.
+    const truncated = png(100, 40);
+    const cut = new Uint8Array(truncated.length + 12);
+    cut.set(truncated.subarray(0, truncated.length - 12));
+    cut.set([0, 0, 0, 32, 0x65, 0x58, 0x49, 0x66], truncated.length - 12);
+    expect(parseImageHeader(cut, false)).toBeNull();
   });
 
   it("returns null when the byte cap is hit before orientation is known", async () => {
