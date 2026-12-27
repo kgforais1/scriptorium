@@ -105,7 +105,7 @@ Current Chromium `image_bitmap.cc` decodes the frame with `DecodeFrameBufferAtIn
 
 Phase 3 records that measurement. The memory goal is met only when the peak allocation for an oversized page is below the current full-scan peak. If a webview's peak stays at the full-scan size, the reader must get a smaller image without decoding the full scan in the webview. The chosen fallback is a host decode: Rust reads the saved page and returns the smaller image. The saved file stays unchanged.
 
-A host decode that allocates the full scan and then scales it moves the spike from the webview to the host. That does not meet the memory goal. The OCR input step already decodes a large JPEG at a reduced DCT scale. A host decode for this plan has to bound the allocation for JPEG, PNG, and WebP. Phase 3 records the process peak, and it records whether each of those formats was decoded at the capped size. If a format cannot avoid the full allocation, that limit is written in this plan. The Phase 3 memory item stays open for that format, and the plan stays draft. The plan is marked complete, and then archived, only when the memory goal is met for JPEG, PNG, and WebP. The Active plans row in `to_do.md` is that plan row, and it is removed only when the plan is archived. The fallback is part of this plan only when the measurement shows the spike remains. It is not built on a guess. The host command is designed after that measurement, not before it.
+A host decode that allocates the full scan and then scales it moves the spike from the webview to the host. That does not meet the memory goal. The OCR input step already decodes a large JPEG at a reduced DCT scale. A host decode for this plan has to bound the allocation for JPEG, PNG, and WebP. Phase 3 records the process peak, and it records whether each of those formats was decoded at the capped size. If a format cannot avoid the full allocation, that limit is written in this plan. The Phase 3 memory item stays open for that format, and the plan stays active and is not marked complete or archived. The plan is marked complete, and then archived, only when the memory goal is met for JPEG, PNG, and WebP. The Active plans row in `to_do.md` is that plan row, and it is removed only when the plan is archived. The fallback is part of this plan only when the measurement shows the spike remains. It is not built on a guess. The host command is designed after that measurement, not before it.
 
 ### Alternatives considered
 
@@ -171,11 +171,11 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 ### Phase 3: Peak memory
 
-- [ ] On WKWebView, decode one scan larger than the allowance and one scan under it. Record the webview memory peak for the current full decode and for the capped decode.
-- [ ] On WKWebView, also open and turn a book so the normal prefetch runs, up to eight page loads. Record that peak for the current full decode and for the capped decode. Record the page-box aspect and the GPU `maxTex`. The memory goal is met only when the capped peak is below the current full-scan peak.
+- [ ] On WKWebView, for each of JPEG, PNG, and WebP, decode one scan larger than the allowance and one scan under it. Record the webview memory peak for the current full decode and for the capped decode.
+- [ ] On WKWebView, also open and turn a book of oversized JPEG pages, a book of oversized PNG pages, and a book of oversized WebP pages, so the normal prefetch runs, up to eight page loads. Record that peak for the current full decode and for the capped decode. Record the page-box aspect and the GPU `maxTex`. The memory goal is met only when the capped peak is below the current full-scan peak.
 - [ ] Repeat those measurements on WebView2 and on WebKitGTK.
 - [ ] If a webview still peaks at the full-scan allocation, add the host decode for oversized pages, using the same size rule, and measure again. Leave this item unchecked until that path exists or the measurement shows the webview peak fell.
-- [ ] Record the isolated and prefetch results for WKWebView, WebView2, and WebKitGTK in this plan. Do not mark the memory goal done from the resize option alone.
+- [ ] Record the isolated and prefetch results for JPEG, PNG, and WebP on WKWebView, WebView2, and WebKitGTK in this plan. Record the capped-peak result for each format whether the resize path sufficed or a host decode was added. Do not mark the memory goal done from the resize option alone.
 - [ ] If the host decode is added, record the process peak and whether JPEG, PNG, and WebP were decoded at the capped size. A full decode followed by a scale does not close this item.
 
 ### Phase 4: Docs and backlog
