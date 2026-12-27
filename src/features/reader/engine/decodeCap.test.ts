@@ -223,6 +223,8 @@ describe("decodeCapped", () => {
     const ac = new AbortController();
     const reason = new Error("aborted during scale");
     vi.stubGlobal("OffscreenCanvas", class {
+      width = 0;
+      height = 0;
       constructor() {
         ac.abort(reason);
         throw new Error("allocation failed");
