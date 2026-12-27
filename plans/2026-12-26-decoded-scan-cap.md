@@ -25,7 +25,7 @@ The reader decodes every page at the saved image's full size, then draws the who
 
 ## The allowance
 
-`ZOOM_ALLOWANCE` is 4. That is the draft value every allowance size and worked example in this plan uses. The owner asked to leave room for about 4× zoom later. Confirm that number before implementation if it should change. A different value rescales the allowance box and the worked sizes.
+`ZOOM_ALLOWANCE` is 4. The owner confirmed that allowance. The number lives in one exported constant in `decodeSize.ts`. The allowance box, the size rule, the tests, and the decoding note read that constant. Decode paths do not repeat 4, 8192, or any other size derived from it. Changing the constant rescales the allowance. The worked sizes below are the results for the current value of 4.
 
 The allowance is measured against the largest page texture the reader can build, not against the current window. A small window today must not throw away pixels that a maximised window would use. The current display height is left out of the allowance for that reason. The budget and the GPU stay in, because they limit the texture even on a large display.
 
@@ -35,7 +35,7 @@ For a book with page-box aspect `boxAspect` (height over width) and GPU limit `m
 - `texW` is `textureWidth(texH, boxAspect)`.
 - The allowance box is `ZOOM_ALLOWANCE * texW` wide by `ZOOM_ALLOWANCE * texH` tall.
 
-On a square page box, with a GPU that does not lower the texture, `texH` is 2048 and the 4× allowance is 8192 pixels on each side. On a page box of aspect 0.5, the budget height is 1448. With a GPU that does not lower that texture, `texW` is 2896 and the 4× allowance is 11584×5792.
+On a square page box, with a GPU that does not lower the texture, `texH` is 2048. With `ZOOM_ALLOWANCE` at 4, the allowance is 8192 pixels on each side. On a page box of aspect 0.5, the budget height is 1448. With a GPU that does not lower that texture, `texW` is 2896, and the allowance at 4 is 11584×5792.
 
 After this change, the engine reads `MAX_TEXTURE_SIZE` before page 1 is decoded, and every decode path receives that `maxTex`. Today that read happens after the page 1 decode.
 
@@ -55,7 +55,7 @@ A scan fits inside the allowance box exactly when `paintPage` would not have to 
 
 Page 1 has no page box yet. Its own aspect becomes the box, so page 1 uses `boxAspect = height / width` from the recorded page size. `decodeRaw` uses that recorded aspect when the caller passes no box aspect.
 
-Worked sizes. The square rows assume a GPU whose limits do not lower the 2048 texture. The landscape row uses page-box aspect 0.5 and a GPU that does not lower the budget height of 1448.
+Worked sizes for `ZOOM_ALLOWANCE = 4`. The square rows assume a GPU whose limits do not lower the 2048 texture. The landscape row uses page-box aspect 0.5 and a GPU that does not lower the budget height of 1448. If the constant changes, these rows are recomputed from it.
 
 | Saved scan | Decoded size | Why |
 |---|---|---|
@@ -69,7 +69,7 @@ A PDF page is already at most 4000 pixels on the long edge, so this cap does not
 ## Out of scope
 
 - Building the magnifier, pinch zoom, pan, deep zoom, or fullscreen page view. Those stay on the M7 roadmap.
-- Changing ingest, PDF render caps, or any saved page file. A zoom past 4×, and the roadmap's fullscreen view at full scan resolution, can read the saved file again.
+- Changing ingest, PDF render caps, or any saved page file. A zoom past `ZOOM_ALLOWANCE`, and the roadmap's fullscreen view at full scan resolution, can read the saved file again.
 - Raising `TEX_HEIGHT_MAX` or `TEX_BUDGET`.
 - OCR, the text layer, and search. Their boxes are normalized to the recorded page size.
 - Refusing a book because a page is large. The page still opens.
@@ -78,7 +78,7 @@ A PDF page is already at most 4000 pixels on the long edge, so this cap does not
 
 Add one pure size rule, then use it on every decode path. Ask `createImageBitmap` for that size when the page is larger. If the bitmap that comes back is still larger, draw it down and close the oversized bitmap. Keep the saved file unchanged.
 
-The size rule lives in a new `src/features/reader/engine/decodeSize.ts`, with its own tests. Both `decode.ts` and `workerCore.ts` call it. `ComposeTarget` gains `maxTex`. `PageTextures` copies the host's `maxTex` onto each target, and the engine's texture host supplies `this.maxTex`. `decodePage` uses `target.boxAspect` and `target.maxTex` for the size rule. The worker request gains the page's recorded width and height, which `PageSource` already carries, and `target.maxTex`. `decodeRaw` gains `maxTex`. When `decodeRaw` is called with no box aspect, it uses the page's recorded aspect. After this change, `FlipbookEngine.create` reads `MAX_TEXTURE_SIZE` before it decodes page 1, and passes that value to `decodeRaw`. A caller-supplied decoder receives `maxTex` on the compose target.
+The size rule lives in a new `src/features/reader/engine/decodeSize.ts`, with its own tests. That file exports `ZOOM_ALLOWANCE`. The size function uses that constant, and it accepts another allowance so a test can change the factor without editing the constant. Both `decode.ts` and `workerCore.ts` call it. `ComposeTarget` gains `maxTex`. `PageTextures` copies the host's `maxTex` onto each target, and the engine's texture host supplies `this.maxTex`. `decodePage` uses `target.boxAspect` and `target.maxTex` for the size rule. The worker request gains the page's recorded width and height, which `PageSource` already carries, and `target.maxTex`. `decodeRaw` gains `maxTex`. When `decodeRaw` is called with no box aspect, it uses the page's recorded aspect. After this change, `FlipbookEngine.create` reads `MAX_TEXTURE_SIZE` before it decodes page 1, and passes that value to `decodeRaw`. A caller-supplied decoder receives `maxTex` on the compose target.
 
 Resize options, when the rule asks for a smaller bitmap:
 
@@ -115,7 +115,7 @@ A host decode that allocates the full scan and then scales it moves the spike fr
 ## Proposed file changes
 
 ```
-src/features/reader/engine/decodeSize.ts          — pure allowance and target size
+src/features/reader/engine/decodeSize.ts          — `ZOOM_ALLOWANCE` and the pure target size
 src/features/reader/engine/decodeSize.test.ts     — size-rule tests
 src/features/reader/engine/decode.ts              — cap the main-thread decode
 src/features/reader/engine/decode.test.ts         — resize options, fallback, abort close
@@ -137,9 +137,11 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 ### Phase 1: Size rule
 
 - [ ] Add `ZOOM_ALLOWANCE = 4` and a pure function that returns the decode size for a page, given the recorded width and height, the page-box aspect, and `maxTex`.
+- [ ] Keep `ZOOM_ALLOWANCE` as the only place the allowance factor is written. The size rule and its tests read that constant.
 - [ ] Leave a scan unchanged when it already fits the allowance box. Never return a size larger than the source. Never crop.
 - [ ] Use page 1's own aspect when the book box is not known yet.
-- [ ] Unit-test the table in "The allowance", a letterboxed page whose aspect differs from the box, and a page already smaller than the allowance.
+- [ ] Unit-test the table in "The allowance", a letterboxed page whose aspect differs from the box, and a page already smaller than the allowance. Derive the expected allowance from `ZOOM_ALLOWANCE`.
+- [ ] Unit-test a second allowance value and show that the decode size follows it.
 - [ ] Unit-test a landscape box whose budget height is below 2048, and a GPU limit that lowers the allowance further.
 - [ ] Pass `maxTex` into the size rule. Leave the current display height out of the allowance.
 
@@ -164,7 +166,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 ### Phase 4: Docs and backlog
 
-- [ ] Update the decoding note in `docs/adr/0001-flipbook-engine.md` with the cap, the 4× allowance, and the fact that saved files stay unchanged.
+- [ ] Update the decoding note in `docs/adr/0001-flipbook-engine.md` with the cap, `ZOOM_ALLOWANCE`, and the fact that saved files stay unchanged.
 - [ ] When this plan is archived, remove its Active plans row from `to_do.md` and its row from `plans/README.md`, and log the change in `CHANGELOG.dev.md`. A user-visible memory fix also gets a `CHANGELOG.md` note if opening a large book no longer spikes memory.
 
 ## Verification
@@ -178,7 +180,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 ## Open questions
 
-- [ ] Confirm `ZOOM_ALLOWANCE = 4` before implementation. The owner said "maybe 4×". This draft uses 4 for every allowance size and worked example.
+- [x] Confirm `ZOOM_ALLOWANCE = 4`. The owner confirmed the 4× allowance on 2026-12-26. The factor stays a single constant so it can be changed in one place.
 - [ ] Phase 3 decides whether the host decode is required. That decision waits on the measurement.
 
 ## Risks
@@ -192,7 +194,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 | The allowance ignores the budget or the GPU and keeps more pixels than 4× the texture | med | med | `texH` comes from `textureHeight` with an unbounded display height. |
 | Eight prefetched decodes overlap, and the peak is several capped bitmaps at once | med | med | The cap bounds each bitmap. Phase 3 records the peak with the normal prefetch, not a single page in isolation. |
 | A later zoom past 4× looks soft | med | low | Saved files stay unchanged. M7 can decode the saved page again for a closer view. |
-| The PR #68 scan stays about 139 MB because it fits the 4× allowance | high | med | The goal states that trade-off. A smaller allowance would need a new owner decision. |
+| The PR #68 scan stays about 139 MB because it fits the 4× allowance | high | med | The goal states that trade-off. A different allowance is a change to `ZOOM_ALLOWANCE`. |
 
 ## Completion steps (when status = complete)
 
