@@ -107,9 +107,11 @@ Interaction requirements from the plan:
   behind the same interface, so an older webview is slower, not broken. The macOS floor is 13.3.
   A scan larger than `ZOOM_ALLOWANCE` times the largest page texture the budget and the GPU
   allow is decoded down to that allowance. The factor is `ZOOM_ALLOWANCE` in `decodeSize.ts`.
-  A scan that already fits stays
-  at its saved size. The saved page file is not rewritten. The peak-memory measurement for this
-  cap is still open.
+  A scan that already fits stays at its saved size. The saved page file is not rewritten. If
+  the image header cannot be read (including EXIF orientation 5 through 8 or a header past the
+  byte cap), the page is decoded at full size and then scaled on a canvas; if that scaling or
+  the allowance-sized allocation fails, the full bitmap is kept so the page still opens. The
+  peak-memory measurement for this cap is still open.
 - **Reduced motion:** with `prefers-reduced-motion`, a turn is a short cross-fade and the corner
   peek and pulses stop. The setting is read live, so changing it mid-session takes effect.
 - **Context loss:** the engine stops on `webglcontextlost`, and rebuilds its programs and the

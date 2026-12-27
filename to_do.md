@@ -11,6 +11,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 - [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
 - [Release and distribution](plans/2026-12-21-release-and-distribution.md) — unsigned 0.3.0 is published; signing, notarization, and the Store remain
+- [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) — decode cap implemented; platform peak-memory measurements remain open
 
 ## Active plans
 
