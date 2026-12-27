@@ -219,6 +219,33 @@ describe("decodeCapped", () => {
     expect(full.close).toHaveBeenCalled();
   });
 
+  it("closes the full bitmap when scaling throws after the decode is aborted", async () => {
+    const ac = new AbortController();
+    const reason = new Error("aborted during scale");
+    vi.stubGlobal("OffscreenCanvas", class {
+      constructor() {
+        ac.abort(reason);
+        throw new Error("allocation failed");
+      }
+    });
+    const full = bitmap(10000, 14000);
+    const create = vi.fn(async () => full);
+    await expect(decodeCapped(blobOf(jpeg(10000, 14000)), { maxTex: GPU, boxAspect: 1 }, ac.signal, create)).rejects.toBe(reason);
+    expect(full.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects with the abort reason when a resize rejection follows cancellation", async () => {
+    const ac = new AbortController();
+    const reason = new Error("aborted during resize");
+    const create = vi.fn(async (_blob: Blob, options?: ImageBitmapOptions) => {
+      if (!options) throw new Error("unexpected plain decode");
+      ac.abort(reason);
+      throw new Error("resize rejected");
+    });
+    await expect(decodeCapped(blobOf(jpeg(10000, 14000)), { maxTex: GPU, boxAspect: 1 }, ac.signal, create)).rejects.toBe(reason);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the file aspect when the book box is not known yet", async () => {
     const aspect = 8000 / 12000;
     const target = decodeSize(12000, 8000, aspect, GPU);

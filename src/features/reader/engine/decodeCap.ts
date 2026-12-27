@@ -40,9 +40,9 @@ async function decodeBitmap(
   }
   try {
     return await createBitmap(blob, { resizeWidth: target.width, resizeHeight: target.height, resizeQuality: "high" });
-  } catch (err) {
+  } catch {
     // An abort is not a resize rejection. Retrying would decode the scan again.
-    if (signal.aborted) throw err;
+    signal.throwIfAborted();
     // A webview can reject the resize. Decode the scan and scale it below.
     return createBitmap(blob);
   }
