@@ -10,7 +10,8 @@ Review record: `tmp/2026-12-26-decoded-scan-cap-plan-review.md` (Kilo Flint free
 Vibe Mistral 5 Nano, 2026-12-26) listed nine findings and five checked points. Each one is
 resolved in this plan or in the commit that built it. The branch was reviewed again at
 `c61945a` by DeepSeek and Mistral 5 Nano (clean), and at `cfe536b` by Mistral 5 Nano and
-opencode-go/iceman-contributor-free (both approve; the two commits after `c61945a` fix CI):
+opencode-go/iceman-contributor-free (both approve; the two commits after `c61945a` fix CI).
+CodeRabbit's review of `afccdc9` found two abort-path issues, both fixed in `921e2fb`:
 
 1. The allowance uses the budget-limited `texH`, not 2048, so the landscape row is
    11584×5792 and 12000×8000 scales to it.
@@ -30,8 +31,9 @@ opencode-go/iceman-contributor-free (both approve; the two commits after `c61945
 
 `d8e6e8d` excludes the first-party crate from `cargo-about`, and `cfe536b` moves shared
 decode-test stubs into `src/test/decodeTestHelpers.ts` for the Sonar duplication gate;
-neither changes app behaviour. Documentation commits after the code reviews change only
-this plan.
+neither changes app behaviour. `921e2fb` makes a cancelled capped decode throw the abort
+reason and adds the failed-scaling abort test. Documentation commits after the code reviews
+change no application code.
 
 The measurement that Finding 4 and Phase 3 still owe is not in this tree: the code, the plan,
 and the reviews are here, but no webview peak for a full or capped decode exists on
@@ -228,7 +230,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 - [ ] The text layer still lines up on a capped page. Boxes stay normalized to the recorded page size.
 - [ ] The Phase 3 memory notes are filled in for WKWebView, WebView2, and WebKitGTK.
 - [x] `python3 ci/scripts/check_doc_links.py --offline` reports no broken links in the edited docs.
-- [x] `pnpm lint`, `pnpm typecheck`, `pnpm licenses:check`, and `pnpm test` pass on `cfe536b` (57 files, 853 tests). Documentation commits after it change only this plan.
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm licenses:check`, and `pnpm test` pass on `921e2fb` (57 files, 855 tests). Documentation commits after it change no application code.
 
 ## Open questions
 
