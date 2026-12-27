@@ -37,6 +37,8 @@ export interface PageTextureHost {
   readonly boxAspect: number;
   /** The texture height for new uploads. It may change after a resize; cached textures keep theirs. */
   texHeight(): number;
+  /** The GPU's MAX_TEXTURE_SIZE. The decode allowance uses this, not the current texture height. */
+  readonly maxTex: number;
   /** The page behind a slot, or null for a pastedown. */
   sourceOf(slot: number): PageSource | null;
   /** Slots that must not be evicted: the open spread and the turning leaf. */
@@ -148,7 +150,7 @@ export class PageTextures<T> {
     generation.addEventListener("abort", onRestart, { once: true });
     const signal = ac.signal;
     const texH = this.host.texHeight();
-    const target: ComposeTarget = { boxAspect: this.host.boxAspect, texH, paper: this.paperColor };
+    const target: ComposeTarget = { boxAspect: this.host.boxAspect, texH, maxTex: this.host.maxTex, paper: this.paperColor };
     const hold = { active: replacing };
     if (replacing) this.rebuilding++;
     const done = this.decodeAsync(source, target, signal)

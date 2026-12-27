@@ -4,6 +4,7 @@ import { composePage, decodePage, decodeRaw } from "./decode";
 afterEach(() => vi.unstubAllGlobals());
 
 const src = { url: "asset://x/p0.jpg", width: 100, height: 140 };
+const limits = { maxTex: 16384 };
 
 function stubImage(width: number, height: number) {
   const bitmap = { width, height, close: vi.fn() };
@@ -15,13 +16,13 @@ describe("decodeRaw", () => {
   it("fetches, decodes, and reports the size", async () => {
     const bitmap = stubImage(100, 140);
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, blob: async () => new Blob(["x"]) })));
-    const page = await decodeRaw(src, new AbortController().signal);
+    const page = await decodeRaw(src, new AbortController().signal, limits);
     expect(page).toEqual({ bitmap, width: 100, height: 140, composed: false });
   });
 
   it("rejects on a bad status without leaking the path", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404 })));
-    const err = await decodeRaw(src, new AbortController().signal).catch((e: Error) => e);
+    const err = await decodeRaw(src, new AbortController().signal, limits).catch((e: Error) => e);
     expect((err as Error).message).toBe("page fetch failed: HTTP 404");
   });
 
@@ -33,10 +34,44 @@ describe("decodeRaw", () => {
       ac.abort();
       return bitmap;
     }));
-    await expect(decodeRaw(src, ac.signal)).rejects.toBeTruthy();
+    await expect(decodeRaw(src, ac.signal, limits)).rejects.toBeTruthy();
     expect(bitmap.close).toHaveBeenCalled();
   });
+
+  it("scales a page when the webview ignores the resize options", async () => {
+    const scaled = { width: 1, height: 1, close: vi.fn() };
+    const full = { width: 10000, height: 14000, close: vi.fn() };
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, blob: async () => new Blob([jpegBytes(10000, 14000).buffer as ArrayBuffer]) })));
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => full));
+    vi.stubGlobal("OffscreenCanvas", class {
+      width: number;
+      height: number;
+      constructor(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+        scaled.width = width;
+        scaled.height = height;
+      }
+      getContext() {
+        return { imageSmoothingQuality: "low", drawImage: vi.fn() };
+      }
+      transferToImageBitmap() {
+        return scaled;
+      }
+    });
+    const page = await decodeRaw(src, new AbortController().signal, { maxTex: 16384, boxAspect: 1 });
+    expect(full.close).toHaveBeenCalled();
+    expect(page.bitmap).toBe(scaled);
+  });
 });
+
+function jpegBytes(width: number, height: number): Uint8Array {
+  return Uint8Array.from([
+    0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08,
+    (height >> 8) & 0xff, height & 0xff, (width >> 8) & 0xff, width & 0xff,
+    0x01, 0x01, 0x11, 0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+  ]);
+}
 
 function stubCanvas() {
   const ctx = { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn(), imageSmoothingQuality: "" };
@@ -46,10 +81,10 @@ function stubCanvas() {
 }
 
 describe("decodePage", () => {
-  it("is the main-thread decoder: it returns the raw scan and ignores the compose target", async () => {
+  it("is the main-thread decoder: it returns the raw scan for the compose target", async () => {
     const bitmap = stubImage(100, 140);
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, blob: async () => new Blob(["x"]) })));
-    const page = await decodePage(src, { boxAspect: 1.4, texH: 512, paper: [1, 1, 1] }, new AbortController().signal);
+    const page = await decodePage(src, { boxAspect: 1.4, texH: 512, maxTex: 16384, paper: [1, 1, 1] }, new AbortController().signal);
     expect(page).toEqual({ bitmap, width: 100, height: 140, composed: false });
   });
 });
