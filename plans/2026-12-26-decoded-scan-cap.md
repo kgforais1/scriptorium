@@ -9,7 +9,7 @@ Linked issue/PR: [PR #68](https://github.com/kgforais1/scriptorium/pull/68) (Cod
 Review record: `tmp/2026-12-26-decoded-scan-cap-plan-review.md` (Kilo Flint free and Mistral
 Vibe Mistral 5 Nano, 2026-12-26) listed nine findings and five checked points. Each one is
 resolved in this plan or in the commit that built it, and the branch is reviewed again at
-`c61945a`:
+`c61945a`, and the two documentation commits after it add no code:
 
 1. The allowance uses the budget-limited `texH`, not 2048, so the landscape row is
    11584×5792 and 12000×8000 scales to it.
