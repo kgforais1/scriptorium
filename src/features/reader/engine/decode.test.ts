@@ -12,6 +12,26 @@ function stubImage(width: number, height: number) {
   return bitmap;
 }
 
+/** OffscreenCanvas stub that records the scaled size and returns `scaled`. */
+function stubScaleCanvas(scaled: { width: number; height: number }) {
+  vi.stubGlobal("OffscreenCanvas", class {
+    width: number;
+    height: number;
+    constructor(width: number, height: number) {
+      this.width = width;
+      this.height = height;
+      scaled.width = width;
+      scaled.height = height;
+    }
+    getContext() {
+      return { imageSmoothingQuality: "low", drawImage: vi.fn() };
+    }
+    transferToImageBitmap() {
+      return scaled;
+    }
+  });
+}
+
 describe("decodeRaw", () => {
   it("fetches, decodes, and reports the size", async () => {
     const bitmap = stubImage(100, 140);
@@ -43,22 +63,7 @@ describe("decodeRaw", () => {
     const full = { width: 10000, height: 14000, close: vi.fn() };
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, blob: async () => new Blob([jpegBytes(10000, 14000).buffer as ArrayBuffer]) })));
     vi.stubGlobal("createImageBitmap", vi.fn(async () => full));
-    vi.stubGlobal("OffscreenCanvas", class {
-      width: number;
-      height: number;
-      constructor(width: number, height: number) {
-        this.width = width;
-        this.height = height;
-        scaled.width = width;
-        scaled.height = height;
-      }
-      getContext() {
-        return { imageSmoothingQuality: "low", drawImage: vi.fn() };
-      }
-      transferToImageBitmap() {
-        return scaled;
-      }
-    });
+    stubScaleCanvas(scaled);
     const page = await decodeRaw(src, new AbortController().signal, { maxTex: 16384, boxAspect: 1 });
     expect(full.close).toHaveBeenCalled();
     expect(page.bitmap).toBe(scaled);
@@ -87,22 +92,7 @@ describe("decodeRaw", () => {
     });
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, blob: async () => new Blob([jpegBytes(10000, 14000).buffer as ArrayBuffer]) })));
     vi.stubGlobal("createImageBitmap", create);
-    vi.stubGlobal("OffscreenCanvas", class {
-      width: number;
-      height: number;
-      constructor(width: number, height: number) {
-        this.width = width;
-        this.height = height;
-        scaled.width = width;
-        scaled.height = height;
-      }
-      getContext() {
-        return { imageSmoothingQuality: "low", drawImage: vi.fn() };
-      }
-      transferToImageBitmap() {
-        return scaled;
-      }
-    });
+    stubScaleCanvas(scaled);
     const page = await decodeRaw(src, new AbortController().signal, { maxTex: 16384, boxAspect: 1 });
     expect(create).toHaveBeenCalledTimes(2);
     expect(page.bitmap).toBe(scaled);

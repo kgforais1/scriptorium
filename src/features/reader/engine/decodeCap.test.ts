@@ -91,7 +91,7 @@ function writeChunk(bytes: Uint8Array, start: number, type: string, data: Uint8A
   bytes[start + 1] = (data.length >>> 16) & 0xff;
   bytes[start + 2] = (data.length >>> 8) & 0xff;
   bytes[start + 3] = data.length & 0xff;
-  for (let i = 0; i < 4; i++) bytes[start + 4 + i] = type.charCodeAt(i);
+  for (let i = 0; i < 4; i++) bytes[start + 4 + i] = type.codePointAt(i) ?? 0;
   bytes.set(data, start + 8);
 }
 

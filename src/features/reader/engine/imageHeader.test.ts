@@ -9,8 +9,10 @@ function jpeg(width: number, height: number, orientation?: number, pad = 0): Uin
     parts.push(0xff, 0xe2, (len >> 8) & 0xff, len & 0xff);
     for (let i = 0; i < pad; i++) parts.push(0);
   }
-  parts.push(0xff, 0xc0, 0x00, 0x0b, 0x08, (height >> 8) & 0xff, height & 0xff, (width >> 8) & 0xff, width & 0xff, 0x01, 0x01, 0x11, 0x00);
-  parts.push(0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00);
+  parts.push(
+    0xff, 0xc0, 0x00, 0x0b, 0x08, (height >> 8) & 0xff, height & 0xff, (width >> 8) & 0xff, width & 0xff, 0x01, 0x01, 0x11, 0x00,
+    0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+  );
   return Uint8Array.from(parts);
 }
 
@@ -81,7 +83,7 @@ function tiff(orientation: number): Uint8Array {
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
   writeU32(out, 0, data.length);
-  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.codePointAt(i) ?? 0;
   out.set(data, 8);
   return out;
 }
@@ -90,7 +92,7 @@ function riff(chunks: [string, Uint8Array][]): Uint8Array {
   const body: Uint8Array[] = [];
   for (const [type, data] of chunks) {
     const head = new Uint8Array(8);
-    for (let i = 0; i < 4; i++) head[i] = type.charCodeAt(i);
+    for (let i = 0; i < 4; i++) head[i] = type.codePointAt(i) ?? 0;
     head[4] = data.length & 0xff;
     head[5] = (data.length >> 8) & 0xff;
     head[6] = (data.length >> 16) & 0xff;

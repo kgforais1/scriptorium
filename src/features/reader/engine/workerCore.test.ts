@@ -27,6 +27,26 @@ function setup(over: Partial<WorkerDeps> = {}) {
   return { handle, posted, ctx, scan, out, surface, fetchFn };
 }
 
+/** OffscreenCanvas stub that records the scaled size and returns `scaled`. */
+function stubScaleCanvas(scaled: { width: number; height: number }) {
+  vi.stubGlobal("OffscreenCanvas", class {
+    width: number;
+    height: number;
+    constructor(width: number, height: number) {
+      this.width = width;
+      this.height = height;
+      scaled.width = width;
+      scaled.height = height;
+    }
+    getContext() {
+      return { imageSmoothingQuality: "low", drawImage: vi.fn() };
+    }
+    transferToImageBitmap() {
+      return scaled;
+    }
+  });
+}
+
 describe("createWorkerHandler", () => {
   it("answers the probe with ok when a surface can be made", () => {
     const { posted, surface } = setup();
@@ -146,22 +166,7 @@ describe("createWorkerHandler", () => {
   it("scales a page when the webview ignores the resize options", async () => {
     const full = { width: 10000, height: 14000, close: vi.fn() };
     const scaled = { width: 1, height: 1, close: vi.fn() };
-    vi.stubGlobal("OffscreenCanvas", class {
-      width: number;
-      height: number;
-      constructor(width: number, height: number) {
-        this.width = width;
-        this.height = height;
-        scaled.width = width;
-        scaled.height = height;
-      }
-      getContext() {
-        return { imageSmoothingQuality: "low", drawImage: vi.fn() };
-      }
-      transferToImageBitmap() {
-        return scaled;
-      }
-    });
+    stubScaleCanvas(scaled);
     const { handle, ctx } = setup({
       fetch: async () => ({
         ok: true,
@@ -187,22 +192,7 @@ describe("createWorkerHandler", () => {
       if (options) throw new Error("resize rejected");
       return full as unknown as ImageBitmap;
     });
-    vi.stubGlobal("OffscreenCanvas", class {
-      width: number;
-      height: number;
-      constructor(width: number, height: number) {
-        this.width = width;
-        this.height = height;
-        scaled.width = width;
-        scaled.height = height;
-      }
-      getContext() {
-        return { imageSmoothingQuality: "low", drawImage: vi.fn() };
-      }
-      transferToImageBitmap() {
-        return scaled;
-      }
-    });
+    stubScaleCanvas(scaled);
     const { handle, ctx } = setup({
       fetch: async () => ({
         ok: true,

@@ -110,45 +110,91 @@ function sofSize(bytes: Uint8Array, payload: number, payloadLen: number): Header
 
 function pngHeader(bytes: Uint8Array, capped: boolean): HeaderSize | null {
   let pos = 8;
-  let size: HeaderSize | null = null;
-  let orientation: number | null = null;
-  let sawIhdr = false;
+  const walk: PngWalk = { size: null, orientation: null, sawIhdr: false };
   while (pos + 8 <= bytes.length) {
-    const length = readU32(bytes, pos);
-    const type = ascii(bytes, pos + 4, 4);
-    const data = pos + 8;
-    if (data + length + 4 > bytes.length) return capped ? unfinished(size, orientation) : null;
-    if (!sawIhdr) {
-      if (type !== "IHDR" || length < 8) return null;
-      size = checkedSize(readU32(bytes, data), readU32(bytes, data + 4));
-      if (!size) return null;
-      sawIhdr = true;
-    } else if (type === "eXIf" && orientation === null) {
-      const read = exifOrientation(bytes, data, length, false);
-      if (read === "bad") return null;
-      if (read !== "absent") orientation = read;
-    }
-    pos = data + length + 4;
-    if (type === "IEND") return finish(size, orientation ?? 1);
+    const step = pngStep(bytes, pos, walk);
+    if (step === "bad") return null;
+    // A capped slice can end inside a later chunk. A short file cannot.
+    if (step === "short") return capped ? unfinished(walk.size, walk.orientation) : null;
+    if (step === "end") return finish(walk.size, walk.orientation ?? 1);
+    pos = step;
   }
-  return capped ? unfinished(size, orientation) : null;
+  return capped ? unfinished(walk.size, walk.orientation) : null;
+}
+
+type PngWalk = { size: HeaderSize | null; orientation: number | null; sawIhdr: boolean };
+
+/** Reads one PNG chunk. Returns the next offset, or why the walk must stop. */
+function pngStep(bytes: Uint8Array, pos: number, walk: PngWalk): "bad" | "short" | "end" | number {
+  const length = readU32(bytes, pos);
+  const type = ascii(bytes, pos + 4, 4);
+  const data = pos + 8;
+  if (data + length + 4 > bytes.length) return "short";
+  if (!applyPngChunk(bytes, type, data, length, walk)) return "bad";
+  if (type === "IEND") return "end";
+  return data + length + 4;
+}
+
+/** Records IHDR size and the first eXIf orientation. Returns false when the chunk is unusable. */
+function applyPngChunk(
+  bytes: Uint8Array,
+  type: string,
+  data: number,
+  length: number,
+  walk: PngWalk,
+): boolean {
+  if (!walk.sawIhdr) return readPngIhdr(bytes, type, data, length, walk);
+  if (type !== "eXIf" || walk.orientation !== null) return true;
+  const read = exifOrientation(bytes, data, length, false);
+  if (read === "bad") return false;
+  if (read !== "absent") walk.orientation = read;
+  return true;
+}
+
+function readPngIhdr(
+  bytes: Uint8Array,
+  type: string,
+  data: number,
+  length: number,
+  walk: PngWalk,
+): boolean {
+  if (type !== "IHDR" || length < 8) return false;
+  const size = checkedSize(readU32(bytes, data), readU32(bytes, data + 4));
+  if (!size) return false;
+  walk.size = size;
+  walk.sawIhdr = true;
+  return true;
 }
 
 function webpHeader(bytes: Uint8Array, capped: boolean): HeaderSize | null {
+  const walked = walkWebp(bytes);
+  if (walked === null) return null;
+  if (walked.short) return capped ? unfinished(walked.size, walked.orientation) : null;
+  return webpEnd(walked, bytes.length, capped);
+}
+
+type WebpWalk = { size: HeaderSize | null; orientation: number | null; pos: number; short: boolean };
+
+/** Walks WebP chunks until the header ends, a chunk is cut short, or a chunk is bad. */
+function walkWebp(bytes: Uint8Array): WebpWalk | null {
   let pos = 12;
   let size: HeaderSize | null = null;
   let orientation: number | null = null;
   while (pos + 8 <= bytes.length) {
     const step = webpStep(bytes, pos, size, orientation);
     if (step === "bad") return null;
-    if (step === "short") return capped ? unfinished(size, orientation) : null;
+    if (step === "short") return { size, orientation, pos, short: true };
     if (step.size) size = step.size;
     if (step.orientation !== undefined) orientation = step.orientation;
     pos = step.pos;
   }
-  if (!size) return null;
-  if (!capped && pos >= bytes.length) return finish(size, orientation ?? 1);
-  return capped ? unfinished(size, orientation) : null;
+  return { size, orientation, pos, short: false };
+}
+
+function webpEnd(walked: WebpWalk, length: number, capped: boolean): HeaderSize | null {
+  if (!walked.size) return null;
+  if (!capped && walked.pos >= length) return finish(walked.size, walked.orientation ?? 1);
+  return capped ? unfinished(walked.size, walked.orientation) : null;
 }
 
 function webpStep(
@@ -244,7 +290,8 @@ function orientationTag(bytes: Uint8Array, tiff: number, tiffLen: number, le: bo
     const entry = tiff + ifd + 2 + i * 12;
     if (entry + 12 > tiff + tiffLen) return "bad";
     if (u16(bytes, entry, le) !== 0x0112) continue;
-    if (u16(bytes, entry + 2, le) !== 3 || u32(bytes, entry + 4, le) !== 1) return "bad";
+    const componentCount = le ? readU32le(bytes, entry + 4) : readU32(bytes, entry + 4);
+    if (u16(bytes, entry + 2, le) !== 3 || componentCount !== 1) return "bad";
     return u16(bytes, entry + 8, le);
   }
   return "absent";
@@ -252,10 +299,6 @@ function orientationTag(bytes: Uint8Array, tiff: number, tiffLen: number, le: bo
 
 function u16(bytes: Uint8Array, start: number, le: boolean): number {
   return le ? bytes[start] | (bytes[start + 1] << 8) : (bytes[start] << 8) | bytes[start + 1];
-}
-
-function u32(bytes: Uint8Array, start: number, le: boolean): number {
-  return le ? readU32le(bytes, start) : readU32(bytes, start);
 }
 
 function finish(size: HeaderSize | null, orientation: number): HeaderSize | null {
@@ -282,7 +325,7 @@ function isSof(marker: number): boolean {
 
 function ascii(bytes: Uint8Array, start: number, length: number): string {
   let out = "";
-  for (let i = 0; i < length; i++) out += String.fromCharCode(bytes[start + i] ?? 0);
+  for (let i = 0; i < length; i++) out += String.fromCodePoint(bytes[start + i] ?? 0);
   return out;
 }
 
