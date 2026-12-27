@@ -16,6 +16,10 @@ accepted = [
 ignore-dev-dependencies = true
 ignore-build-dependencies = true
 
+# The workspace crate is first-party; its licence is the root LICENSE file.
+[private]
+ignore = true
+
 # The patched openjpeg-sys is a git checkout with the whole OpenJPEG tree, so a scan
 # finds licence headers in test and wrapper files the crate never compiles. Take the
 # licence from vendor/LICENSE only, as the crates.io package does.
