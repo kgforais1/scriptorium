@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { jpegBytes, stubScaleCanvas } from "../../../test/decodeTestHelpers";
 import type { Paint2D } from "./compose";
 import { createWorkerHandler, type DecodeRequest, type WorkerDeps, type WorkerReply } from "./workerCore";
 
@@ -27,24 +28,10 @@ function setup(over: Partial<WorkerDeps> = {}) {
   return { handle, posted, ctx, scan, out, surface, fetchFn };
 }
 
-/** OffscreenCanvas stub that records the scaled size and returns `scaled`. */
-function stubScaleCanvas(scaled: { width: number; height: number }) {
-  vi.stubGlobal("OffscreenCanvas", class {
-    width: number;
-    height: number;
-    constructor(width: number, height: number) {
-      this.width = width;
-      this.height = height;
-      scaled.width = width;
-      scaled.height = height;
-    }
-    getContext() {
-      return { imageSmoothingQuality: "low", drawImage: vi.fn() };
-    }
-    transferToImageBitmap() {
-      return scaled;
-    }
-  });
+/** Worker setup whose fetch returns an oversized JPEG and whose decode uses `create`. */
+function setupOversized(create: WorkerDeps["createImageBitmap"]) {
+  const fetch = async () => ({ ok: true, status: 200, blob: async () => new Blob([jpegBytes(10000, 14000)]) });
+  return setup({ fetch, createImageBitmap: create });
 }
 
 describe("createWorkerHandler", () => {
@@ -167,17 +154,7 @@ describe("createWorkerHandler", () => {
     const full = { width: 10000, height: 14000, close: vi.fn() };
     const scaled = { width: 1, height: 1, close: vi.fn() };
     stubScaleCanvas(scaled);
-    const { handle, ctx } = setup({
-      fetch: async () => ({
-        ok: true,
-        status: 200,
-        blob: async () => new Blob([new Uint8Array([
-          0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x36, 0xb0, 0x27, 0x10,
-          0x01, 0x01, 0x11, 0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
-        ])]),
-      }),
-      createImageBitmap: async () => full as unknown as ImageBitmap,
-    });
+    const { handle, ctx } = setupOversized(async () => full as unknown as ImageBitmap);
     handle(request({ boxAspect: 1, maxTex: 16384 }));
     await flush();
     expect(full.close).toHaveBeenCalled();
@@ -193,17 +170,7 @@ describe("createWorkerHandler", () => {
       return full as unknown as ImageBitmap;
     });
     stubScaleCanvas(scaled);
-    const { handle, ctx } = setup({
-      fetch: async () => ({
-        ok: true,
-        status: 200,
-        blob: async () => new Blob([new Uint8Array([
-          0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x36, 0xb0, 0x27, 0x10,
-          0x01, 0x01, 0x11, 0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
-        ])]),
-      }),
-      createImageBitmap: create,
-    });
+    const { handle, ctx } = setupOversized(create);
     handle(request({ boxAspect: 1, maxTex: 16384 }));
     await flush();
     expect(create).toHaveBeenCalledTimes(2);
