@@ -3,7 +3,7 @@ name = "scriptorium"
 version = "0.3.0"
 description = "Scriptorium — Tauri-first app for scanned-page virtual books"
 authors = ["kgforais1"]
-# PolyForm Shield 1.0.0 has no SPDX identifier, so cargo points at the file.
+license = "AGPL-3.0-only"
 license-file = "../LICENSE"
 edition = "2021"
 # `cargo run` selects the app even though the `dev-tools` `ocr_page` target exists.

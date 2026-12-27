@@ -12,6 +12,10 @@ Internal / developer-facing changes that do not belong in the public
   OSI approved (`to_do.md`).
 
 ### Changed
+- The project licence is AGPL-3.0-only. `LICENSE`, the README, `package.json`, and
+  `src-tauri/Cargo.toml` name that licence, and the backlog consideration is removed.
+
+### Changed
 - README and the getting-started guide no longer say the latest release may still be
   v0.2.0, and they no longer tell Windows and Linux readers to build from source until
   0.3.0 ships (`README.md`, `docs/user/getting-started.md`).
