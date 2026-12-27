@@ -1,6 +1,6 @@
 # Plan: Cap decoded scan size, with room for a later 4× zoom
 
-Last reviewed: 2026-12-26
+Last reviewed: 2026-12-27
 Date: 2026-12-26
 Author: Grok (plan author)
 Status: draft
@@ -53,9 +53,9 @@ Given source size `srcW`×`srcH` and allowance `allowW`×`allowH`:
 
 A scan fits inside the allowance box exactly when `paintPage` would not have to shrink it to draw it in that box. The letterboxed draw size and this fit test agree.
 
-Page 1 has no page box yet. Its own aspect becomes the box, so page 1 uses `boxAspect = height / width` from the recorded page size. `decodeRaw` uses that recorded aspect when the caller passes no box aspect.
+Page 1 has no page box yet. Its own aspect becomes the box, so page 1 uses `boxAspect = height / width` from the file's pixel size. `decodeRaw` uses that file aspect when the caller passes no box aspect. The recorded size is not the source of that aspect. The loader does not check the recorded size against the file.
 
-Worked sizes for `ZOOM_ALLOWANCE = 4`. The square rows assume a GPU whose limits do not lower the 2048 texture. The landscape row uses page-box aspect 0.5 and a GPU that does not lower the budget height of 1448. If the constant changes, these rows are recomputed from it.
+Worked sizes for `ZOOM_ALLOWANCE = 4`. The square rows assume a GPU whose limits do not lower the 2048 texture. The landscape row uses page-box aspect 0.5 and a GPU that does not lower the budget height of 1448. The mixed-aspect PDF row uses page-box aspect 0.125 and a GPU that does not lower the budget height of 724. If the constant changes, these rows are recomputed from it.
 
 | Saved scan | Decoded size | Why |
 |---|---|---|
@@ -63,8 +63,9 @@ Worked sizes for `ZOOM_ALLOWANCE = 4`. The square rows assume a GPU whose limits
 | 4960×7016, square box | unchanged | 7016 is under 8192, so the cap leaves the saved size. Those pixels support a zoom of about 3.4× on a 2048 texture. They do not supply a full 4× view. The cap does not throw them away. |
 | 10000×14000, square box | 5851×8192 | Scaled to the allowance. The whole page is still there. The saved file stays 10000×14000. |
 | 12000×8000, box aspect 0.5 | 8688×5792 | The allowance is 11584×5792. The scan is scaled to the tall side of that allowance. |
+| 2000×4000 PDF page, box aspect 0.125 | 1448×2896 | The page meets the PDF import limits. The allowance is 23168×2896, so the cap still scales it to the tall side. |
 
-A PDF page is already at most 4000 pixels on the long edge, so this cap does not shrink PDF pages. The scans this cap is for are large image imports.
+A PDF page is at most 4000 pixels on the long edge and 12,000,000 pixels. That import limit is not the decode allowance. The allowance follows the book page box, which page 1 fixes for the book. A wide page 1 lowers the budget height. A later PDF page can then be taller than the allowance and still shrink. A PDF page whose height already fits a square or portrait allowance stays at its saved size. Large image imports are the usual case for this cap. They are not the only pages it can shrink.
 
 ## Out of scope
 
@@ -78,16 +79,18 @@ A PDF page is already at most 4000 pixels on the long edge, so this cap does not
 
 Add one pure size rule, then use it on every decode path. Ask `createImageBitmap` for that size when the page is larger. If the bitmap that comes back is still larger, draw it down and close the oversized bitmap. Keep the saved file unchanged.
 
-The size rule lives in a new `src/features/reader/engine/decodeSize.ts`, with its own tests. That file exports `ZOOM_ALLOWANCE`. The size function uses that constant, and it accepts another allowance so a test can change the factor without editing the constant. Both `decode.ts` and `workerCore.ts` call it. `ComposeTarget` gains `maxTex`. `PageTextures` copies the host's `maxTex` onto each target, and the engine's texture host supplies `this.maxTex`. `decodePage` uses `target.boxAspect` and `target.maxTex` for the size rule. The worker request gains the page's recorded width and height, which `PageSource` already carries, and `target.maxTex`. `decodeRaw` gains `maxTex`. When `decodeRaw` is called with no box aspect, it uses the page's recorded aspect. After this change, `FlipbookEngine.create` reads `MAX_TEXTURE_SIZE` before it decodes page 1, and passes that value to `decodeRaw`. A caller-supplied decoder receives `maxTex` on the compose target.
+The size rule lives in a new `src/features/reader/engine/decodeSize.ts`, with its own tests. That file exports `ZOOM_ALLOWANCE`. The size function uses that constant, and it accepts another allowance so a test can change the factor without editing the constant. Both `decode.ts` and `workerCore.ts` call it. The size passed to that rule is the file's pixel width and height, read from the image header before any resize. A header read does not allocate the pixels. `ComposeTarget` gains `maxTex`. `PageTextures` copies the host's `maxTex` onto each target, and the engine's texture host supplies `this.maxTex`. `decodePage` uses `target.boxAspect` and `target.maxTex` for the size rule. The worker request gains `target.maxTex`. The worker reads the file header itself. It does not take the resize target from the recorded width and height. `decodeRaw` gains `maxTex`. When `decodeRaw` is called with no box aspect, it uses the file aspect. After this change, `FlipbookEngine.create` reads `MAX_TEXTURE_SIZE` before it decodes page 1, and passes that value to `decodeRaw`. A caller-supplied decoder receives `maxTex` on the compose target.
 
 Resize options, when the rule asks for a smaller bitmap:
 
-- Set `resizeWidth` and `resizeHeight` from one scale, so the aspect stays the recorded aspect.
+- Set `resizeWidth` and `resizeHeight` from one scale of the file size, so the aspect stays the file aspect.
 - Set `resizeQuality` to `"high"`, matching `paintPage`.
-- Do not pass a crop rectangle. The HTML rules scale the whole image. If only one of the two resize fields is set, the other follows the source aspect. This plan sets both from the same scale.
-- Never pass a resize larger than the source.
+- Do not pass a crop rectangle. The HTML rules scale the whole image. If both resize fields are set, the bitmap is scaled to those exact dimensions, and a wrong pair stretches the page. If only one field is set, the other follows the source aspect. This plan sets both only after the target has been computed from the file size.
+- Never pass a resize larger than the file.
 
-`createImageBitmap` resize is available in Safari 15 and later, and the macOS floor is 13.3. A webview can still ignore the options. After decode, if either side of the bitmap is larger than the target, scale it on a canvas at the target size, close the larger bitmap, and keep the smaller one. The same fallback covers a recorded size that disagrees with the file: the target is recomputed from the bitmap's own size.
+`createImageBitmap` resize is available in Safari 15 and later, and the macOS floor is 13.3. A webview can still ignore the options. After decode, if either side of the bitmap is larger than the target, recompute the target from the bitmap's own size and scale with one factor. Close the larger bitmap and keep the smaller one. Do not draw the bitmap into a rectangle of a different aspect.
+
+The recorded size can disagree with the file. The loader checks the byte size and the sha256, and it does not re-read the image dimensions. Sizing the resize from the recorded width and height can stretch the page. If metadata records 10000×10000 for a 10000×14000 file, a square-box request of 8192×8192 returns a stretched bitmap. Neither side is then larger than that target, so a fallback that only checks size does nothing. The decode therefore reads the file header first and sizes the resize from that header. If the header cannot be read, the decode does not pass both resize fields from the recorded size. It decodes without those fields and scales with one factor from the bitmap's own size. That path can allocate the full scan, and Phase 3 still measures the peak.
 
 Page 1 still decodes with `decodeRaw`, because the page box is not known yet. The allowance uses the budget and GPU height from "The allowance", not the current window's `texH`. The current texture height on the compose target is the paint size. It is not the decode allowance.
 
@@ -122,8 +125,8 @@ src/features/reader/engine/decode.test.ts         — resize options, fallback, 
 src/features/reader/engine/workerCore.ts          — cap the worker decode
 src/features/reader/engine/workerCore.test.ts     — worker uses the same cap
 src/features/reader/engine/decodeWorker.ts        — pass resize options through
-src/features/reader/engine/decoderClient.ts       — send recorded page size and maxTex
-src/features/reader/engine/decoderClient.test.ts  — worker request carries size and maxTex
+src/features/reader/engine/decoderClient.ts       — send maxTex on the worker request
+src/features/reader/engine/decoderClient.test.ts  — worker request carries maxTex
 src/features/reader/engine/pageTextures.ts        — compose target carries the host maxTex
 src/features/reader/engine/pageTextures.test.ts   — host and target fixtures include maxTex
 src/features/reader/engine/engine.ts              — read maxTex before page 1, and supply it to the texture host
@@ -136,23 +139,25 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 ### Phase 1: Size rule
 
-- [ ] Add `ZOOM_ALLOWANCE = 4` and a pure function that returns the decode size for a page, given the recorded width and height, the page-box aspect, and `maxTex`.
+- [ ] Add `ZOOM_ALLOWANCE = 4` and a pure function that returns the decode size for a page, given the page width and height, the page-box aspect, and `maxTex`. The decode paths pass the file's pixel size.
 - [ ] Keep `ZOOM_ALLOWANCE` as the only place the allowance factor is written. The size rule and its tests read that constant.
 - [ ] Leave a scan unchanged when it already fits the allowance box. Never return a size larger than the source. Never crop.
 - [ ] Use page 1's own aspect when the book box is not known yet.
 - [ ] Unit-test the table in "The allowance", a letterboxed page whose aspect differs from the box, and a page already smaller than the allowance. Derive the expected allowance from `ZOOM_ALLOWANCE`.
 - [ ] Unit-test a second allowance value and show that the decode size follows it.
 - [ ] Unit-test a landscape box whose budget height is below 2048, and a GPU limit that lowers the allowance further.
+- [ ] Unit-test the mixed-aspect PDF row: page-box aspect 0.125, and a 2000×4000 page that meets the PDF import limits and still scales to the allowance.
 - [ ] Pass `maxTex` into the size rule. Leave the current display height out of the allowance.
 
 ### Phase 2: Both decode paths
 
 - [ ] `decodeRaw` and `decodePage` request the capped size and keep the whole page.
-- [ ] The worker request carries the recorded width and height, and the worker applies the same cap before `paintPage`.
+- [ ] The worker reads the file header and applies the same cap before `paintPage`. The resize target does not come from the recorded width and height.
 - [ ] If the bitmap is still larger than the target, scale it down and close the oversized bitmap.
 - [ ] An abort during decode still closes the bitmap.
 - [ ] Page 1's aspect, used for the book box, stays the saved page's aspect.
 - [ ] Tests cover a page under the cap, a page over the cap, a webview that ignores the resize options, and the abort close.
+- [ ] Tests cover a recorded size that disagrees with the file. The decoded bitmap keeps the file aspect and stays inside the allowance. A 10000×14000 file recorded as 10000×10000 does not decode to a square.
 - [ ] Read `MAX_TEXTURE_SIZE` before the page 1 decode, put `maxTex` on the compose target, and send that `maxTex` on the worker request. Cover the target in `pageTextures.test.ts` and the request in `decoderClient.test.ts`.
 - [ ] Name the ignore-resize test in `decode.test.ts` and `workerCore.test.ts`.
 
@@ -173,6 +178,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 - [ ] `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass.
 - [ ] A page larger than the allowance still shows the whole page, with the same letterbox as today.
+- [ ] A page whose recorded size disagrees with the file still shows the file aspect, with no stretch.
 - [ ] A page at or under the allowance decodes at its saved size.
 - [ ] The text layer still lines up on a capped page. Boxes stay normalized to the recorded page size.
 - [ ] The Phase 3 memory notes are filled in for WKWebView, WebView2, and WebKitGTK.
@@ -189,7 +195,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 |---|---|---|---|
 | Resize options shrink the returned bitmap, and the webview still allocates the full scan | high | high | Phase 3 measures the peak. A remaining spike requires the host decode before this plan is done. |
 | A host decode allocates the full scan and then scales it | med | high | Phase 3 records the process peak. A moved spike does not close the memory item. |
-| A recorded page size disagrees with the file, and both resize fields distort the page | low | med | Recompute the target from the decoded bitmap and scale with one factor. |
+| A recorded page size disagrees with the file, and both resize fields distort the page | low | med | Read the file header and size the resize from that pixel size. If the header cannot be read, decode without both resize fields and scale with one factor from the bitmap's own size. |
 | The cap uses the current window's texture height and throws away pixels a larger window needs | med | med | The allowance uses the budget and GPU height, not the current display height. |
 | The allowance ignores the budget or the GPU and keeps more pixels than 4× the texture | med | med | `texH` comes from `textureHeight` with an unbounded display height. |
 | Eight prefetched decodes overlap, and the peak is several capped bitmaps at once | med | med | The cap bounds each bitmap. Phase 3 records the peak with the normal prefetch, not a single page in isolation. |
