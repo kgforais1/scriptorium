@@ -162,6 +162,56 @@ describe("parseImageHeader", () => {
     cut.set(truncated.subarray(0, truncated.length - 12));
     cut.set([0, 0, 0, 32, 0x65, 0x58, 0x49, 0x66], truncated.length - 12);
     expect(parseImageHeader(cut, false)).toBeNull();
+    expect(parseImageHeader(png(100, 40).subarray(0, 33), false)).toBeNull();
+    expect(parseImageHeader(jpeg(100, 40).subarray(0, 15), false)).toBeNull();
+  });
+
+  it("keeps a known size when a later chunk crosses the byte cap", async () => {
+    const pngBytes = png(100, 40, 1);
+    const idat = new Uint8Array(HEADER_BYTE_CAP);
+    const bigPng = new Uint8Array(pngBytes.length + 12 + idat.length);
+    bigPng.set(pngBytes.subarray(0, pngBytes.length - 12));
+    const idatAt = pngBytes.length - 12;
+    bigPng.set([0, 0, 0, 0, 0x49, 0x44, 0x41, 0x54], idatAt);
+    bigPng[idatAt] = (idat.length >>> 24) & 0xff;
+    bigPng[idatAt + 1] = (idat.length >>> 16) & 0xff;
+    bigPng[idatAt + 2] = (idat.length >>> 8) & 0xff;
+    bigPng[idatAt + 3] = idat.length & 0xff;
+    bigPng.set(idat, idatAt + 8);
+    expect(bigPng.length).toBeGreaterThan(HEADER_BYTE_CAP);
+    expect(await readImageHeader(new Blob([bigPng]))).toEqual({ width: 100, height: 40 });
+
+    const jpegHead = jpeg(100, 40, 1);
+    const bigJpeg = new Uint8Array(HEADER_BYTE_CAP + 64);
+    // Drop the trailing start-of-scan so a later APP segment can cross the cap.
+    bigJpeg.set(jpegHead.subarray(0, jpegHead.length - 10));
+    let pos = jpegHead.length - 10;
+    while (pos + 8 < HEADER_BYTE_CAP) {
+      bigJpeg[pos] = 0xff;
+      bigJpeg[pos + 1] = 0xe2;
+      bigJpeg[pos + 2] = 0x00;
+      bigJpeg[pos + 3] = 0x04;
+      pos += 6;
+    }
+    // The next APP segment starts before the cap and its declared length crosses it.
+    bigJpeg[pos] = 0xff;
+    bigJpeg[pos + 1] = 0xe2;
+    bigJpeg[pos + 2] = 0xff;
+    bigJpeg[pos + 3] = 0xff;
+    expect(await readImageHeader(new Blob([bigJpeg]))).toEqual({ width: 100, height: 40 });
+
+    const webpHead = webpVp8x(50, 40, 1);
+    const bigWebp = new Uint8Array(HEADER_BYTE_CAP + 64);
+    bigWebp.set(webpHead);
+    const chunkAt = webpHead.length;
+    bigWebp.set([0x4a, 0x55, 0x4e, 0x4b], chunkAt);
+    const payload = HEADER_BYTE_CAP;
+    bigWebp[chunkAt + 4] = payload & 0xff;
+    bigWebp[chunkAt + 5] = (payload >> 8) & 0xff;
+    bigWebp[chunkAt + 6] = (payload >> 16) & 0xff;
+    bigWebp[chunkAt + 7] = (payload >> 24) & 0xff;
+    expect(bigWebp.length).toBeGreaterThan(HEADER_BYTE_CAP);
+    expect(await readImageHeader(new Blob([bigWebp]))).toEqual({ width: 50, height: 40 });
   });
 
   it("returns null when the byte cap is hit before orientation is known", async () => {
