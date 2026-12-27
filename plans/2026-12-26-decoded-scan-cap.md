@@ -226,7 +226,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 - [ ] The text layer still lines up on a capped page. Boxes stay normalized to the recorded page size.
 - [ ] The Phase 3 memory notes are filled in for WKWebView, WebView2, and WebKitGTK.
 - [x] `python3 ci/scripts/check_doc_links.py --offline` reports no broken links in the edited docs.
-- [x] `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass on `fc56ccc` (57 files, 853 tests) and on the three documentation commits after it, which change only `plans/2026-12-26-decoded-scan-cap.md`. The last full run is 742ef11.
+- [x] `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass on `fc56ccc` (57 files, 853 tests) and on the three documentation commits after it, which change only `plans/2026-12-26-decoded-scan-cap.md`. The last full run is `fa7a071`.
 
 ## Open questions
 
