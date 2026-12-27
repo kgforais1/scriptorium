@@ -107,6 +107,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Search results placement** — the results dropdown covers the right-hand page once there
   are more than a few hits. It is capped short for now; a docked right panel (like notes),
   a top panel with the book resized, or a user-resizable dropdown are the candidates.
+- **Consider GPL-3 or AGPL-3** — consider GPL-3, or probably better AGPL-3, since those are OSI approved.
 
 ## Icebox
 

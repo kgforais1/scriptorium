@@ -8,6 +8,8 @@ Internal / developer-facing changes that do not belong in the public
 ### Added
 - Draft plan for capping the reader decode while keeping pixels for a later 4× zoom
   (`plans/2026-12-26-decoded-scan-cap.md`).
+- Backlog note to consider GPL-3, or probably better AGPL-3, since those licences are
+  OSI approved (`to_do.md`).
 
 ### Changed
 - README and the getting-started guide no longer say the latest release may still be
