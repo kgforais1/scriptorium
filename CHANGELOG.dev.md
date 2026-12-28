@@ -8,10 +8,13 @@ Internal / developer-facing changes that do not belong in the public
 ### Added
 - Draft plan for capping the reader decode while keeping pixels for a later 4× zoom
   (`plans/2026-12-26-decoded-scan-cap.md`).
-- Backlog note to consider GPL-3, or probably better AGPL-3, since those licences are
-  OSI approved (`to_do.md`).
 
 ### Changed
+- The project licence is AGPL-3.0-only. `LICENSE`, the README, `package.json`, and
+  `src-tauri/Cargo.toml` name that licence, and the backlog consideration is removed.
+- The reader caps a decoded scan to `ZOOM_ALLOWANCE` times the largest page texture the
+  budget and the GPU allow. Saved page files stay unchanged. The peak-memory measurement
+  is still open (`src/features/reader/engine/decodeCap.ts`, `docs/adr/0001-flipbook-engine.md`).
 - README and the getting-started guide no longer say the latest release may still be
   v0.2.0, and they no longer tell Windows and Linux readers to build from source until
   0.3.0 ships (`README.md`, `docs/user/getting-started.md`).

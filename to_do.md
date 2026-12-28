@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-26
+Last reviewed: 2026-12-27
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -11,6 +11,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 - [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
 - [Release and distribution](plans/2026-12-21-release-and-distribution.md) — unsigned 0.3.0 is published; signing, notarization, and the Store remain
+- [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) — decode cap implemented; platform peak-memory measurements remain open
 
 ## Active plans
 
@@ -22,7 +23,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | approved | unsigned 0.3.0 is published; signing, notarization, and the Store remain |
-| [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) | draft | cap the reader decode, and keep pixels for a later 4× zoom |
+| [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) | in-progress | decode cap implemented; peak-memory measurement still open |
 
 ## Unplanned / small
 
@@ -107,8 +108,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Search results placement** — the results dropdown covers the right-hand page once there
   are more than a few hits. It is capped short for now; a docked right panel (like notes),
   a top panel with the book resized, or a user-resizable dropdown are the candidates.
-- **Consider GPL-3 or AGPL-3** — consider GPL-3, or probably better AGPL-3, since those are OSI approved.
-
 ## Icebox
 
 Pointers only — promote via [`prompts/backlog-to-plans.md`](prompts/backlog-to-plans.md) or move to

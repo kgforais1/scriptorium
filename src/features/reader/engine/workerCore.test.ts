@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { jpegBytes, stubScaleCanvas } from "../../../test/decodeTestHelpers";
 import type { Paint2D } from "./compose";
 import { createWorkerHandler, type DecodeRequest, type WorkerDeps, type WorkerReply } from "./workerCore";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 const request = (over: Partial<DecodeRequest> = {}): DecodeRequest => ({
-  type: "decode", id: 1, url: "asset://x/p0.jpg", boxAspect: 1, texH: 1000, paper: [1, 0.5, 0], ...over,
+  type: "decode", id: 1, url: "asset://x/p0.jpg", boxAspect: 1, texH: 1000, maxTex: 16384, paper: [1, 0.5, 0], ...over,
 });
 
 type Posted = { reply: WorkerReply; transfer: Transferable[] };
@@ -25,6 +26,12 @@ function setup(over: Partial<WorkerDeps> = {}) {
   };
   const handle = createWorkerHandler(deps, (reply, transfer) => posted.push({ reply, transfer }));
   return { handle, posted, ctx, scan, out, surface, fetchFn };
+}
+
+/** Worker setup whose fetch returns an oversized JPEG and whose decode uses `create`. */
+function setupOversized(create: WorkerDeps["createImageBitmap"]) {
+  const fetch = async () => ({ ok: true, status: 200, blob: async () => new Blob([jpegBytes(10000, 14000)]) });
+  return setup({ fetch, createImageBitmap: create });
 }
 
 describe("createWorkerHandler", () => {
@@ -141,6 +148,34 @@ describe("createWorkerHandler", () => {
     await flush();
     expect(out.close).toHaveBeenCalledTimes(1);
     expect(posted[posted.length - 1]).toEqual({ type: "error", id: 1, message: "cannot clone", stage: "compose" });
+  });
+
+  it("scales a page when the webview ignores the resize options", async () => {
+    const full = { width: 10000, height: 14000, close: vi.fn() };
+    const scaled = { width: 1, height: 1, close: vi.fn() };
+    stubScaleCanvas(scaled);
+    const { handle, ctx } = setupOversized(async () => full as unknown as ImageBitmap);
+    handle(request({ boxAspect: 1, maxTex: 16384 }));
+    await flush();
+    expect(full.close).toHaveBeenCalled();
+    expect(ctx.drawImage).toHaveBeenCalledWith(scaled, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number));
+    vi.unstubAllGlobals();
+  });
+
+  it("decodes without resize options when the resize request rejects", async () => {
+    const full = { width: 10000, height: 14000, close: vi.fn() };
+    const scaled = { width: 1, height: 1, close: vi.fn() };
+    const create = vi.fn(async (_blob: Blob, options?: ImageBitmapOptions) => {
+      if (options) throw new Error("resize rejected");
+      return full as unknown as ImageBitmap;
+    });
+    stubScaleCanvas(scaled);
+    const { handle, ctx } = setupOversized(create);
+    handle(request({ boxAspect: 1, maxTex: 16384 }));
+    await flush();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(ctx.drawImage).toHaveBeenCalledWith(scaled, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number));
+    vi.unstubAllGlobals();
   });
 
   it("runs requests independently by id", async () => {

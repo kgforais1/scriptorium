@@ -3,10 +3,11 @@
 // and reply with a transferable bitmap that is already composed.
 
 import { paintPage, textureWidth, type Paint2D } from "./compose";
+import { decodeCapped, type BitmapDecode } from "./decodeCap";
 import type { Rgb } from "./scene";
 
 /** Ask the worker to fetch and compose one page. */
-export type DecodeRequest = { type: "decode"; id: number; url: string; boxAspect: number; texH: number; paper: Rgb };
+export type DecodeRequest = { type: "decode"; id: number; url: string; boxAspect: number; texH: number; maxTex: number; paper: Rgb };
 /** Cancel a request. The worker aborts its fetch and sends no reply. */
 export type AbortRequest = { type: "abort"; id: number };
 /** Everything the client sends. */
@@ -34,7 +35,7 @@ export type Surface = { ctx: Paint2D; finish(): ImageBitmap };
 /** What the worker needs from its environment. Tests pass fakes. */
 export interface WorkerDeps {
   fetch(url: string, init: { signal: AbortSignal }): Promise<{ ok: boolean; status: number; blob(): Promise<Blob> }>;
-  createImageBitmap(blob: Blob): Promise<ImageBitmap>;
+  createImageBitmap: BitmapDecode;
   /** A surface, or null where OffscreenCanvas with a 2D context is missing. */
   surface(w: number, h: number): Surface | null;
 }
@@ -49,7 +50,7 @@ async function compose(req: DecodeRequest, deps: WorkerDeps, signal: AbortSignal
   const blob = await res.blob();
   // A request cancelled while the body downloaded needs no decode.
   signal.throwIfAborted();
-  const scan = await deps.createImageBitmap(blob);
+  const scan = await decodeCapped(blob, { maxTex: req.maxTex, boxAspect: req.boxAspect }, signal, deps.createImageBitmap);
   try {
     signal.throwIfAborted();
     const w = textureWidth(req.texH, req.boxAspect);

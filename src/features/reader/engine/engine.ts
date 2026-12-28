@@ -133,7 +133,8 @@ export class FlipbookEngine implements FlipbookController {
     if (!gl) throw new Error(NO_WEBGL2);
     if (!opts.pages.length) throw new Error("no pages to show");
     const sig = signal ?? new AbortController().signal;
-    const first = await decodeRaw(opts.pages[0], sig);
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    const first = await decodeRaw(opts.pages[0], sig, { maxTex });
     if (sig.aborted) {
       first.bitmap.close();
       sig.throwIfAborted();
@@ -337,6 +338,7 @@ export class FlipbookEngine implements FlipbookController {
     return {
       boxAspect,
       texHeight: () => this.texHeight(boxAspect),
+      maxTex: this.maxTex,
       sourceOf: (slot: number) => {
         const p = pageOfSlot(slot, this.opts.pages.length);
         return p === null ? null : this.opts.pages[p];

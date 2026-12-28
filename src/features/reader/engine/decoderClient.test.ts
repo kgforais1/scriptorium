@@ -4,7 +4,7 @@ import { browserDecoderEnv, createPageDecoder, workerSupported, type DecoderEnv,
 import type { WorkerReply, WorkerRequest } from "./workerCore";
 
 const src: PageSource = { url: "asset://x/p0.jpg", width: 100, height: 140 };
-const target: ComposeTarget = { boxAspect: 1.4, texH: 512, paper: [1, 1, 1] };
+const target: ComposeTarget = { boxAspect: 1.4, texH: 512, maxTex: 16384, paper: [1, 1, 1] };
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 class FakeWorker implements WorkerLike {
@@ -142,7 +142,7 @@ describe("worker decoding", () => {
   it("sends the page and the compose target, and resolves with a composed page", async () => {
     const result = handle.decode(src, target, new AbortController().signal);
     await flush();
-    expect(w.sent).toEqual([{ type: "decode", id: 1, url: src.url, boxAspect: 1.4, texH: 512, paper: [1, 1, 1] }]);
+    expect(w.sent).toEqual([{ type: "decode", id: 1, url: src.url, boxAspect: 1.4, texH: 512, maxTex: 16384, paper: [1, 1, 1] }]);
     const bitmap = { close: vi.fn() } as unknown as ImageBitmap;
     w.reply({ type: "page", id: 1, bitmap, width: 366, height: 512 });
     expect(await result).toEqual({ bitmap, width: 366, height: 512, composed: true });

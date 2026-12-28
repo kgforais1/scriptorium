@@ -12,7 +12,7 @@ const scope = self as unknown as Scope;
 const handle = createWorkerHandler(
   {
     fetch: (url, init) => fetch(url, init),
-    createImageBitmap: (blob) => createImageBitmap(blob),
+    createImageBitmap: (blob, options) => createImageBitmap(blob, options),
     surface: (w, h) => {
       if (typeof OffscreenCanvas === "undefined") return null;
       const canvas = new OffscreenCanvas(w, h);

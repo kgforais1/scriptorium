@@ -10,13 +10,13 @@
 <p align="center">
 
 [![CI](https://github.com/kgforais1/scriptorium/actions/workflows/ci.yml/badge.svg)](https://github.com/kgforais1/scriptorium/actions/workflows/ci.yml)
-[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-b8873f)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-b8873f)](LICENSE)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=kgforais1_scriptorium&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=kgforais1_scriptorium)
 
 </p>
 <!-- markdownlint-enable MD033 MD041 -->
 
-Last reviewed: 2026-12-26
+Last reviewed: 2026-12-27
 
 Scriptorium turns a folder of scanned pages into a book you can read like the real thing. Pages
 curl as you turn them, the scans stay exactly as they were captured, and the app remembers
@@ -78,10 +78,9 @@ privately, as described in [`SECURITY.md`](SECURITY.md).
 
 ## Licence
 
-Scriptorium is source-available under the [PolyForm Shield License 1.0.0](LICENSE). Anyone,
-companies included, may use, change, and share it for free. Nobody may use it to offer a
-product that competes with it, or with any product the licensor or its affiliates provide
-using it.
+Scriptorium is free software under the [GNU Affero General Public License v3.0](LICENSE)
+(`AGPL-3.0-only`). You may use, change, and share it. If you distribute it, or run a modified
+version as a network service, you must offer the corresponding source under the same licence.
 
 Third-party code keeps its own licences. The bundled C libraries are listed in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), and the Rust and npm dependencies in

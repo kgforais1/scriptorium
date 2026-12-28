@@ -1,6 +1,6 @@
 # Plans
 
-Last reviewed: 2026-12-26
+Last reviewed: 2026-12-27
 
 Implementation plans for plan-driven / multi-agent work. Policy:
 [`policies/plans-and-todos.md`](../policies/plans-and-todos.md). Template:
@@ -27,7 +27,7 @@ Do **not** delete archived plans. Move them; do not rewrite history in place.
 | [`2026-11-07-m15-pdf-import.md`](2026-11-07-m15-pdf-import.md) | M1.5 PDF import (in progress) |
 | [`2026-11-07-m2a-ocr-pipeline.md`](2026-11-07-m2a-ocr-pipeline.md) | M2a OCR engine and pipeline (in progress; Phase 4 done, follow-ups remain) |
 | [`2026-12-21-release-and-distribution.md`](2026-12-21-release-and-distribution.md) | Release and distribution: unsigned 0.3.0 is published; notarized Apple silicon macOS build, Windows Store package, and signing remain |
-| [`2026-12-26-decoded-scan-cap.md`](2026-12-26-decoded-scan-cap.md) | Draft: cap the reader decode, and keep pixels for a later 4× zoom |
+| [`2026-12-26-decoded-scan-cap.md`](2026-12-26-decoded-scan-cap.md) | In progress: decode cap implemented; peak-memory measurement still open |
 
 Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/completed/2026-08-23-m0-tauri-foundation.md),
 [`archive/completed/2026-08-23-m1-scan-viewer.md`](archive/completed/2026-08-23-m1-scan-viewer.md),

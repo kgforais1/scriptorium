@@ -57,6 +57,7 @@ function setup(opts: { capacity?: number; decode?: PageDecoder; pinned?: number[
   const n = opts.sources ?? 20;
   const host = {
     boxAspect: BOX,
+    maxTex: 16384,
     texHeight: () => size.texH,
     sourceOf: (slot: number): PageSource | null => (slot >= 1 && slot <= n ? { url: `p${slot - 1}`, width: 100, height: 140 } : null),
     pinned: () => pinned,
@@ -214,7 +215,7 @@ describe("PageTextures", () => {
       tex.load(4);
       tex.setPaper(PAPER_B);
       expect(signals[0].aborted).toBe(true);
-      const stale = composed({ boxAspect: BOX, texH: 1024, paper: PAPER_A });
+      const stale = composed({ boxAspect: BOX, maxTex: 16384, texH: 1024, paper: PAPER_A });
       resolvers[0](stale);
       await flush();
       expect(stale.bitmap.close).toHaveBeenCalled();
@@ -257,7 +258,7 @@ describe("PageTextures", () => {
       const { tex, decodeSpy, size } = setup();
       size.texH = 777;
       tex.load(2);
-      expect(decodeSpy.mock.calls[0][1]).toEqual({ boxAspect: BOX, texH: 777, paper: PAPER_A });
+      expect(decodeSpy.mock.calls[0][1]).toEqual({ boxAspect: BOX, texH: 777, maxTex: 16384, paper: PAPER_A });
     });
 
     it("keeps uploaded textures at their size and uses the new size for new uploads", async () => {
@@ -275,7 +276,7 @@ describe("PageTextures", () => {
     it("uploads a composed page as it came and passes the current height for a raw scan", () => {
       const { tex, size } = setup();
       size.texH = 640;
-      tex.upload(1, composed({ boxAspect: BOX, texH: 300, paper: PAPER_A }));
+      tex.upload(1, composed({ boxAspect: BOX, maxTex: 16384, texH: 300, paper: PAPER_A }));
       tex.upload(2, page());
       expect(tex.get(1)).toMatchObject({ composed: true, texH: 300 });
       expect(tex.get(2)).toMatchObject({ composed: false, texH: 640, paper: PAPER_A });
@@ -444,7 +445,7 @@ describe("PageTextures", () => {
       await loadTiny(t, [1]);
       t.size.texH = 800;
       t.tex.refresh();
-      expect(t.decodeSpy.mock.calls[1][1]).toEqual({ boxAspect: BOX, texH: 800, paper: PAPER_A });
+      expect(t.decodeSpy.mock.calls[1][1]).toEqual({ boxAspect: BOX, texH: 800, maxTex: 16384, paper: PAPER_A });
     });
 
     it("leaves textures alone for a small resize or a smaller target", async () => {
@@ -527,7 +528,7 @@ describe("PageTextures", () => {
       t.size.texH = 800;
       t.tex.refresh();
       slow = false;
-      t.tex.upload(2, composed({ boxAspect: BOX, texH: 800, paper: PAPER_A }));
+      t.tex.upload(2, composed({ boxAspect: BOX, maxTex: 16384, texH: 800, paper: PAPER_A }));
       expect(t.tex.has(1)).toBe(false);
       finish();
       await flush();
@@ -652,7 +653,7 @@ describe("PageTextures", () => {
       fb.backend.paper = () => {
         throw new Error("texture upload failed: GL error 0x505");
       };
-      const host = { boxAspect: BOX, texHeight: () => 512, sourceOf: () => null, pinned: () => [], onLoad: vi.fn(), onError: vi.fn() };
+      const host = { boxAspect: BOX, maxTex: 16384, texHeight: () => 512, sourceOf: () => null, pinned: () => [], onLoad: vi.fn(), onError: vi.fn() };
       expect(() => new PageTextures(fb.backend, async () => page(), host, PAPER_A)).toThrow(/GL error/);
     });
   });
@@ -697,7 +698,7 @@ describe("PageTextures", () => {
       tex.load(2);
       tex.suspend();
       expect(signal.aborted).toBe(true);
-      const late = composed({ boxAspect: BOX, texH: 512, paper: PAPER_A });
+      const late = composed({ boxAspect: BOX, maxTex: 16384, texH: 512, paper: PAPER_A });
       finish(late);
       await flush();
       expect(late.bitmap.close).toHaveBeenCalled();
