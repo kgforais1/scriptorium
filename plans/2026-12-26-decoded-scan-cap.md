@@ -1,6 +1,6 @@
 # Plan: Cap decoded scan size, with room for a later 4× zoom
 
-Last reviewed: 2026-12-27
+Last reviewed: 2026-12-28
 Date: 2026-12-26
 Author: Grok (plan author)
 Status: in-progress
@@ -143,6 +143,14 @@ Phase 3 records that measurement. The memory goal is met only when the peak allo
 
 A host decode that allocates the full scan and then scales it moves the spike from the webview to the host. That does not meet the memory goal. The OCR input step already decodes a large JPEG at a reduced DCT scale. A host decode for this plan has to bound the allocation for JPEG, PNG, and WebP. Phase 3 records the process peak, and it records whether each of those formats was decoded at the capped size. If a format cannot avoid the full allocation, that limit is written in this plan. The Phase 3 memory item stays open for that format, and the plan stays active and is not marked complete or archived. The plan is marked complete, and then archived, only when the memory goal is met for JPEG, PNG, and WebP. The Active plans row in `to_do.md` is this plan's row. It is removed when the plan leaves the active set: archived, abandoned, or deferred. The fallback is part of this plan only when the measurement shows the spike remains. It is not built on a guess. The host command is designed after that measurement, not before it.
 
+### Phase 3 measurement method (2026-12-28)
+
+The measurement harness and generated fixtures stay in gitignored `tmp/phase3-measure/`; only the method and results are committed in this plan. The harness builds the production frontend at the capped branch and at the pre-cap baseline `167e454`, serves each build with its fixture pages from a local static server, and loads the reader in a standalone webview with the same Tauri stub `scripts/reader-shots.mjs` uses (`last_book`, `save_progress`, `close_book`, `convertFileSrc`, and event stubs). The real reader engine, worker decoder, `decodeCap`, and prefetch path therefore run in the webview, while the memory measurement isolates the webview process from the host process.
+
+Fixtures keep the page aspect at 1.4. For each of JPEG, PNG, and WebP: one 10000×14000 oversized scan (full RGBA about 560 MB; allowance target 5851×8192) and one 4960×7016 under-allowance scan; a raw 10000×14000 JPEG with EXIF orientation 6 that bypasses ingest's orientation rewrite; and a 12-page book of the oversized format for prefetch. The isolated case opens a 1-page book. The prefetch case opens at spread 2 (or opens spread 0 and turns twice) so normal prefetch requests up to eight pages. Record the page-box aspect, GPU `maxTex`, decode target, and the peak physical footprint of the webview process after loads settle (`Physical footprint (peak)` from `vmmap -summary` on macOS). Each case runs in capped and full-decode builds in a fresh webview process.
+
+For WebKitGTK, run the same served frontend and fixtures in a WebKitGTK webview inside a Linux Docker container (Ubuntu 24.04, Xvfb, Mesa llvmpipe) and record the WebKit web process peak from `/proc` (VmHWM or an equivalent peak read), labelled as a container/software-GL measurement. WebView2 requires a Windows host, which this machine does not have; its items remain open and the plan stays active. If the measured capped peak is not below the full-decode peak for a format, record the result here and leave the host-decode decision open rather than adding the host decode on a guess.
+
 ### Alternatives considered
 
 | Option | Why not chosen |
@@ -174,7 +182,7 @@ src/features/reader/engine/engine.ts              — read maxTex before page 1,
 docs/adr/0001-flipbook-engine.md                  — decoding note states the cap and the 4× allowance
 ```
 
-A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before.
+A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before. The Phase 3 measurement itself adds no production files; its scratch harness and fixtures live under `tmp/phase3-measure/`, and the results and method are committed in this plan.
 
 ## Phases & checklist
 
