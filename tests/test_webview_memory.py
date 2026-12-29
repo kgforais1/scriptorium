@@ -185,6 +185,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(args.repeats, 1)
         prepared = parser.parse_args(["prepare"])
         self.assertEqual(prepared.baseline_ref, "167e454")
+        self.assertEqual(prepared.out, str(wm.DEFAULT_OUT))
+        cases = (
+            (["--out", "top", "prepare"], "top"),
+            (["prepare", "--out", "sub"], "sub"),
+            (["--out", "top", "wkwebview"], "top"),
+            (["wkwebview", "--out", "sub"], "sub"),
+            (["webkitgtk", "--out", "sub"], "sub"),
+        )
+        for argv, expected in cases:
+            self.assertEqual(parser.parse_args(argv).out, expected)
 
     def test_generate_fixtures_requires_magick(self) -> None:
         with mock.patch.object(wm.shutil, "which", return_value=None):
