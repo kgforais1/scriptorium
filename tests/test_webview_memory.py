@@ -67,6 +67,21 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(wm.expected_for("exif-jpg", manifest), ("page 1 of 1", 1, False, 0))
         self.assertEqual(len(wm.case_names()), 16)
         self.assertNotIn("lastReadPage", manifest["prefetch-jpg"])
+        self.assertEqual(
+            wm.expected_worker_urls("worker-over-png", manifest),
+            {"/fixtures/worker-over-png/p1.png"},
+        )
+        self.assertEqual(
+            wm.expected_worker_urls("prefetch-webp", manifest),
+            {f"/fixtures/prefetch-webp/p{i:02d}.webp" for i in range(1, 8)},
+        )
+        self.assertEqual(wm.expected_worker_urls("main-over-jpg", manifest), set())
+        self.assertEqual(wm.expected_worker_urls("exif-jpg", manifest), set())
+        for case in wm.case_names():
+            self.assertEqual(
+                len(wm.expected_worker_urls(case, manifest)),
+                wm.expected_for(case, manifest)[3],
+            )
 
     def test_render_stub_embeds_config(self) -> None:
         stub = wm.render_stub("worker-over-jpg")
@@ -355,8 +370,63 @@ def _valid_worker_result() -> dict[str, object]:
     }
 
 
+def _valid_prefetch_result() -> dict[str, object]:
+    worker_pages = [f"p{i:02d}.jpg" for i in range(1, 8)]
+    return {
+        "runId": "prefetch-jpg-capped-r1",
+        "case": "prefetch-jpg",
+        "build": "capped",
+        "repeat": 1,
+        "expected": {
+            "indicator": "pages 4–5 of 12",
+            "loaded": 8,
+            "requireWorker": True,
+            "workerPages": 7,
+        },
+        "js": {
+            "indicator": "pages 4–5 of 12",
+            "ready": "true",
+            "turning": "false",
+            "loads": [["/fixtures/prefetch-jpg/p00.jpg", "main"]]
+            + [[f"/fixtures/prefetch-jpg/{page}", "worker"] for page in worker_pages],
+            "workers": [
+                {
+                    "requests": [
+                        {
+                            "msg": {
+                                "type": "decode",
+                                "id": index,
+                                "url": f"/fixtures/prefetch-jpg/{page}",
+                            }
+                        }
+                        for index, page in enumerate(worker_pages, start=1)
+                    ],
+                    "replies": [{"type": "ready", "ok": True}]
+                    + [{"type": "page", "id": index} for index in range(1, len(worker_pages) + 1)],
+                    "errors": [],
+                    "events": [],
+                }
+            ],
+            "jsErrors": [],
+        },
+        "server": {
+            "fixtureRequests": [
+                {"path": f"/fixtures/prefetch-jpg/p{i:02d}.jpg", "sha_ok": True} for i in range(8)
+            ],
+            "mismatches": [],
+        },
+        "measure": {"webContent": [{"pid": 1, "lifetimeMax": 1024**3}]},
+    }
+
+
 def _mutated_result(mutator) -> dict[str, object]:
     result = _valid_worker_result()
+    mutator(result)
+    return result
+
+
+def _mutated_prefetch_result(mutator) -> dict[str, object]:
+    result = _valid_prefetch_result()
     mutator(result)
     return result
 
@@ -364,6 +434,7 @@ def _mutated_result(mutator) -> dict[str, object]:
 class ValidationTests(unittest.TestCase):
     def test_valid_result_has_no_errors(self) -> None:
         self.assertEqual(wm.validate_result(_valid_worker_result()), [])
+        self.assertEqual(wm.validate_result(_valid_prefetch_result()), [])
 
     def test_timeout_and_snapshot_failures_are_invalid(self) -> None:
         for field in ("timeout", "snapshot_error", "webprocess_exited", "navigation_error"):
@@ -388,13 +459,24 @@ class ValidationTests(unittest.TestCase):
             lambda item: item["js"]["workers"][0]["replies"].append({"type": "error"})
         )
         self.assertIn("worker errors", wm.validate_result(error_reply))
-        duplicate = _mutated_result(
-            lambda item: (
-                item["expected"].__setitem__("workerPages", 2),
-                item["js"]["workers"][0]["replies"].append({"type": "page", "id": 1}),
+        duplicate = _mutated_prefetch_result(
+            lambda item: item["js"]["workers"][0].__setitem__(
+                "replies",
+                [{"type": "ready", "ok": True}]
+                + [{"type": "page", "id": index} for index in (1, 2, 3, 4, 5, 6, 6)],
             )
         )
         self.assertIn("missing worker page replies", wm.validate_result(duplicate))
+        wrong_url = _mutated_result(
+            lambda item: item["js"]["workers"][0]["requests"][0]["msg"].__setitem__(
+                "url", "/fixtures/worker-over-jpg/p0.jpg"
+            )
+        )
+        wrong_errors = wm.validate_result(wrong_url)
+        self.assertIn("missing worker page replies", wrong_errors)
+        self.assertIn("unexpected worker page replies", wrong_errors)
+        zero_expected = _mutated_result(lambda item: item.__setitem__("case", "exif-jpg"))
+        self.assertIn("unexpected worker page replies", wm.validate_result(zero_expected))
         unmatched = _mutated_result(
             lambda item: item["js"]["workers"][0]["replies"].append({"type": "page", "id": 9})
         )

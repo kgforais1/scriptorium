@@ -110,6 +110,21 @@ def expected_for(
     return indicator, 1, False, 0
 
 
+def expected_worker_urls(case: str, manifest: dict[str, dict[str, Any]] | None = None) -> set[str]:
+    """Return the exact fixture URLs the worker must decode for a case."""
+    books = manifest if manifest is not None else build_manifest()
+    cfg = books.get(case)
+    if cfg is None:
+        return set()
+    if cfg["mode"] == "worker":
+        targets = cfg["pages"][1:2]
+    elif cfg["mode"] == "prefetch":
+        targets = cfg["pages"][1:8]
+    else:
+        targets = []
+    return {f"/fixtures/{case}/{target['file']}" for target in targets}
+
+
 def _worker_decode_urls(worker: dict[str, Any]) -> dict[object, str]:
     urls: dict[object, str] = {}
     for request in worker.get("requests", []):
@@ -182,11 +197,14 @@ def _snapshot_errors(js: dict[str, Any], expected: dict[str, Any]) -> list[str]:
     return errors
 
 
-def _worker_errors(js: dict[str, Any], expected: dict[str, Any]) -> list[str]:
+def _worker_errors(js: dict[str, Any], expected: dict[str, Any], case: object) -> list[str]:
     page_urls, unmatched, worker_errors, worker_ready, main_loads = _worker_stats(js)
+    expected_urls = expected_worker_urls(str(case or ""))
     errors: list[str] = []
-    if len(page_urls) < int(expected.get("workerPages", 0)):
+    if expected_urls - page_urls:
         errors.append("missing worker page replies")
+    if page_urls - expected_urls:
+        errors.append("unexpected worker page replies")
     if unmatched:
         errors.append("unmatched worker page reply")
     if worker_errors:
@@ -245,7 +263,7 @@ def validate_result(result: dict[str, Any]) -> list[str]:
         return ["missing JS snapshot"]
     expected = result.get("expected") or {}
     errors = _snapshot_errors(js, expected)
-    errors.extend(_worker_errors(js, expected))
+    errors.extend(_worker_errors(js, expected, result.get("case")))
     errors.extend(_server_errors(result.get("server") or {}, expected))
     errors.extend(_measurement_errors(result.get("measure") or {}))
     return errors
