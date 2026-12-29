@@ -346,6 +346,24 @@ class GtkHarnessTests(unittest.TestCase):
             fractional = gtk_harness.Harness(self._args(result, timeout="0.5"), None, None, None)
             self.assertEqual(fractional.timeout_ms(), 500)
 
+    def test_timeout_outcome_survives_publication_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = Path(tmp) / "out.json"
+            harness = gtk_harness.Harness(self._args(result), None, None, None)
+            harness.last_status = '{"ready": "true"}'
+            with mock.patch.object(gtk_harness.os, "replace", side_effect=OSError("disk full")):
+                self.assertFalse(harness.on_timeout())
+            self.assertFalse(harness.wrote)
+            self.assertIsNotNone(harness.timeout_payload)
+            self.assertEqual(list(Path(tmp).glob(".out.json.*.tmp")), [])
+            harness.write_result('{"clean": true}')
+            self.assertFalse(result.exists())
+            self.assertTrue(harness.on_timeout())
+            self.assertTrue(harness.wrote)
+            data = json.loads(result.read_text())
+            self.assertTrue(data["timeout"])
+            self.assertEqual(data["status"], {"ready": "true"})
+
     def test_handle_status_waits_for_quiet_and_finishes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             harness = gtk_harness.Harness(self._args(Path(tmp) / "out.json"), None, None, None)

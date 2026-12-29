@@ -33,6 +33,7 @@ class Harness:
         self.quiet_s = float(args[9]) / 1000.0
         self.expected_worker_pages = int(args[10])
         self.wrote = False
+        self.timeout_payload: str | None = None
         self.polling = False
         self.last_activity: object = None
         self.stable_since: float | None = None
@@ -78,10 +79,10 @@ class Harness:
         self.start()
         self.gtk.main()
 
-    def write_result(self, text: str) -> None:
-        """Write the result atomically and mark complete only after success."""
+    def _publish(self, text: str) -> bool:
+        """Publish one result atomically; return True once the result is written."""
         if self.wrote:
-            return
+            return True
         target = Path(self.result_path)
         temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
         try:
@@ -90,19 +91,32 @@ class Harness:
         except OSError as exc:
             print("RESULT_WRITE_ERROR", exc, flush=True)
             temp.unlink(missing_ok=True)
-            return
+            return False
         self.wrote = True
+        return True
+
+    def write_result(self, text: str) -> None:
+        """Write a snapshot result unless a timeout has already been latched."""
+        if self.wrote or self.timeout_payload is not None:
+            return
+        self._publish(text)
 
     def poll(self) -> bool:
         """Ask the page for its status; returns True so GLib repeats."""
         if self.wrote:
             return False
+        if self.timeout_payload is not None:
+            self._publish(self.timeout_payload)
+            return not self.wrote
         if self.polling:
             return True
 
         def status_cb(wv: Any, result: Any, _data: object) -> None:
             self.polling = False
             if self.wrote:
+                return
+            if self.timeout_payload is not None:
+                self._publish(self.timeout_payload)
                 return
             try:
                 text = wv.evaluate_javascript_finish(result).to_string()
@@ -127,6 +141,8 @@ class Harness:
 
     def handle_status(self, webview: Any, text: str) -> None:
         """Check one status snapshot against the settle conditions."""
+        if self.wrote or self.timeout_payload is not None:
+            return
         try:
             obj = json.loads(text)
         except json.JSONDecodeError:
@@ -153,10 +169,12 @@ class Harness:
 
     def finish(self, webview: Any) -> None:
         """Evaluate and write the settled page snapshot."""
-        if self.wrote:
+        if self.wrote or self.timeout_payload is not None:
             return
 
         def snap_cb(wv: Any, result: Any, _data: object) -> None:
+            if self.wrote or self.timeout_payload is not None:
+                return
             try:
                 text = wv.evaluate_javascript_finish(result).to_string()
             except Exception:
@@ -179,14 +197,16 @@ class Harness:
         )
 
     def on_timeout(self) -> bool:
-        """Record a timeout with the last status and stop the timer."""
+        """Latch a timeout outcome with the last status and publish it."""
         if self.wrote:
             return False
-        try:
-            status: object = json.loads(self.last_status) if self.last_status else None
-        except json.JSONDecodeError:
-            status = self.last_status
-        self.write_result(json.dumps({"timeout": True, "status": status}))
+        if self.timeout_payload is None:
+            try:
+                status: object = json.loads(self.last_status) if self.last_status else None
+            except json.JSONDecodeError:
+                status = self.last_status
+            self.timeout_payload = json.dumps({"timeout": True, "status": status})
+        self._publish(self.timeout_payload)
         print("PHASE3_TIMEOUT", flush=True)
         return self.wrote
 

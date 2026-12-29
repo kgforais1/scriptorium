@@ -26,6 +26,7 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let quietMs: Double
     let timeout: Double
     var wrote = false
+    var timeoutPayload: String?
     var polling = false
     var lastActivity: Int?
     var stableSince: Date?
@@ -80,20 +81,30 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
             guard let self = self, !self.wrote else { return }
-            let status = self.lastStatus.isEmpty ? "null" : self.lastStatus
-            self.writeResult("{\"timeout\":true,\"status\":\(status)}")
+            if self.timeoutPayload == nil {
+                let status = self.lastStatus.isEmpty ? "null" : self.lastStatus
+                self.timeoutPayload = "{\"timeout\":true,\"status\":\(status)}"
+            }
+            if let payload = self.timeoutPayload {
+                _ = self.publish(payload)
+            }
             print("PHASE3_TIMEOUT")
             fflush(stdout)
         }
     }
 
     func poll() {
-        if wrote || polling { return }
+        if wrote { return }
+        if let payload = timeoutPayload {
+            _ = publish(payload)
+            return
+        }
+        if polling { return }
         polling = true
         webView.evaluateJavaScript("window.__phase3Status ? window.__phase3Status() : ''") { [weak self] value, _ in
             guard let self = self else { return }
             self.polling = false
-            if self.wrote { return }
+            if self.wrote || self.timeoutPayload != nil { return }
             guard let text = value as? String, !text.isEmpty,
                   let data = text.data(using: .utf8),
                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -129,13 +140,15 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     func finish() {
-        if wrote { return }
+        if wrote || timeoutPayload != nil { return }
         webView.evaluateJavaScript("window.__phase3Snapshot ? window.__phase3Snapshot() : ''") { [weak self] value, error in
-            guard let self = self, !self.wrote else { return }
+            guard let self = self, !self.wrote, self.timeoutPayload == nil else { return }
             if let text = value as? String, !text.isEmpty {
                 self.writeResult(text)
-                print("PHASE3_DONE")
-                fflush(stdout)
+                if self.wrote {
+                    print("PHASE3_DONE")
+                    fflush(stdout)
+                }
             } else {
                 let msg = error.map { String(describing: $0) } ?? "empty snapshot"
                 self.writeResult(errorJSON("snapshot_error", msg))
@@ -145,15 +158,24 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
-    func writeResult(_ text: String) {
-        if wrote { return }
+    @discardableResult
+    func publish(_ text: String) -> Bool {
+        if wrote { return true }
         do {
             try text.write(toFile: resultPath, atomically: true, encoding: .utf8)
             wrote = true
+            fflush(stdout)
+            return true
         } catch {
             fputs("write failed: \(error)\n", stderr)
+            fflush(stdout)
+            return false
         }
-        fflush(stdout)
+    }
+
+    func writeResult(_ text: String) {
+        if wrote || timeoutPayload != nil { return }
+        _ = publish(text)
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
