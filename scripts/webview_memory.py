@@ -152,6 +152,8 @@ def _snapshot_errors(js: dict[str, Any], expected: dict[str, Any]) -> list[str]:
         errors.append("incomplete fixture page loads")
     if js.get("jsErrors"):
         errors.append("page JS errors")
+    if js.get("consoleErrors"):
+        errors.append("page console errors")
     return errors
 
 
@@ -182,6 +184,32 @@ def _server_errors(server: dict[str, Any], expected: dict[str, Any]) -> list[str
     return errors
 
 
+def _webkitgtk_measure_errors(processes: list[dict[str, Any]]) -> list[str]:
+    if not processes:
+        return ["no WebKitWebProcess VmHWM measurement"]
+    for process in processes:
+        hwm = str(process.get("VmHWM", ""))
+        if hwm.endswith("kB") and hwm.split()[0].isdigit() and int(hwm.split()[0]) > 0:
+            return []
+    return ["no usable VmHWM measurement"]
+
+
+def _wkwebview_measure_errors(web: list[dict[str, Any]]) -> list[str]:
+    if not web:
+        return ["no WebContent peak measurement"]
+    for process in web:
+        peak = process.get("lifetimeMax")
+        if isinstance(peak, int) and peak > 0:
+            return []
+    return ["no usable WebContent peak measurement"]
+
+
+def _measurement_errors(measure: dict[str, Any]) -> list[str]:
+    if "webKitWebProcess" in measure:
+        return _webkitgtk_measure_errors(measure.get("webKitWebProcess") or [])
+    return _wkwebview_measure_errors(measure.get("webContent") or [])
+
+
 def validate_result(result: dict[str, Any]) -> list[str]:
     """Return validation errors for one measurement run; empty means usable."""
     js = result.get("js")
@@ -191,6 +219,7 @@ def validate_result(result: dict[str, Any]) -> list[str]:
     errors = _snapshot_errors(js, expected)
     errors.extend(_worker_errors(js, expected))
     errors.extend(_server_errors(result.get("server") or {}, expected))
+    errors.extend(_measurement_errors(result.get("measure") or {}))
     return errors
 
 

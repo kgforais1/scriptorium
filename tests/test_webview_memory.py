@@ -290,6 +290,7 @@ def _valid_worker_result() -> dict[str, object]:
             ],
             "mismatches": [],
         },
+        "measure": {"webContent": [{"pid": 1, "lifetimeMax": 1024**3}]},
     }
 
 
@@ -330,6 +331,10 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("worker fallback to main-thread decode", wm.validate_result(fallback))
         js_error = _mutated_result(lambda item: item["js"].__setitem__("jsErrors", ["boom"]))
         self.assertIn("page JS errors", wm.validate_result(js_error))
+        console_error = _mutated_result(
+            lambda item: item["js"].__setitem__("consoleErrors", ["AUTO_TURN_ERROR"])
+        )
+        self.assertIn("page console errors", wm.validate_result(console_error))
         wrong_indicator = _mutated_result(
             lambda item: item["js"].__setitem__("indicator", "page 2 of 2")
         )
@@ -344,6 +349,37 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("fixture sha mismatch", wm.validate_result(bad_sha))
         missing = _mutated_result(lambda item: item["server"].__setitem__("fixtureRequests", []))
         self.assertIn("missing fixture requests", wm.validate_result(missing))
+
+    def test_measurement_must_have_a_usable_peak(self) -> None:
+        no_web = _mutated_result(lambda item: item["measure"].__setitem__("webContent", []))
+        self.assertEqual(wm.validate_result(no_web), ["no WebContent peak measurement"])
+        no_peak = _mutated_result(
+            lambda item: item["measure"]["webContent"][0].__setitem__("lifetimeMax", 0)
+        )
+        self.assertEqual(wm.validate_result(no_peak), ["no usable WebContent peak measurement"])
+        gtk_empty = _mutated_result(
+            lambda item: item.__setitem__(
+                "measure", {"metric": "VmHWM (peak RSS)", "webKitWebProcess": []}
+            )
+        )
+        self.assertEqual(wm.validate_result(gtk_empty), ["no WebKitWebProcess VmHWM measurement"])
+        gtk_bad_hwm = _mutated_result(
+            lambda item: item.__setitem__(
+                "measure",
+                {"metric": "VmHWM (peak RSS)", "webKitWebProcess": [{"Name": "WebKitWebProces"}]},
+            )
+        )
+        self.assertEqual(wm.validate_result(gtk_bad_hwm), ["no usable VmHWM measurement"])
+        gtk_ok = _mutated_result(
+            lambda item: item.__setitem__(
+                "measure",
+                {
+                    "metric": "VmHWM (peak RSS)",
+                    "webKitWebProcess": [{"Name": "WebKitWebProces", "VmHWM": " 1234 kB"}],
+                },
+            )
+        )
+        self.assertEqual(wm.validate_result(gtk_ok), [])
 
     def test_matrix_rejects_invalid_runs_before_aggregation(self) -> None:
         invalid = _mutated_result(lambda item: item["js"].__setitem__("timeout", True))
