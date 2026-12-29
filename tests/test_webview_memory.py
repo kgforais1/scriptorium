@@ -244,22 +244,23 @@ class CliTests(unittest.TestCase):
             src.mkdir()
             cli.link_node_modules(src)
             link = src / "node_modules"
-            self.assertTrue(link.is_symlink())
+            self.assertTrue(link.is_symlink() or (cli._is_windows() and link.is_dir()))
             self.assertEqual(link.resolve(), (ROOT / "node_modules").resolve())
             cli.link_node_modules(src)
-            self.assertTrue(link.is_symlink())
+            self.assertTrue(link.is_symlink() or (cli._is_windows() and link.is_dir()))
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(cli, "_is_windows", return_value=True),
             mock.patch.object(cli.subprocess, "run") as run,
         ):
-            src = Path(tmp) / "baseline"
+            src = Path(tmp) / "A&B"
             src.mkdir()
             cli.link_node_modules(src)
-            args = run.call_args.args[0]
-            self.assertEqual(args[:4], ["cmd", "/c", "mklink", "/J"])
-            self.assertEqual(args[4], str(src / "node_modules"))
-            self.assertEqual(args[5], str(ROOT / "node_modules"))
+            command = run.call_args.args[0]
+            self.assertTrue(command.startswith("cmd /c mklink /J "))
+            self.assertIn(f'"{src / "node_modules"}"', command)
+            self.assertIn(f'"{ROOT / "node_modules"}"', command)
+            self.assertIn("A&B", command)
         self.assertEqual(
             cli._wk_peak_label({"measure": {"webContent": [{"lifetimeMax": 1024**3}]}}),
             "  peak=1024.0 MiB",
@@ -334,9 +335,9 @@ class GtkHarnessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = Path(tmp) / "out.json"
             harness = gtk_harness.Harness(self._args(result), None, None, None)
-            harness.write_result("first")
+            self.assertTrue(harness.write_result("first"))
             self.assertTrue(harness.wrote)
-            harness.write_result("second")
+            self.assertFalse(harness.write_result("second"))
             self.assertEqual(result.read_text(), "first")
             self.assertEqual(list(Path(tmp).glob(".out.json.*.tmp")), [])
             timeout = gtk_harness.Harness(self._args(Path(tmp) / "t.json"), None, None, None)
@@ -349,10 +350,10 @@ class GtkHarnessTests(unittest.TestCase):
             result = Path(tmp) / "out.json"
             harness = gtk_harness.Harness(self._args(result), None, None, None)
             with mock.patch.object(gtk_harness.os, "replace", side_effect=OSError("disk full")):
-                harness.write_result("first")
+                self.assertFalse(harness.write_result("first"))
             self.assertFalse(harness.wrote)
             self.assertEqual(list(Path(tmp).glob(".out.json.*.tmp")), [])
-            harness.write_result("second")
+            self.assertTrue(harness.write_result("second"))
             self.assertTrue(harness.wrote)
             self.assertEqual(result.read_text(), "second")
             fractional = gtk_harness.Harness(self._args(result, timeout="0.5"), None, None, None)

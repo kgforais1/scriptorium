@@ -254,17 +254,13 @@ def link_node_modules(src: Path) -> None:
     if link.is_symlink() or link.is_file():
         link.unlink()
     elif link.exists():
-        if getattr(os.path, "isjunction", lambda _path: False)(link):
+        if _is_windows():
             link.rmdir()
         else:
             shutil.rmtree(link)
     if _is_windows():
-        subprocess.run(
-            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        command = f'cmd /c mklink /J "{link}" "{target}"'
+        subprocess.run(command, check=True, capture_output=True, text=True)
     else:
         link.symlink_to(target, target_is_directory=True)
 

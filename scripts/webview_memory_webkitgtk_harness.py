@@ -95,11 +95,11 @@ class Harness:
         self.wrote = True
         return True
 
-    def write_result(self, text: str) -> None:
+    def write_result(self, text: str) -> bool:
         """Write a snapshot result unless a timeout has already been latched."""
         if self.wrote or self.timeout_payload is not None:
-            return
-        self._publish(text)
+            return False
+        return self._publish(text)
 
     def poll(self) -> bool:
         """Ask the page for its status; returns True so GLib repeats."""
@@ -180,8 +180,8 @@ class Harness:
             except Exception:
                 text = ""
             if text:
-                self.write_result(text)
-                print("PHASE3_DONE", flush=True)
+                if self.write_result(text):
+                    print("PHASE3_DONE", flush=True)
             else:
                 self.write_result(json.dumps({"snapshot_error": True}))
                 print("PHASE3_SNAPSHOT_ERROR", flush=True)
