@@ -165,6 +165,20 @@ for f in "$out/source/${id}_jp2"/*.jp2; do
 done
 ```
 
+Phase 3 webview memory fixtures
+
+The WKWebView/WebKitGTK peak-memory harness generates oversized JPEG/PNG/WebP and EXIF
+orientation-6 fixtures under gitignored `tmp/phase3-measure/` (needs ImageMagick `magick`):
+
+```sh
+python3 scripts/measure-webview-memory.py prepare
+python3 scripts/measure-webview-memory.py wkwebview --repeats 3
+python3 scripts/measure-webview-memory.py webkitgtk --repeats 1   # needs Docker
+```
+
+Generated fixtures and run artifacts stay in `tmp/phase3-measure/`; see
+[`scripts/measure-webview-memory.py`](../../scripts/measure-webview-memory.py).
+
 Then run the spike (engine data goes in gitignored `tmp/ocr-spike/`; see the script header
 for every flag and environment variable):
 

@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Tests for the Phase 3 webview memory harness scripts."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import ModuleType
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+
+def _load_module(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+wm = _load_module("webview_memory", SCRIPTS / "webview_memory.py")
+cli = _load_module("measure_webview_memory", SCRIPTS / "measure-webview-memory.py")
+gtk_harness = _load_module(
+    "webview_memory_webkitgtk_harness", SCRIPTS / "webview_memory_webkitgtk_harness.py"
+)
+
+
+class ExpectedTests(unittest.TestCase):
+    def test_indicator_and_spreads(self) -> None:
+        self.assertEqual(wm.pages_of_spread(0, 12), [0])
+        self.assertEqual(wm.pages_of_spread(2, 12), [3, 4])
+        self.assertEqual(wm.pages_of_spread(9, 12), [])
+        self.assertEqual(wm.indicator_for(0, 12), "page 1 of 12")
+        self.assertEqual(wm.indicator_for(2, 12), "pages 4–5 of 12")
+        self.assertEqual(wm.indicator_for(9, 12), "no pages")
+
+    def test_manifest_and_expected_counts(self) -> None:
+        manifest = wm.build_manifest()
+        self.assertEqual(len(manifest), 16)
+        self.assertEqual(wm.expected_for("main-over-jpg", manifest), ("page 1 of 1", 1, False, 0))
+        self.assertEqual(wm.expected_for("worker-over-png", manifest), ("page 1 of 2", 2, True, 1))
+        self.assertEqual(
+            wm.expected_for("prefetch-webp", manifest), ("pages 4–5 of 12", 8, True, 7)
+        )
+        self.assertEqual(wm.expected_for("exif-jpg", manifest), ("page 1 of 1", 1, False, 0))
+        self.assertEqual(len(wm.case_names()), 16)
+
+    def test_render_stub_embeds_config(self) -> None:
+        stub = wm.render_stub("worker-over-jpg")
+        self.assertNotIn("__CFG__", stub)
+        self.assertIn('"bookDir": "worker-over-jpg"', stub)
+        self.assertIn("window.__phase3Status", stub)
+
+
+class FixtureTests(unittest.TestCase):
+    def test_insert_exif_orientation(self) -> None:
+        jpeg = b"\xff\xd8\xff\xd9"
+        tagged = wm.insert_exif_orientation(jpeg, 6)
+        self.assertTrue(tagged.startswith(b"\xff\xd8\xff\xe1"))
+        self.assertIn(b"Exif\x00\x00", tagged)
+        self.assertIn(b"\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00", tagged)
+        self.assertTrue(tagged.endswith(b"\xff\xd9"))
+        with self.assertRaises(ValueError):
+            wm.insert_exif_orientation(b"not jpeg")
+
+    def test_create_fixture_books_links_all_pages(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = root / "sources"
+            sources.mkdir()
+            for name in (
+                "oversized.jpg",
+                "oversized.png",
+                "oversized.webp",
+                "under.jpg",
+                "under.png",
+                "under.webp",
+                "anchor.jpg",
+                "anchor.png",
+                "anchor.webp",
+            ):
+                (sources / name).write_bytes(name.encode())
+            (sources / "orient6.jpg").write_bytes(b"orientation6")
+            fixtures = root / "fixtures"
+            manifest = wm.build_manifest()
+            wm.create_fixture_books(sources, fixtures, manifest)
+            self.assertEqual((fixtures / "main-over-jpg" / "p0.jpg").read_bytes(), b"oversized.jpg")
+            self.assertEqual((fixtures / "worker-under-png" / "p0.png").read_bytes(), b"anchor.png")
+            self.assertEqual((fixtures / "worker-under-png" / "p1.png").read_bytes(), b"under.png")
+            self.assertEqual((fixtures / "exif-jpg" / "p0.jpg").read_bytes(), b"orientation6")
+            self.assertEqual(len(list((fixtures / "prefetch-webp").iterdir())), 12)
+            self.assertEqual(len(wm.fixture_hashes(fixtures)), 55)
+
+    def test_magick_command_shapes(self) -> None:
+        cmd = wm._magick_command((10, 20), "anchor.jpg", Path("a.jpg"), "magick")
+        self.assertEqual(cmd[:4], ["magick", "-size", "10x20", "xc:#808080"])
+        png = wm._magick_command((10, 20), "under.png", Path("u.png"), "magick")
+        self.assertEqual(png[-1], "PNG24:u.png")
+        webp = wm._magick_command((10, 20), "oversized.webp", Path("o.webp"), "magick")
+        self.assertIn("-quality", webp)
+
+
+class ServerTests(unittest.TestCase):
+    def _make_tree(self, root: Path) -> tuple[Path, Path]:
+        dist = root / "dist"
+        (dist / "assets").mkdir(parents=True)
+        (dist / "index.html").write_text("<html>index</html>", encoding="utf-8")
+        (dist / "assets" / "app.js").write_text("app();", encoding="utf-8")
+        (dist / "assets" / "decodeWorker-abc.js").write_text("worker();", encoding="utf-8")
+        fixtures = root / "fixtures"
+        fixtures.mkdir()
+        (fixtures / "a.jpg").write_bytes(b"image")
+        return dist, fixtures
+
+    def test_serves_spa_assets_fixtures_and_worker_shim(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist, fixtures = self._make_tree(root)
+            shim = root / "shim.js"
+            shim.write_text("shim();", encoding="utf-8")
+            with wm.StaticServer(dist, fixtures, shim) as server:
+                base = f"http://127.0.0.1:{server.port}"
+                self.assertEqual(urllib.request.urlopen(base + "/").read(), b"<html>index</html>")
+                self.assertEqual(urllib.request.urlopen(base + "/assets/app.js").read(), b"app();")
+                worker = urllib.request.urlopen(base + "/assets/decodeWorker-abc.js").read()
+                self.assertTrue(worker.startswith(b"shim();"))
+                self.assertTrue(worker.endswith(b"worker();"))
+                self.assertEqual(urllib.request.urlopen(base + "/fixtures/a.jpg").read(), b"image")
+                self.assertEqual(wm.sha256_file(shim), wm.sha256_file(shim))
+                with self.assertRaises(urllib.error.HTTPError):
+                    urllib.request.urlopen(base + "/assets/missing.js")
+                self.assertTrue(any(r["kind"] == "fixture" for r in server.requests))
+
+    def test_reports_hash_mismatch_and_blank(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist, fixtures = self._make_tree(root)
+            with wm.StaticServer(dist, fixtures, fixtures / "none.js") as server:
+                (fixtures / "a.jpg").write_bytes(b"changed")
+                base = f"http://127.0.0.1:{server.port}"
+                self.assertEqual(
+                    urllib.request.urlopen(base + "/fixtures/a.jpg").read(), b"changed"
+                )
+                self.assertIn("a.jpg", server.mismatches)
+                self.assertIn(b"blank", urllib.request.urlopen(base + "/__blank").read())
+
+
+class CliTests(unittest.TestCase):
+    def test_selected_cases_and_builds(self) -> None:
+        self.assertEqual(len(cli.selected_cases("all")), 16)
+        self.assertEqual(
+            cli.selected_cases("main-over-jpg, exif-jpg"), ["main-over-jpg", "exif-jpg"]
+        )
+        with self.assertRaises(SystemExit):
+            cli.selected_cases("nope")
+        self.assertEqual(cli.selected_builds("baseline"), ["baseline"])
+        with self.assertRaises(SystemExit):
+            cli.selected_builds("other")
+
+    def test_parse_size_and_parser(self) -> None:
+        self.assertEqual(cli.parse_size_number("1.5", "G"), int(1.5 * 1024**3))
+        self.assertEqual(cli.parse_size_number("512", "K"), 512 * 1024)
+        parser = cli.build_parser()
+        args = parser.parse_args(["wkwebview", "--cases", "exif-jpg", "--repeats", "1"])
+        self.assertEqual(args.command, "wkwebview")
+        self.assertEqual(args.cases, "exif-jpg")
+        self.assertEqual(args.repeats, 1)
+        prepared = parser.parse_args(["prepare"])
+        self.assertEqual(prepared.baseline_ref, "167e454")
+
+    def test_generate_fixtures_requires_magick(self) -> None:
+        with mock.patch.object(wm.shutil, "which", return_value=None):
+            with self.assertRaises(RuntimeError):
+                wm.generate_fixtures(Path("tmp/never-used"))
+
+    def test_rusage_unavailable_without_libproc(self) -> None:
+        with mock.patch.object(cli, "LIBPROC", None):
+            self.assertIsNone(cli.rusage_info(1))
+
+
+class GtkHarnessTests(unittest.TestCase):
+    def _args(self, result: Path) -> list[str]:
+        return [
+            "http://127.0.0.1:1/",
+            "stub.js",
+            str(result),
+            "10",
+            "1280",
+            "820",
+            "page 1 of 1",
+            "1",
+            "0",
+            "1000",
+            "0",
+        ]
+
+    def test_write_result_and_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = Path(tmp) / "out.json"
+            harness = gtk_harness.Harness(self._args(result), None, None, None)
+            harness.write_result("first")
+            harness.write_result("second")
+            self.assertEqual(result.read_text(), "first")
+            timeout = gtk_harness.Harness(self._args(Path(tmp) / "t.json"), None, None, None)
+            timeout.last_status = '{"ready": "true"}'
+            self.assertFalse(timeout.on_timeout())
+            self.assertTrue(json.loads((Path(tmp) / "t.json").read_text())["timeout"])
+
+    def test_handle_status_waits_for_quiet_and_finishes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            harness = gtk_harness.Harness(self._args(Path(tmp) / "out.json"), None, None, None)
+            finished: list[object] = []
+            harness.finish = lambda wv: finished.append(wv)
+            status = {
+                "ready": "true",
+                "turning": "false",
+                "indicator": "page 1 of 1",
+                "loaded": 1,
+                "inflight": 0,
+                "workerPages": 0,
+                "workerReady": False,
+                "activity": 1,
+            }
+            view = object()
+            harness.handle_status(view, json.dumps(status))
+            self.assertEqual(finished, [])
+            harness.quiet_s = 0
+            harness.handle_status(view, json.dumps(status))
+            self.assertEqual(finished, [view])
+            harness.handle_status(view, "not json")
+            self.assertEqual(finished, [view])
+
+    def test_main_usage(self) -> None:
+        with self.assertRaises(SystemExit) as raised:
+            gtk_harness.main([])
+        self.assertEqual(raised.exception.code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
