@@ -67,7 +67,11 @@ class Harness:
         self.window.show_all()
         self.view.load_uri(self.url)
         self.glib.timeout_add(100, self.poll)
-        self.glib.timeout_add_seconds(int(self.timeout_s), self.on_timeout)
+        self.glib.timeout_add(self.timeout_ms(), self.on_timeout)
+
+    def timeout_ms(self) -> int:
+        """Return the timeout in whole milliseconds for GLib."""
+        return max(1, int(self.timeout_s * 1000))
 
     def run(self) -> None:
         """Enter the GTK main loop."""
@@ -75,14 +79,19 @@ class Harness:
         self.gtk.main()
 
     def write_result(self, text: str) -> None:
-        """Write the result atomically once and mark the run complete."""
+        """Write the result atomically and mark complete only after success."""
         if self.wrote:
             return
-        self.wrote = True
         target = Path(self.result_path)
         temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-        temp.write_text(text, encoding="utf-8")
-        os.replace(temp, target)
+        try:
+            temp.write_text(text, encoding="utf-8")
+            os.replace(temp, target)
+        except OSError as exc:
+            print("RESULT_WRITE_ERROR", exc, flush=True)
+            temp.unlink(missing_ok=True)
+            return
+        self.wrote = True
 
     def poll(self) -> bool:
         """Ask the page for its status; returns True so GLib repeats."""

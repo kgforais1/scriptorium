@@ -187,6 +187,8 @@ def selected_cases(value: str) -> list[str]:
     if value == "all":
         return case_names()
     names = [item.strip() for item in value.split(",") if item.strip()]
+    if not names:
+        raise SystemExit("--cases must list at least one case")
     unknown = [name for name in names if name not in case_names()]
     if unknown:
         raise SystemExit(f"unknown case(s): {', '.join(unknown)}")
@@ -199,6 +201,17 @@ def selected_builds(value: str) -> list[str]:
     if any(name not in ("capped", "baseline") for name in names) or not names:
         raise SystemExit(f"--builds must list capped and/or baseline, got {value!r}")
     return names
+
+
+def positive_repeats(value: str) -> int:
+    """Parse --repeats and require a positive integer."""
+    try:
+        repeats = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("repeats must be an integer") from exc
+    if repeats < 1:
+        raise argparse.ArgumentTypeError("repeats must be positive")
+    return repeats
 
 
 def write_json(path: Path, data: Any) -> None:
@@ -272,7 +285,7 @@ def compile_wk_harness(out_dir: Path) -> Path:
             ],
             check=True,
         )
-    return binary
+    return binary.resolve()
 
 
 def run_wk_once(
@@ -312,13 +325,20 @@ def run_wk_once(
         with log_path.open("wb") as log:
             proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
             deadline = time.time() + timeout + 15
+            observed_web: dict[int, str] = {}
+            next_sample = 0.0
             while time.time() < deadline and not result_path.exists() and proc.poll() is None:
+                if time.time() >= next_sample:
+                    observed_web.update(new_webkit_processes(before)[0])
+                    next_sample = time.time() + 0.1
                 time.sleep(0.05)
             if not result_path.exists():
                 raise RuntimeError(f"no result for {run_id}; see {log_path}")
+            observed_web.update(new_webkit_processes(before)[0])
             js = json.loads(result_path.read_text(encoding="utf-8"))
             time.sleep(0.2)
             web, gpu, net = new_webkit_processes(before)
+            observed_web.update(web)
             web_measures = []
             for pid, comm in web.items():
                 if pid == proc.pid:
@@ -343,6 +363,7 @@ def run_wk_once(
                 "js": js,
                 "measure": {
                     "webContent": web_measures,
+                    "webContentObserved": sorted(observed_web),
                     "gpu": [{"pid": p, "vmmapPeak": vmmap_peak(p)} for p in gpu],
                     "networking": [{"pid": p, "vmmapPeak": vmmap_peak(p)} for p in net],
                     "app": {"pid": proc.pid, "rusage": rusage_info(proc.pid)},
@@ -395,7 +416,12 @@ def _run_wk_jobs(
     invalid = 0
     for case, repeat, build in jobs:
         print(f"RUN {case} {build} r{repeat}", flush=True)
-        result = run_wk_once(case, build, repeat, out_dir, timeout)
+        try:
+            result = run_wk_once(case, build, repeat, out_dir, timeout)
+        except RuntimeError as exc:
+            invalid += 1
+            print(f"  INVALID: {exc}", flush=True)
+            continue
         write_json(out_dir / "runs" / f"{result['runId']}.full.json", result)
         errors = result.get("validationErrors") or []
         if errors:
@@ -639,7 +665,12 @@ def _run_gtk_jobs(
     invalid = 0
     for case, repeat, build in jobs:
         print(f"RUN {case} {build} r{repeat}", flush=True)
-        result = run_gtk_once(case, build, repeat, out_dir, timeout)
+        try:
+            result = run_gtk_once(case, build, repeat, out_dir, timeout)
+        except RuntimeError as exc:
+            invalid += 1
+            print(f"  INVALID: {exc}", flush=True)
+            continue
         write_json(out_dir / "runs" / f"{result['runId']}.gtk-full.json", result)
         errors = result.get("validationErrors") or []
         if errors:
@@ -684,7 +715,9 @@ def build_parser() -> argparse.ArgumentParser:
         child.add_argument("--out", default=argparse.SUPPRESS, help=out_help)
         child.add_argument("--cases", default="all")
         child.add_argument("--builds", default="capped,baseline")
-        child.add_argument("--repeats", type=int, default=3 if name == "wkwebview" else 1)
+        child.add_argument(
+            "--repeats", type=positive_repeats, default=3 if name == "wkwebview" else 1
+        )
         child.add_argument("--timeout", type=float, default=120.0)
     return parser
 

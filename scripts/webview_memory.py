@@ -250,10 +250,22 @@ def _wkwebview_measure_errors(web: list[dict[str, Any]]) -> list[str]:
     return ["no usable WebContent peak measurement"]
 
 
+def _webcontent_identity_errors(measure: dict[str, Any], web: list[dict[str, Any]]) -> list[str]:
+    observed = measure.get("webContentObserved")
+    if observed is None:
+        return []
+    if len(observed) != 1 or [process.get("pid") for process in web] != observed:
+        return ["WebContent process identity ambiguous or exited"]
+    return []
+
+
 def _measurement_errors(measure: dict[str, Any]) -> list[str]:
     if "webKitWebProcess" in measure:
         return _webkitgtk_measure_errors(measure.get("webKitWebProcess") or [])
-    return _wkwebview_measure_errors(measure.get("webContent") or [])
+    web = measure.get("webContent") or []
+    errors = _wkwebview_measure_errors(web)
+    errors.extend(_webcontent_identity_errors(measure, web))
+    return errors
 
 
 def validate_result(result: dict[str, Any]) -> list[str]:

@@ -7,6 +7,14 @@ import AppKit
 import Foundation
 import WebKit
 
+func errorJSON(_ key: String, _ message: String) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: [key: message]),
+          let text = String(data: data, encoding: .utf8) else {
+        return "{\"serialization_error\":true}"
+    }
+    return text
+}
+
 final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let resultPath: String
     let webView: WKWebView
@@ -130,7 +138,7 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                 fflush(stdout)
             } else {
                 let msg = error.map { String(describing: $0) } ?? "empty snapshot"
-                self.writeResult("{\"snapshot_error\":\"\(msg)\"}")
+                self.writeResult(errorJSON("snapshot_error", msg))
                 print("PHASE3_SNAPSHOT_ERROR:\(msg)")
                 fflush(stdout)
             }
@@ -139,9 +147,9 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     func writeResult(_ text: String) {
         if wrote { return }
-        wrote = true
         do {
             try text.write(toFile: resultPath, atomically: true, encoding: .utf8)
+            wrote = true
         } catch {
             fputs("write failed: \(error)\n", stderr)
         }
@@ -170,11 +178,11 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        writeResult("{\"navigation_error\":\"\(error.localizedDescription)\"}")
+        writeResult(errorJSON("navigation_error", error.localizedDescription))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        writeResult("{\"provisional_navigation_error\":\"\(error.localizedDescription)\"}")
+        writeResult(errorJSON("provisional_navigation_error", error.localizedDescription))
     }
 }
 

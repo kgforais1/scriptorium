@@ -7,8 +7,10 @@ import hashlib
 import http.client
 import importlib.util
 import json
+import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import ModuleType
@@ -204,9 +206,13 @@ class CliTests(unittest.TestCase):
         )
         with self.assertRaises(SystemExit):
             cli.selected_cases("nope")
+        with self.assertRaises(SystemExit):
+            cli.selected_cases(",")
         self.assertEqual(cli.selected_builds("baseline"), ["baseline"])
         with self.assertRaises(SystemExit):
             cli.selected_builds("other")
+        with self.assertRaises(SystemExit):
+            cli.selected_builds(",")
 
     def test_parse_size_and_parser(self) -> None:
         self.assertEqual(cli.parse_size_number("1.5", "G"), int(1.5 * 1024**3))
@@ -228,6 +234,9 @@ class CliTests(unittest.TestCase):
         )
         for argv, expected in cases:
             self.assertEqual(parser.parse_args(argv).out, expected)
+        for invalid in ("0", "-1", "abc"):
+            with self.assertRaises(SystemExit):
+                parser.parse_args(["wkwebview", "--repeats", invalid])
 
     def test_link_node_modules_and_peak_label(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -270,6 +279,19 @@ class CliTests(unittest.TestCase):
         with mock.patch.object(cli.subprocess, "run", return_value=mock.Mock(stdout="\n")):
             self.assertEqual(cli._gtk_bind_host(), "127.0.0.1")
 
+    def test_compile_wk_harness_returns_absolute_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                binary = Path("wk-harness-bin")
+                binary.write_text("stub", encoding="utf-8")
+                future = time.time() + 60
+                os.utime(binary, (future, future))
+                self.assertEqual(cli.compile_wk_harness(Path(".")), binary.resolve())
+            finally:
+                os.chdir(old_cwd)
+
     def test_generate_fixtures_requires_magick(self) -> None:
         with mock.patch.object(wm.shutil, "which", return_value=None):
             with self.assertRaises(RuntimeError):
@@ -281,12 +303,12 @@ class CliTests(unittest.TestCase):
 
 
 class GtkHarnessTests(unittest.TestCase):
-    def _args(self, result: Path) -> list[str]:
+    def _args(self, result: Path, timeout: str = "10") -> list[str]:
         return [
             "http://127.0.0.1:1/",
             "stub.js",
             str(result),
-            "10",
+            timeout,
             "1280",
             "820",
             "page 1 of 1",
@@ -301,6 +323,7 @@ class GtkHarnessTests(unittest.TestCase):
             result = Path(tmp) / "out.json"
             harness = gtk_harness.Harness(self._args(result), None, None, None)
             harness.write_result("first")
+            self.assertTrue(harness.wrote)
             harness.write_result("second")
             self.assertEqual(result.read_text(), "first")
             self.assertEqual(list(Path(tmp).glob(".out.json.*.tmp")), [])
@@ -308,6 +331,20 @@ class GtkHarnessTests(unittest.TestCase):
             timeout.last_status = '{"ready": "true"}'
             self.assertTrue(timeout.on_timeout())
             self.assertTrue(json.loads((Path(tmp) / "t.json").read_text())["timeout"])
+
+    def test_write_failure_does_not_mark_complete_and_timeout_uses_ms(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = Path(tmp) / "out.json"
+            harness = gtk_harness.Harness(self._args(result), None, None, None)
+            with mock.patch.object(gtk_harness.os, "replace", side_effect=OSError("disk full")):
+                harness.write_result("first")
+            self.assertFalse(harness.wrote)
+            self.assertEqual(list(Path(tmp).glob(".out.json.*.tmp")), [])
+            harness.write_result("second")
+            self.assertTrue(harness.wrote)
+            self.assertEqual(result.read_text(), "second")
+            fractional = gtk_harness.Harness(self._args(result, timeout="0.5"), None, None, None)
+            self.assertEqual(fractional.timeout_ms(), 500)
 
     def test_handle_status_waits_for_quiet_and_finishes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -533,6 +570,24 @@ class ValidationTests(unittest.TestCase):
             lambda item: item["measure"]["webContent"].append({"pid": 2, "lifetimeMax": 1024**3})
         )
         self.assertEqual(wm.validate_result(two_web), ["expected one WebContent process, found 2"])
+        observed_ok = _mutated_result(
+            lambda item: item["measure"].__setitem__("webContentObserved", [1])
+        )
+        self.assertEqual(wm.validate_result(observed_ok), [])
+        observed_extra = _mutated_result(
+            lambda item: item["measure"].__setitem__("webContentObserved", [1, 2])
+        )
+        self.assertEqual(
+            wm.validate_result(observed_extra),
+            ["WebContent process identity ambiguous or exited"],
+        )
+        observed_exited = _mutated_result(
+            lambda item: item["measure"].__setitem__("webContentObserved", [2])
+        )
+        self.assertEqual(
+            wm.validate_result(observed_exited),
+            ["WebContent process identity ambiguous or exited"],
+        )
         gtk_empty = _mutated_result(
             lambda item: item.__setitem__(
                 "measure", {"metric": "VmHWM (peak RSS)", "webKitWebProcess": []}
@@ -576,6 +631,39 @@ class ValidationTests(unittest.TestCase):
             count = cli._run_gtk_jobs([("exif-jpg", 1, "capped")], Path(tmp), 1.0, results)
             self.assertEqual(count, 1)
             self.assertEqual(results, [])
+
+    def test_matrix_records_missing_result_and_continues(self) -> None:
+        valid = _valid_worker_result()
+        valid["validationErrors"] = wm.validate_result(valid)
+        jobs = [("worker-over-jpg", 1, "capped"), ("worker-over-jpg", 2, "capped")]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(cli, "run_wk_once", side_effect=[RuntimeError("no result"), valid]),
+        ):
+            results: list[dict[str, object]] = []
+            count = cli._run_wk_jobs(jobs, Path(tmp), 1.0, results)
+            self.assertEqual(count, 1)
+            self.assertEqual(len(results), 1)
+        valid_gtk = _mutated_result(
+            lambda item: item.__setitem__(
+                "measure",
+                {
+                    "metric": "VmHWM (peak RSS)",
+                    "webKitWebProcess": [{"Name": "WebKitWebProces", "VmHWM": " 1234 kB"}],
+                },
+            )
+        )
+        valid_gtk["validationErrors"] = wm.validate_result(valid_gtk)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(
+                cli, "run_gtk_once", side_effect=[RuntimeError("no result"), valid_gtk]
+            ),
+        ):
+            results = []
+            count = cli._run_gtk_jobs(jobs, Path(tmp), 1.0, results)
+            self.assertEqual(count, 1)
+            self.assertEqual(len(results), 1)
 
 
 if __name__ == "__main__":
