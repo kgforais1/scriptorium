@@ -242,12 +242,31 @@ def extract_ref(ref: str, target: Path) -> None:
         bundle.extractall(target)
 
 
+def _is_windows() -> bool:
+    """Return whether the host is Windows."""
+    return os.name == "nt"
+
+
 def link_node_modules(src: Path) -> None:
     """Expose the repo's installed node_modules in an extracted tree."""
+    target = ROOT / "node_modules"
     link = src / "node_modules"
-    if link.is_symlink() or link.exists():
-        link.unlink() if link.is_symlink() else shutil.rmtree(link)
-    link.symlink_to(ROOT / "node_modules", target_is_directory=True)
+    if link.is_symlink() or link.is_file():
+        link.unlink()
+    elif link.exists():
+        if getattr(os.path, "isjunction", lambda _path: False)(link):
+            link.rmdir()
+        else:
+            shutil.rmtree(link)
+    if _is_windows():
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    else:
+        link.symlink_to(target, target_is_directory=True)
 
 
 def prepare(args: argparse.Namespace) -> None:

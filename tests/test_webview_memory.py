@@ -248,6 +248,18 @@ class CliTests(unittest.TestCase):
             self.assertEqual(link.resolve(), (ROOT / "node_modules").resolve())
             cli.link_node_modules(src)
             self.assertTrue(link.is_symlink())
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(cli, "_is_windows", return_value=True),
+            mock.patch.object(cli.subprocess, "run") as run,
+        ):
+            src = Path(tmp) / "baseline"
+            src.mkdir()
+            cli.link_node_modules(src)
+            args = run.call_args.args[0]
+            self.assertEqual(args[:4], ["cmd", "/c", "mklink", "/J"])
+            self.assertEqual(args[4], str(src / "node_modules"))
+            self.assertEqual(args[5], str(ROOT / "node_modules"))
         self.assertEqual(
             cli._wk_peak_label({"measure": {"webContent": [{"lifetimeMax": 1024**3}]}}),
             "  peak=1024.0 MiB",
