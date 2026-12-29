@@ -84,7 +84,6 @@ def build_manifest() -> dict[str, dict[str, Any]]:
             ],
             "mode": "prefetch",
             "kind": "over",
-            "lastReadPage": 4,
         }
     manifest["exif-jpg"] = {
         "pages": [{"file": "p0.jpg", "width": OVER_SIZE[0], "height": OVER_SIZE[1]}],
@@ -102,13 +101,97 @@ def expected_for(
     cfg = books[case]
     mode = cfg["mode"]
     page_count = len(cfg["pages"])
+    if mode == "prefetch":
+        return indicator_for(2, page_count), 8, True, 7
     spread = (cfg.get("lastReadPage", 0) + 1) // 2
     indicator = indicator_for(spread, page_count)
-    if mode == "prefetch":
-        return indicator, 8, True, 7
     if mode == "worker":
         return indicator, 2, True, 1
     return indicator, 1, False, 0
+
+
+def _worker_stats(js: dict[str, Any]) -> tuple[int, int, bool, int]:
+    workers = js.get("workers") or []
+    page_replies = 0
+    errors = 0
+    ready = False
+    for worker in workers:
+        for reply in worker.get("replies", []):
+            kind = reply.get("type")
+            if kind == "page":
+                page_replies += 1
+            elif kind == "error":
+                errors += 1
+            elif kind == "ready" and reply.get("ok") is True:
+                ready = True
+        errors += len(worker.get("errors", []))
+    main_loads = sum(1 for _url, path in (js.get("loads") or []) if path == "main")
+    return page_replies, errors, ready, main_loads
+
+
+def _snapshot_errors(js: dict[str, Any], expected: dict[str, Any]) -> list[str]:
+    errors = [
+        key
+        for key in (
+            "timeout",
+            "webprocess_exited",
+            "snapshot_error",
+            "navigation_error",
+            "provisional_navigation_error",
+        )
+        if js.get(key)
+    ]
+    if js.get("indicator") != expected.get("indicator"):
+        errors.append("unexpected indicator")
+    if js.get("ready") != "true":
+        errors.append("reader not ready")
+    if js.get("turning") != "false":
+        errors.append("still turning")
+    loads = js.get("loads") or []
+    if len({url for url, _path in loads}) < int(expected.get("loaded", 0)):
+        errors.append("incomplete fixture page loads")
+    if js.get("jsErrors"):
+        errors.append("page JS errors")
+    return errors
+
+
+def _worker_errors(js: dict[str, Any], expected: dict[str, Any]) -> list[str]:
+    worker_pages, worker_errors, worker_ready, main_loads = _worker_stats(js)
+    errors: list[str] = []
+    if worker_pages < int(expected.get("workerPages", 0)):
+        errors.append("missing worker page replies")
+    if worker_errors:
+        errors.append("worker errors")
+    if expected.get("requireWorker"):
+        if not worker_ready:
+            errors.append("worker not ready")
+        if main_loads > 1:
+            errors.append("worker fallback to main-thread decode")
+    return errors
+
+
+def _server_errors(server: dict[str, Any], expected: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if server.get("mismatches"):
+        errors.append("fixture hash mismatch")
+    fixtures = server.get("fixtureRequests") or []
+    if any(not item.get("sha_ok", False) for item in fixtures):
+        errors.append("fixture sha mismatch")
+    if len({item.get("path") for item in fixtures}) < int(expected.get("loaded", 0)):
+        errors.append("missing fixture requests")
+    return errors
+
+
+def validate_result(result: dict[str, Any]) -> list[str]:
+    """Return validation errors for one measurement run; empty means usable."""
+    js = result.get("js")
+    if not isinstance(js, dict):
+        return ["missing JS snapshot"]
+    expected = result.get("expected") or {}
+    errors = _snapshot_errors(js, expected)
+    errors.extend(_worker_errors(js, expected))
+    errors.extend(_server_errors(result.get("server") or {}, expected))
+    return errors
 
 
 def case_names() -> list[str]:

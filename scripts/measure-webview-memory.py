@@ -37,6 +37,7 @@ from webview_memory import (
     expected_for,
     generate_fixtures,
     render_stub,
+    validate_result,
 )
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -316,7 +317,7 @@ def run_wk_once(
                 if info:
                     item.update(info)
                 web_measures.append(item)
-            return {
+            result = {
                 "runId": run_id,
                 "case": case,
                 "mode": "wkwebview",
@@ -340,6 +341,8 @@ def run_wk_once(
                     "mismatches": server.mismatches,
                 },
             }
+            result["validationErrors"] = validate_result(result)
+            return result
     finally:
         if proc is not None and proc.poll() is None:
             proc.terminate()
@@ -372,19 +375,34 @@ def _wk_peak_label(result: dict[str, Any]) -> str:
     return f"  peak={peaks[0].get('lifetimeMax', 0) / 1024**2:.1f} MiB"
 
 
+def _run_wk_jobs(
+    jobs: list[tuple[str, int, str]], out_dir: Path, timeout: float, results: list[dict[str, Any]]
+) -> int:
+    invalid = 0
+    for case, repeat, build in jobs:
+        print(f"RUN {case} {build} r{repeat}", flush=True)
+        result = run_wk_once(case, build, repeat, out_dir, timeout)
+        write_json(out_dir / "runs" / f"{result['runId']}.full.json", result)
+        errors = result.get("validationErrors") or []
+        if errors:
+            invalid += 1
+            print(f"  INVALID: {'; '.join(errors)}", flush=True)
+            continue
+        results.append(result)
+        print(_wk_peak_label(result), flush=True)
+    return invalid
+
+
 def run_wkwebview(args: argparse.Namespace) -> None:
     """Run the WKWebView case matrix."""
     out_dir = Path(args.out)
     results: list[dict[str, Any]] = []
     jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
-    for case, repeat, build in jobs:
-        print(f"RUN {case} {build} r{repeat}", flush=True)
-        result = run_wk_once(case, build, repeat, out_dir, args.timeout)
-        write_json(out_dir / "runs" / f"{result['runId']}.full.json", result)
-        results.append(result)
-        print(_wk_peak_label(result), flush=True)
+    invalid = _run_wk_jobs(jobs, out_dir, args.timeout, results)
     write_json(out_dir / "runs-wkwebview-all.json", results)
-    print(f"wrote {len(results)} runs to {out_dir / 'runs-wkwebview-all.json'}")
+    print(f"wrote {len(results)} valid runs to {out_dir / 'runs-wkwebview-all.json'}")
+    if invalid:
+        raise SystemExit(f"{invalid} invalid WKWebView run(s) rejected")
 
 
 def docker_image_ready() -> bool:
@@ -540,7 +558,7 @@ def run_gtk_once(
         js = json.loads(result_path.read_text(encoding="utf-8"))
         time.sleep(0.2)
         processes = inspect_webprocess(container)
-        return {
+        result = {
             "runId": run_id,
             "case": case,
             "mode": "webkitgtk",
@@ -559,6 +577,8 @@ def run_gtk_once(
                 "mismatches": server.mismatches,
             },
         }
+        result["validationErrors"] = validate_result(result)
+        return result
     finally:
         if proc is not None and proc.poll() is None:
             subprocess.run(
@@ -569,21 +589,36 @@ def run_gtk_once(
         server.close()
 
 
+def _run_gtk_jobs(
+    jobs: list[tuple[str, int, str]], out_dir: Path, timeout: float, results: list[dict[str, Any]]
+) -> int:
+    invalid = 0
+    for case, repeat, build in jobs:
+        print(f"RUN {case} {build} r{repeat}", flush=True)
+        result = run_gtk_once(case, build, repeat, out_dir, timeout)
+        write_json(out_dir / "runs" / f"{result['runId']}.gtk-full.json", result)
+        errors = result.get("validationErrors") or []
+        if errors:
+            invalid += 1
+            print(f"  INVALID: {'; '.join(errors)}", flush=True)
+            continue
+        results.append(result)
+        procs = result["measure"]["webKitWebProcess"]
+        print(f"  processes={len(procs)} timeout={result['js'].get('timeout')}", flush=True)
+    return invalid
+
+
 def run_webkitgtk(args: argparse.Namespace) -> None:
     """Run the WebKitGTK case matrix in Docker."""
     ensure_docker_image()
     out_dir = Path(args.out)
     results: list[dict[str, Any]] = []
     jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
-    for case, repeat, build in jobs:
-        print(f"RUN {case} {build} r{repeat}", flush=True)
-        result = run_gtk_once(case, build, repeat, out_dir, args.timeout)
-        write_json(out_dir / "runs" / f"{result['runId']}.gtk-full.json", result)
-        results.append(result)
-        procs = result["measure"]["webKitWebProcess"]
-        print(f"  processes={len(procs)} timeout={result['js'].get('timeout')}", flush=True)
+    invalid = _run_gtk_jobs(jobs, out_dir, args.timeout, results)
     write_json(out_dir / "runs-webkitgtk-all.json", results)
-    print(f"wrote {len(results)} runs to {out_dir / 'runs-webkitgtk-all.json'}")
+    print(f"wrote {len(results)} valid runs to {out_dir / 'runs-webkitgtk-all.json'}")
+    if invalid:
+        raise SystemExit(f"{invalid} invalid WebKitGTK run(s) rejected")
 
 
 def build_parser() -> argparse.ArgumentParser:

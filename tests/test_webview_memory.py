@@ -57,12 +57,14 @@ class ExpectedTests(unittest.TestCase):
         )
         self.assertEqual(wm.expected_for("exif-jpg", manifest), ("page 1 of 1", 1, False, 0))
         self.assertEqual(len(wm.case_names()), 16)
+        self.assertNotIn("lastReadPage", manifest["prefetch-jpg"])
 
     def test_render_stub_embeds_config(self) -> None:
         stub = wm.render_stub("worker-over-jpg")
         self.assertNotIn("__CFG__", stub)
         self.assertIn('"bookDir": "worker-over-jpg"', stub)
         self.assertIn("window.__phase3Status", stub)
+        self.assertIn("ArrowRight", wm.render_stub("prefetch-jpg"))
 
 
 class FixtureTests(unittest.TestCase):
@@ -250,6 +252,118 @@ class GtkHarnessTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             gtk_harness.main([])
         self.assertEqual(raised.exception.code, 2)
+
+
+def _valid_worker_result() -> dict[str, object]:
+    return {
+        "runId": "worker-over-jpg-capped-r1",
+        "case": "worker-over-jpg",
+        "build": "capped",
+        "repeat": 1,
+        "expected": {
+            "indicator": "page 1 of 2",
+            "loaded": 2,
+            "requireWorker": True,
+            "workerPages": 1,
+        },
+        "js": {
+            "indicator": "page 1 of 2",
+            "ready": "true",
+            "turning": "false",
+            "loads": [
+                ["/fixtures/worker-over-jpg/p0.jpg", "main"],
+                ["/fixtures/worker-over-jpg/p1.jpg", "worker"],
+            ],
+            "workers": [
+                {
+                    "replies": [{"type": "ready", "ok": True}, {"type": "page", "id": 1}],
+                    "errors": [],
+                    "events": [],
+                }
+            ],
+            "jsErrors": [],
+        },
+        "server": {
+            "fixtureRequests": [
+                {"path": "/fixtures/worker-over-jpg/p0.jpg", "sha_ok": True},
+                {"path": "/fixtures/worker-over-jpg/p1.jpg", "sha_ok": True},
+            ],
+            "mismatches": [],
+        },
+    }
+
+
+def _mutated_result(mutator) -> dict[str, object]:
+    result = _valid_worker_result()
+    mutator(result)
+    return result
+
+
+class ValidationTests(unittest.TestCase):
+    def test_valid_result_has_no_errors(self) -> None:
+        self.assertEqual(wm.validate_result(_valid_worker_result()), [])
+
+    def test_timeout_and_snapshot_failures_are_invalid(self) -> None:
+        for field in ("timeout", "snapshot_error", "webprocess_exited", "navigation_error"):
+            result = _mutated_result(lambda item, name=field: item["js"].__setitem__(name, True))
+            self.assertIn(field, wm.validate_result(result))
+        bad_js = _valid_worker_result()
+        bad_js["js"] = ["not a dict"]
+        self.assertEqual(wm.validate_result(bad_js), ["missing JS snapshot"])
+
+    def test_worker_ready_page_replies_and_fallback_are_validated(self) -> None:
+        bad_ready = _mutated_result(
+            lambda item: item["js"]["workers"][0]["replies"][0].__setitem__("ok", False)
+        )
+        self.assertIn("worker not ready", wm.validate_result(bad_ready))
+        missing_page = _mutated_result(
+            lambda item: item["js"]["workers"][0].__setitem__(
+                "replies", [{"type": "ready", "ok": True}]
+            )
+        )
+        self.assertIn("missing worker page replies", wm.validate_result(missing_page))
+        error_reply = _mutated_result(
+            lambda item: item["js"]["workers"][0]["replies"].append({"type": "error"})
+        )
+        self.assertIn("worker errors", wm.validate_result(error_reply))
+        fallback = _mutated_result(lambda item: item["js"]["loads"][1].__setitem__(1, "main"))
+        self.assertIn("worker fallback to main-thread decode", wm.validate_result(fallback))
+        js_error = _mutated_result(lambda item: item["js"].__setitem__("jsErrors", ["boom"]))
+        self.assertIn("page JS errors", wm.validate_result(js_error))
+        wrong_indicator = _mutated_result(
+            lambda item: item["js"].__setitem__("indicator", "page 2 of 2")
+        )
+        self.assertIn("unexpected indicator", wm.validate_result(wrong_indicator))
+
+    def test_fixture_hash_and_count_errors_are_validated(self) -> None:
+        mismatch = _mutated_result(lambda item: item["server"].__setitem__("mismatches", ["a.jpg"]))
+        self.assertIn("fixture hash mismatch", wm.validate_result(mismatch))
+        bad_sha = _mutated_result(
+            lambda item: item["server"]["fixtureRequests"][0].__setitem__("sha_ok", False)
+        )
+        self.assertIn("fixture sha mismatch", wm.validate_result(bad_sha))
+        missing = _mutated_result(lambda item: item["server"].__setitem__("fixtureRequests", []))
+        self.assertIn("missing fixture requests", wm.validate_result(missing))
+
+    def test_matrix_rejects_invalid_runs_before_aggregation(self) -> None:
+        invalid = _mutated_result(lambda item: item["js"].__setitem__("timeout", True))
+        invalid["validationErrors"] = wm.validate_result(invalid)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(cli, "run_wk_once", return_value=invalid),
+        ):
+            results: list[dict[str, object]] = []
+            count = cli._run_wk_jobs([("exif-jpg", 1, "capped")], Path(tmp), 1.0, results)
+            self.assertEqual(count, 1)
+            self.assertEqual(results, [])
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(cli, "run_gtk_once", return_value=invalid),
+        ):
+            results = []
+            count = cli._run_gtk_jobs([("exif-jpg", 1, "capped")], Path(tmp), 1.0, results)
+            self.assertEqual(count, 1)
+            self.assertEqual(results, [])
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-/* global window, document, navigator, Crypto, performance, location, screen, console, URL, __CFG__ */
+/* global window, document, navigator, Crypto, performance, location, screen, console, URL, KeyboardEvent, __CFG__ */
 (() => {
   if (window.crypto && typeof window.crypto.randomUUID !== "function") {
     const fallbackUuid = "00000000-0000-4000-8000-000000000000";
@@ -366,4 +366,33 @@
   window.__phase3Status = () => JSON.stringify(baseStatus());
   window.__phase3Snapshot = () => JSON.stringify(snapshot());
 
+  if (CFG.mode === "prefetch") {
+    const sleepMs = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+    const waitFor = async (pred, label) => {
+      for (let i = 0; i < 600; i++) {
+        if (pred(baseStatus())) return;
+        await sleepMs(50);
+      }
+      console.error("AUTO_TURN_ERROR timeout waiting for " + label);
+    };
+    const statusReady = (s, indicator, loaded, workerPages) =>
+      s.ready === "true" &&
+      s.turning === "false" &&
+      s.indicator === indicator &&
+      s.loaded >= loaded &&
+      s.inflight === 0 &&
+      s.workerPages >= workerPages;
+    const pressRight = () =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    (async () => {
+      await waitFor((s) => statusReady(s, "page 1 of 12", 4, 3), "spread 0");
+      pressRight();
+      await waitFor((s) => s.turning === "true" || s.indicator === "pages 2–3 of 12", "turn 1");
+      await waitFor((s) => statusReady(s, "pages 2–3 of 12", 6, 5), "spread 1");
+      pressRight();
+      await waitFor((s) => s.turning === "true" || s.indicator === "pages 4–5 of 12", "turn 2");
+      await waitFor((s) => statusReady(s, "pages 4–5 of 12", 8, 7), "spread 2");
+      console.log("AUTO_TURN_DONE");
+    })();
+  }
 })();
