@@ -15,6 +15,9 @@ Internal / developer-facing changes that do not belong in the public
 - The reader caps a decoded scan to `ZOOM_ALLOWANCE` times the largest page texture the
   budget and the GPU allow. Saved page files stay unchanged. The peak-memory measurement
   is still open (`src/features/reader/engine/decodeCap.ts`, `docs/adr/0001-flipbook-engine.md`).
+- Recorded the Phase 3 peak-memory measurements: WKWebView (3 repeats) and a Docker
+  WebKitGTK container observation; host decode and WebView2 remain open
+  (`plans/2026-12-26-decoded-scan-cap.md`).
 - README and the getting-started guide no longer say the latest release may still be
   v0.2.0, and they no longer tell Windows and Linux readers to build from source until
   0.3.0 ships (`README.md`, `docs/user/getting-started.md`).

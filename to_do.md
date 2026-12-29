@@ -27,6 +27,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 
 ## Unplanned / small
 
+- **Commit the Phase 3 measurement harness** — follow-up to PR #138: move the reusable static server, page/worker instrumentation, fixture generator, and per-webview drivers from gitignored `tmp/phase3-measure/` into `scripts/`, keep generated fixtures/runs in `tmp/`, bring Python up to `scripts/` lint/typecheck, and update the plan's measurement methods to the committed paths. Windows VM asked for this outside #138 so the WebView2 run does not depend on scratch files.
 - **Drop the openjpeg-sys patch** — `src-tauri/Cargo.toml` patches `openjpeg-sys` 1.0.12 to a fork commit that bundles OpenJPEG 2.5.4 (fixes CVE-2025-54874). Upstream PR [Enet4/openjpeg-sys#5](https://github.com/Enet4/openjpeg-sys/pull/5) asks for a release with 2.5.4. When one ships, bump the crate, delete the `[patch.crates-io]` block, and update `THIRD_PARTY_NOTICES.md`.
 - **Calibration reference: figure captions** — `{{fis|caption=...}}` prints a caption under a figure, but the reader treats `fis` as furniture and drops it, so a caption would be lost from the reference. No page in the committed 135-page corpus uses one. Fix by giving `fis` a caption-printing rule when a calibration page that carries one is added. See
   [`scripts/fetch_calibration_common.py`](scripts/fetch_calibration_common.py) `METADATA_TEMPLATES` and [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py) `_printed_word`.
