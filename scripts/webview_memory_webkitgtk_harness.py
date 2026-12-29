@@ -10,6 +10,7 @@ Run inside the Ubuntu/Xvfb container with:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -74,11 +75,14 @@ class Harness:
         self.gtk.main()
 
     def write_result(self, text: str) -> None:
-        """Write the result once and mark the run complete."""
+        """Write the result atomically once and mark the run complete."""
         if self.wrote:
             return
         self.wrote = True
-        Path(self.result_path).write_text(text, encoding="utf-8")
+        target = Path(self.result_path)
+        temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+        temp.write_text(text, encoding="utf-8")
+        os.replace(temp, target)
 
     def poll(self) -> bool:
         """Ask the page for its status; returns True so GLib repeats."""

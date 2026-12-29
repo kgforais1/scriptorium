@@ -315,6 +315,21 @@
   const workerReady = () =>
     P3.workers.some((w) => w.replies.some((r) => r.type === "ready" && r.ok === true));
 
+  const workerPageUrls = () => {
+    const urls = new Set();
+    for (const w of P3.workers) {
+      const byId = new Map();
+      for (const r of w.requests) {
+        const m = r.msg;
+        if (m?.type === "decode" && m.id != null && m.url) byId.set(m.id, normalizeUrl(m.url));
+      }
+      for (const reply of w.replies) {
+        if (reply.type === "page" && byId.has(reply.id)) urls.add(byId.get(reply.id));
+      }
+    }
+    return urls;
+  };
+
   const baseStatus = () => ({
     ready: document.querySelector(".reader__canvas")?.dataset.ready ?? null,
     turning: document.querySelector(".reader")?.dataset.turning ?? null,
@@ -322,7 +337,7 @@
     loaded: fixtureFetchesComplete().size,
     inflight: inflight(),
     workerReady: workerReady(),
-    workerPages: P3.workers.reduce((n, w) => n + w.replies.filter((r) => r.type === "page").length, 0),
+    workerPages: workerPageUrls().size,
     workerErrors: P3.workers.reduce((n, w) => n + w.replies.filter((r) => r.type === "error").length + w.errors.length, 0),
     workers: P3.workers.length,
     activity: P3.activity,
@@ -384,7 +399,7 @@
       s.workerPages >= workerPages;
     const pressRight = () =>
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    (async () => {
+    void (async () => {
       try {
         await waitFor((s) => statusReady(s, "page 1 of 12", 4, 3), "spread 0");
         pressRight();

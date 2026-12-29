@@ -110,23 +110,48 @@ def expected_for(
     return indicator, 1, False, 0
 
 
-def _worker_stats(js: dict[str, Any]) -> tuple[int, int, bool, int]:
-    workers = js.get("workers") or []
-    page_replies = 0
+def _worker_decode_urls(worker: dict[str, Any]) -> dict[object, str]:
+    urls: dict[object, str] = {}
+    for request in worker.get("requests", []):
+        message = request.get("msg") or {}
+        ident = message.get("id")
+        if message.get("type") == "decode" and isinstance(ident, int):
+            urls[ident] = str(message.get("url") or "").split("?", 1)[0]
+    return urls
+
+
+def _worker_replies(worker: dict[str, Any], page_urls: set[str]) -> tuple[int, int, bool]:
+    decode_urls = _worker_decode_urls(worker)
+    unmatched = 0
+    errors = len(worker.get("errors", []))
+    ready = False
+    for reply in worker.get("replies", []):
+        kind = reply.get("type")
+        if kind == "page":
+            url = decode_urls.get(reply.get("id"))
+            if url and url.startswith("/fixtures/"):
+                page_urls.add(url)
+            else:
+                unmatched += 1
+        elif kind == "error":
+            errors += 1
+        elif kind == "ready" and reply.get("ok") is True:
+            ready = True
+    return unmatched, errors, ready
+
+
+def _worker_stats(js: dict[str, Any]) -> tuple[set[str], int, int, bool, int]:
+    page_urls: set[str] = set()
+    unmatched = 0
     errors = 0
     ready = False
-    for worker in workers:
-        for reply in worker.get("replies", []):
-            kind = reply.get("type")
-            if kind == "page":
-                page_replies += 1
-            elif kind == "error":
-                errors += 1
-            elif kind == "ready" and reply.get("ok") is True:
-                ready = True
-        errors += len(worker.get("errors", []))
+    for worker in js.get("workers") or []:
+        worker_unmatched, worker_errors, worker_ready = _worker_replies(worker, page_urls)
+        unmatched += worker_unmatched
+        errors += worker_errors
+        ready = ready or worker_ready
     main_loads = sum(1 for _url, path in (js.get("loads") or []) if path == "main")
-    return page_replies, errors, ready, main_loads
+    return page_urls, unmatched, errors, ready, main_loads
 
 
 def _snapshot_errors(js: dict[str, Any], expected: dict[str, Any]) -> list[str]:
@@ -158,10 +183,12 @@ def _snapshot_errors(js: dict[str, Any], expected: dict[str, Any]) -> list[str]:
 
 
 def _worker_errors(js: dict[str, Any], expected: dict[str, Any]) -> list[str]:
-    worker_pages, worker_errors, worker_ready, main_loads = _worker_stats(js)
+    page_urls, unmatched, worker_errors, worker_ready, main_loads = _worker_stats(js)
     errors: list[str] = []
-    if worker_pages < int(expected.get("workerPages", 0)):
+    if len(page_urls) < int(expected.get("workerPages", 0)):
         errors.append("missing worker page replies")
+    if unmatched:
+        errors.append("unmatched worker page reply")
     if worker_errors:
         errors.append("worker errors")
     if expected.get("requireWorker"):
@@ -197,10 +224,11 @@ def _webkitgtk_measure_errors(processes: list[dict[str, Any]]) -> list[str]:
 def _wkwebview_measure_errors(web: list[dict[str, Any]]) -> list[str]:
     if not web:
         return ["no WebContent peak measurement"]
-    for process in web:
-        peak = process.get("lifetimeMax")
-        if isinstance(peak, int) and peak > 0:
-            return []
+    if len(web) != 1:
+        return [f"expected one WebContent process, found {len(web)}"]
+    peak = web[0].get("lifetimeMax")
+    if isinstance(peak, int) and peak > 0:
+        return []
     return ["no usable WebContent peak measurement"]
 
 
@@ -383,13 +411,16 @@ def fixture_hashes(fixtures: Path) -> dict[str, str]:
     }
 
 
-def _safe_child(root: Path, rel: str) -> Path | None:
-    try:
-        child = (root / rel).resolve()
-        child.relative_to(root.resolve())
-    except (OSError, ValueError):
-        return None
-    return child if child.is_file() else None
+def _build_routes(dist: Path, fixtures: Path) -> dict[str, tuple[Path, str, str]]:
+    routes: dict[str, tuple[Path, str, str]] = {}
+    for root, prefix, kind in ((dist, "/", "asset"), (fixtures, "/fixtures/", "fixture")):
+        if not root.is_dir():
+            continue
+        for file in sorted(root.rglob("*")):
+            if file.is_file():
+                rel = file.relative_to(root).as_posix()
+                routes[prefix + rel] = (file, kind, rel)
+    return routes
 
 
 class StaticServer:
@@ -406,6 +437,8 @@ class StaticServer:
         self.dist = dist
         self.fixtures = fixtures
         self.worker_shim = worker_shim
+        self.index = dist / "index.html"
+        self.routes = _build_routes(dist, fixtures)
         self.hashes = fixture_hashes(fixtures)
         self.requests: list[dict[str, Any]] = []
         self.mismatches: list[str] = []
@@ -455,7 +488,6 @@ class _StaticHandler(http.server.BaseHTTPRequestHandler):
 
     def _serve(self, path: str) -> None:
         owner = self._owner()
-        clean = path.lstrip("/")
         if path == "/__blank":
             owner.requests.append({"t": time.time(), "path": path, "kind": "blank"})
             self._send(
@@ -464,20 +496,29 @@ class _StaticHandler(http.server.BaseHTTPRequestHandler):
                 HTML_TYPE,
             )
             return
-        if clean.startswith("fixtures/"):
-            self._serve_fixture(clean[len("fixtures/") :], path)
+        entry = owner.routes.get(path)
+        kind = ""
+        if entry is None:
+            clean = path.lstrip("/")
+            if (
+                not clean.startswith(("assets/", "fixtures/"))
+                and "/" not in clean
+                and not Path(clean).suffix
+                and owner.index.is_file()
+            ):
+                entry = (owner.index, "asset", "index.html")
+                kind = "spa"
+        if entry is None:
+            self._not_found(path)
             return
-        if clean.startswith("assets/") or "/" not in clean:
-            self._serve_asset(clean, path)
-            return
-        self._not_found(path)
+        file, route_kind, rel = entry
+        if route_kind == "fixture":
+            self._serve_fixture(file, rel, path)
+        else:
+            self._serve_asset(file, path, kind or "asset")
 
-    def _serve_fixture(self, rel: str, request_path: str) -> None:
+    def _serve_fixture(self, file: Path, rel: str, request_path: str) -> None:
         owner = self._owner()
-        file = _safe_child(owner.fixtures, rel)
-        if file is None:
-            self._not_found(request_path)
-            return
         data = file.read_bytes()
         ok = owner.hashes.get(rel) == hashlib.sha256(data).hexdigest()
         if not ok:
@@ -487,22 +528,12 @@ class _StaticHandler(http.server.BaseHTTPRequestHandler):
         )
         self._send(200, data, _image_type(file), no_store=True)
 
-    def _serve_asset(self, clean: str, request_path: str) -> None:
+    def _serve_asset(self, file: Path, request_path: str, kind: str) -> None:
         owner = self._owner()
-        file = _safe_child(owner.dist, clean)
-        if file is None:
-            if not Path(clean).suffix:
-                index = owner.dist / "index.html"
-                if index.is_file():
-                    owner.requests.append({"t": time.time(), "path": request_path, "kind": "spa"})
-                    self._send(200, index.read_bytes(), HTML_TYPE)
-                    return
-            self._not_found(request_path)
-            return
         data = file.read_bytes()
         if file.name.startswith("decodeWorker-") and file.suffix == ".js":
             data = owner.worker_shim.read_bytes() + b"\n" + data
-        owner.requests.append({"t": time.time(), "path": request_path, "kind": "asset"})
+        owner.requests.append({"t": time.time(), "path": request_path, "kind": kind})
         self._send(200, data, _asset_type(file), no_store=False)
 
     def _not_found(self, path: str) -> None:

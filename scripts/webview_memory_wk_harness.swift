@@ -155,6 +155,20 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url,
+              url.scheme == "http",
+              url.host == "127.0.0.1" else {
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         writeResult("{\"navigation_error\":\"\(error.localizedDescription)\"}")
     }

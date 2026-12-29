@@ -4,13 +4,12 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import importlib.util
 import json
 import sys
 import tempfile
 import unittest
-import urllib.error
-import urllib.request
 from pathlib import Path
 from types import ModuleType
 from unittest import mock
@@ -36,6 +35,16 @@ cli = _load_module("measure_webview_memory", SCRIPTS / "measure-webview-memory.p
 gtk_harness = _load_module(
     "webview_memory_webkitgtk_harness", SCRIPTS / "webview_memory_webkitgtk_harness.py"
 )
+
+
+def _http_get(port: int, path: str) -> tuple[int, bytes]:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        return response.status, response.read()
+    finally:
+        conn.close()
 
 
 class ExpectedTests(unittest.TestCase):
@@ -134,19 +143,19 @@ class ServerTests(unittest.TestCase):
             shim = root / "shim.js"
             shim.write_text("shim();", encoding="utf-8")
             with wm.StaticServer(dist, fixtures, shim) as server:
-                base = f"http://127.0.0.1:{server.port}"
-                self.assertEqual(urllib.request.urlopen(base + "/").read(), b"<html>index</html>")
-                self.assertEqual(urllib.request.urlopen(base + "/assets/app.js").read(), b"app();")
-                worker = urllib.request.urlopen(base + "/assets/decodeWorker-abc.js").read()
+                self.assertEqual(_http_get(server.port, "/"), (200, b"<html>index</html>"))
+                self.assertEqual(_http_get(server.port, "/assets/app.js"), (200, b"app();"))
+                status, worker = _http_get(server.port, "/assets/decodeWorker-abc.js")
+                self.assertEqual(status, 200)
                 self.assertTrue(worker.startswith(b"shim();"))
                 self.assertTrue(worker.endswith(b"worker();"))
-                self.assertEqual(urllib.request.urlopen(base + "/fixtures/a.jpg").read(), b"image")
+                self.assertEqual(_http_get(server.port, "/fixtures/a.jpg"), (200, b"image"))
                 self.assertEqual(
                     wm.fixture_hashes(fixtures)["a.jpg"],
                     hashlib.sha256(b"image").hexdigest(),
                 )
-                with self.assertRaises(urllib.error.HTTPError):
-                    urllib.request.urlopen(base + "/assets/missing.js")
+                self.assertEqual(_http_get(server.port, "/assets/missing.js")[0], 404)
+                self.assertEqual(_http_get(server.port, "/fixtures/../index.html")[0], 404)
                 self.assertTrue(any(r["kind"] == "fixture" for r in server.requests))
 
     def test_reports_hash_mismatch_and_blank(self) -> None:
@@ -155,12 +164,11 @@ class ServerTests(unittest.TestCase):
             dist, fixtures = self._make_tree(root)
             with wm.StaticServer(dist, fixtures, fixtures / "none.js") as server:
                 (fixtures / "a.jpg").write_bytes(b"changed")
-                base = f"http://127.0.0.1:{server.port}"
-                self.assertEqual(
-                    urllib.request.urlopen(base + "/fixtures/a.jpg").read(), b"changed"
-                )
+                self.assertEqual(_http_get(server.port, "/fixtures/a.jpg"), (200, b"changed"))
                 self.assertIn("a.jpg", server.mismatches)
-                self.assertIn(b"blank", urllib.request.urlopen(base + "/__blank").read())
+                status, body = _http_get(server.port, "/__blank")
+                self.assertEqual(status, 200)
+                self.assertIn(b"blank", body)
 
 
 class CliTests(unittest.TestCase):
@@ -196,6 +204,29 @@ class CliTests(unittest.TestCase):
         for argv, expected in cases:
             self.assertEqual(parser.parse_args(argv).out, expected)
 
+    def test_link_node_modules_and_peak_label(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "baseline"
+            src.mkdir()
+            cli.link_node_modules(src)
+            link = src / "node_modules"
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.resolve(), (ROOT / "node_modules").resolve())
+            cli.link_node_modules(src)
+            self.assertTrue(link.is_symlink())
+        self.assertEqual(
+            cli._wk_peak_label({"measure": {"webContent": [{"lifetimeMax": 1024**3}]}}),
+            "  peak=1024.0 MiB",
+        )
+        self.assertEqual(
+            cli._wk_peak_label({"measure": {"webContent": []}}),
+            "  unavailable WebContent peak (processes=0)",
+        )
+        self.assertEqual(
+            cli._wk_peak_label({"measure": {"webContent": [{"lifetimeMax": 0}]}}),
+            "  unavailable WebContent peak",
+        )
+
     def test_generate_fixtures_requires_magick(self) -> None:
         with mock.patch.object(wm.shutil, "which", return_value=None):
             with self.assertRaises(RuntimeError):
@@ -229,6 +260,7 @@ class GtkHarnessTests(unittest.TestCase):
             harness.write_result("first")
             harness.write_result("second")
             self.assertEqual(result.read_text(), "first")
+            self.assertEqual(list(Path(tmp).glob(".out.json.*.tmp")), [])
             timeout = gtk_harness.Harness(self._args(Path(tmp) / "t.json"), None, None, None)
             timeout.last_status = '{"ready": "true"}'
             self.assertTrue(timeout.on_timeout())
@@ -286,6 +318,15 @@ def _valid_worker_result() -> dict[str, object]:
             ],
             "workers": [
                 {
+                    "requests": [
+                        {
+                            "msg": {
+                                "type": "decode",
+                                "id": 1,
+                                "url": "/fixtures/worker-over-jpg/p1.jpg",
+                            }
+                        }
+                    ],
                     "replies": [{"type": "ready", "ok": True}, {"type": "page", "id": 1}],
                     "errors": [],
                     "events": [],
@@ -337,6 +378,17 @@ class ValidationTests(unittest.TestCase):
             lambda item: item["js"]["workers"][0]["replies"].append({"type": "error"})
         )
         self.assertIn("worker errors", wm.validate_result(error_reply))
+        duplicate = _mutated_result(
+            lambda item: (
+                item["expected"].__setitem__("workerPages", 2),
+                item["js"]["workers"][0]["replies"].append({"type": "page", "id": 1}),
+            )
+        )
+        self.assertIn("missing worker page replies", wm.validate_result(duplicate))
+        unmatched = _mutated_result(
+            lambda item: item["js"]["workers"][0]["replies"].append({"type": "page", "id": 9})
+        )
+        self.assertIn("unmatched worker page reply", wm.validate_result(unmatched))
         fallback = _mutated_result(lambda item: item["js"]["loads"][1].__setitem__(1, "main"))
         self.assertIn("worker fallback to main-thread decode", wm.validate_result(fallback))
         js_error = _mutated_result(lambda item: item["js"].__setitem__("jsErrors", ["boom"]))
@@ -367,6 +419,10 @@ class ValidationTests(unittest.TestCase):
             lambda item: item["measure"]["webContent"][0].__setitem__("lifetimeMax", 0)
         )
         self.assertEqual(wm.validate_result(no_peak), ["no usable WebContent peak measurement"])
+        two_web = _mutated_result(
+            lambda item: item["measure"]["webContent"].append({"pid": 2, "lifetimeMax": 1024**3})
+        )
+        self.assertEqual(wm.validate_result(two_web), ["expected one WebContent process, found 2"])
         gtk_empty = _mutated_result(
             lambda item: item.__setitem__(
                 "measure", {"metric": "VmHWM (peak RSS)", "webKitWebProcess": []}

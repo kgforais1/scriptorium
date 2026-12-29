@@ -21,6 +21,7 @@ import argparse
 import ctypes
 import io
 import json
+import os
 import shutil
 import subprocess
 import tarfile
@@ -227,6 +228,14 @@ def extract_ref(ref: str, target: Path) -> None:
         bundle.extractall(target)
 
 
+def link_node_modules(src: Path) -> None:
+    """Expose the repo's installed node_modules in an extracted tree."""
+    link = src / "node_modules"
+    if link.is_symlink() or link.exists():
+        link.unlink() if link.is_symlink() else shutil.rmtree(link)
+    link.symlink_to(ROOT / "node_modules", target_is_directory=True)
+
+
 def prepare(args: argparse.Namespace) -> None:
     """Generate fixtures and build both frontends under out_dir."""
     out_dir = Path(args.out)
@@ -235,6 +244,7 @@ def prepare(args: argparse.Namespace) -> None:
     shutil.copytree(ROOT / "dist", out_dir / "dist-capped", dirs_exist_ok=True)
     baseline_src = out_dir / "baseline-src"
     extract_ref(args.baseline_ref, baseline_src)
+    link_node_modules(baseline_src)
     run_build(baseline_src)
     shutil.copytree(baseline_src / "dist", out_dir / "dist-baseline", dirs_exist_ok=True)
     print(f"prepared fixtures and frontends in {out_dir}")
@@ -370,9 +380,12 @@ def _matrix_jobs(cases: list[str], builds: list[str], repeats: int) -> list[tupl
 
 def _wk_peak_label(result: dict[str, Any]) -> str:
     peaks = result["measure"]["webContent"]
-    if not peaks:
-        return "  no WebContent peak"
-    return f"  peak={peaks[0].get('lifetimeMax', 0) / 1024**2:.1f} MiB"
+    if len(peaks) != 1:
+        return f"  unavailable WebContent peak (processes={len(peaks)})"
+    peak = peaks[0].get("lifetimeMax")
+    if not isinstance(peak, int) or peak <= 0:
+        return "  unavailable WebContent peak"
+    return f"  peak={peak / 1024**2:.1f} MiB"
 
 
 def _run_wk_jobs(
@@ -507,9 +520,7 @@ def run_gtk_once(
     case: str, build: str, repeat: int, out_dir: Path, timeout: float
 ) -> dict[str, Any]:
     """Run one WebKitGTK measurement in a fresh Docker container."""
-    server = StaticServer(
-        out_dir / f"dist-{build}", out_dir / "fixtures", WORKER_SHIM, host="0.0.0.0"
-    )
+    server = StaticServer(out_dir / f"dist-{build}", out_dir / "fixtures", WORKER_SHIM)
     run_id = f"{case}-{build}-r{repeat}"
     runs_dir = out_dir / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
@@ -537,6 +548,10 @@ def run_gtk_once(
         "--name",
         container,
         "--add-host=host.docker.internal:host-gateway",
+        "--user",
+        f"{os.getuid()}:{os.getgid()}",
+        "-e",
+        "HOME=/tmp",
         "-e",
         "LIBGL_ALWAYS_SOFTWARE=1",
         "-e",
