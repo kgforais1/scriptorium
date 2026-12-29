@@ -189,12 +189,12 @@ def main(argv: list[str] | None = None) -> None:
             flush=True,
         )
         raise SystemExit(2)
-    import gi  # pragma: no cover - only installed in the Linux container
+    import gi  # type: ignore[import-not-found]  # pragma: no cover - Linux container only
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("WebKit2", "4.1")
     gi.require_version("JavaScriptCore", "4.1")
-    from gi.repository import GLib, Gtk, WebKit2
+    from gi.repository import GLib, Gtk, WebKit2  # type: ignore[import-not-found]
 
     Harness(args, Gtk, WebKit2, GLib).run()
 

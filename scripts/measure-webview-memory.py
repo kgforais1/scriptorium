@@ -588,7 +588,9 @@ def run_webkitgtk(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="Measure oversized page decode memory in system webviews (Phase 3)."
+    )
     parser.add_argument(
         "--out", default=str(DEFAULT_OUT), help=f"artifact directory (default {DEFAULT_OUT})"
     )
