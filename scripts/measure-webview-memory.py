@@ -626,17 +626,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Measure oversized page decode memory in system webviews (Phase 3)."
     )
-    parser.add_argument(
-        "--out", default=str(DEFAULT_OUT), help=f"artifact directory (default {DEFAULT_OUT})"
-    )
+    out_help = f"artifact directory (default {DEFAULT_OUT})"
+    parser.add_argument("--out", default=str(DEFAULT_OUT), help=out_help)
     sub = parser.add_subparsers(dest="command", required=True)
     prep = sub.add_parser("prepare", help="generate fixtures and build both frontends")
     prep.add_argument("--baseline-ref", default="167e454")
+    prep.add_argument("--out", default=argparse.SUPPRESS, help=out_help)
     for name, help_text in (
         ("wkwebview", "run WKWebView measurements on macOS"),
         ("webkitgtk", "run WebKitGTK measurements in Docker"),
     ):
         child = sub.add_parser(name, help=help_text)
+        child.add_argument("--out", default=argparse.SUPPRESS, help=out_help)
         child.add_argument("--cases", default="all")
         child.add_argument("--builds", default="capped,baseline")
         child.add_argument("--repeats", type=int, default=3 if name == "wkwebview" else 1)
