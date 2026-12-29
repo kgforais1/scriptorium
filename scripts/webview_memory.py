@@ -28,6 +28,7 @@ OVER_SIZE = (10000, 14000)
 UNDER_SIZE = (4000, 5600)
 ANCHOR_SIZE = (1000, 1400)
 FORMATS = ("jpg", "png", "webp")
+HTML_TYPE = "text/html; charset=utf-8"
 GRADIENT = "gradient:#203040-#e8dcc8"
 
 
@@ -179,6 +180,12 @@ def _link_or_copy(source: Path, target: Path) -> None:
         shutil.copyfile(source, target)
 
 
+def _fixture_source_name(case: str, kind: str, fmt: str) -> str:
+    if case == "exif-jpg":
+        return "orient6.jpg"
+    return f"{'oversized' if kind == 'over' else 'under'}.{fmt}"
+
+
 def create_fixture_books(
     sources: Path, fixtures: Path, manifest: dict[str, dict[str, Any]]
 ) -> None:
@@ -187,26 +194,16 @@ def create_fixture_books(
         shutil.rmtree(fixtures)
     fixtures.mkdir(parents=True)
     for case, cfg in manifest.items():
+        kind = cfg["kind"]
         fmt = cfg["pages"][0]["file"].rsplit(".", 1)[-1]
         for index, page in enumerate(cfg["pages"]):
-            file = page["file"]
-            if case.startswith("main-over"):
-                src = sources / f"oversized.{fmt}"
-            elif case.startswith("main-under"):
-                src = sources / f"under.{fmt}"
-            elif case.startswith("worker-over") and index == 1:
-                src = sources / f"oversized.{fmt}"
-            elif case.startswith("worker-under") and index == 1:
-                src = sources / f"under.{fmt}"
+            if case.startswith("worker-") and index == 0:
+                source_name = f"anchor.{fmt}"
             elif case.startswith("worker-"):
-                src = sources / f"anchor.{fmt}"
-            elif case.startswith("prefetch-"):
-                src = sources / f"oversized.{fmt}"
-            elif case == "exif-jpg":
-                src = sources / "orient6.jpg"
+                source_name = f"{'oversized' if kind == 'over' else 'under'}.{fmt}"
             else:
-                raise ValueError(f"unknown fixture case: {case}")
-            _link_or_copy(src, fixtures / case / file)
+                source_name = _fixture_source_name(case, kind, fmt)
+            _link_or_copy(sources / source_name, fixtures / case / page["file"])
 
 
 def _magick_command(size: tuple[int, int], target: str, out: Path, magick: str) -> list[str]:
@@ -352,7 +349,7 @@ class _StaticHandler(http.server.BaseHTTPRequestHandler):
             self._send(
                 200,
                 b"<!doctype html><meta charset=utf-8><title>blank</title>",
-                "text/html; charset=utf-8",
+                HTML_TYPE,
             )
             return
         if clean.startswith("fixtures/"):
@@ -386,7 +383,7 @@ class _StaticHandler(http.server.BaseHTTPRequestHandler):
                 index = owner.dist / "index.html"
                 if index.is_file():
                     owner.requests.append({"t": time.time(), "path": request_path, "kind": "spa"})
-                    self._send(200, index.read_bytes(), "text/html; charset=utf-8")
+                    self._send(200, index.read_bytes(), HTML_TYPE)
                     return
             self._not_found(request_path)
             return
@@ -418,7 +415,7 @@ def _image_type(file: Path) -> str:
 
 def _asset_type(file: Path) -> str:
     return {
-        ".html": "text/html; charset=utf-8",
+        ".html": HTML_TYPE,
         ".js": "application/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8",
     }.get(file.suffix, "application/octet-stream")
