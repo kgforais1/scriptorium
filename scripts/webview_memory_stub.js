@@ -373,7 +373,7 @@
         if (pred(baseStatus())) return;
         await sleepMs(50);
       }
-      console.error("AUTO_TURN_ERROR timeout waiting for " + label);
+      throw new Error("AUTO_TURN_ERROR timeout waiting for " + label);
     };
     const statusReady = (s, indicator, loaded, workerPages) =>
       s.ready === "true" &&
@@ -385,14 +385,18 @@
     const pressRight = () =>
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     (async () => {
-      await waitFor((s) => statusReady(s, "page 1 of 12", 4, 3), "spread 0");
-      pressRight();
-      await waitFor((s) => s.turning === "true" || s.indicator === "pages 2–3 of 12", "turn 1");
-      await waitFor((s) => statusReady(s, "pages 2–3 of 12", 6, 5), "spread 1");
-      pressRight();
-      await waitFor((s) => s.turning === "true" || s.indicator === "pages 4–5 of 12", "turn 2");
-      await waitFor((s) => statusReady(s, "pages 4–5 of 12", 8, 7), "spread 2");
-      console.log("AUTO_TURN_DONE");
+      try {
+        await waitFor((s) => statusReady(s, "page 1 of 12", 4, 3), "spread 0");
+        pressRight();
+        await waitFor((s) => s.turning === "true" || s.indicator === "pages 2–3 of 12", "turn 1");
+        await waitFor((s) => statusReady(s, "pages 2–3 of 12", 6, 5), "spread 1");
+        pressRight();
+        await waitFor((s) => s.turning === "true" || s.indicator === "pages 4–5 of 12", "turn 2");
+        await waitFor((s) => statusReady(s, "pages 4–5 of 12", 8, 7), "spread 2");
+        console.log("AUTO_TURN_DONE");
+      } catch (err) {
+        console.error(String(err));
+      }
     })();
   }
 })();
