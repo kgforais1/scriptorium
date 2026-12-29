@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -22,7 +23,8 @@ if str(SCRIPTS) not in sys.path:
 
 def _load_module(name: str, path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, path)
-    assert spec and spec.loader
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -137,7 +139,10 @@ class ServerTests(unittest.TestCase):
                 self.assertTrue(worker.startswith(b"shim();"))
                 self.assertTrue(worker.endswith(b"worker();"))
                 self.assertEqual(urllib.request.urlopen(base + "/fixtures/a.jpg").read(), b"image")
-                self.assertEqual(wm.sha256_file(shim), wm.sha256_file(shim))
+                self.assertEqual(
+                    wm.fixture_hashes(fixtures)["a.jpg"],
+                    hashlib.sha256(b"image").hexdigest(),
+                )
                 with self.assertRaises(urllib.error.HTTPError):
                     urllib.request.urlopen(base + "/assets/missing.js")
                 self.assertTrue(any(r["kind"] == "fixture" for r in server.requests))
@@ -214,7 +219,7 @@ class GtkHarnessTests(unittest.TestCase):
             self.assertEqual(result.read_text(), "first")
             timeout = gtk_harness.Harness(self._args(Path(tmp) / "t.json"), None, None, None)
             timeout.last_status = '{"ready": "true"}'
-            self.assertFalse(timeout.on_timeout())
+            self.assertTrue(timeout.on_timeout())
             self.assertTrue(json.loads((Path(tmp) / "t.json").read_text())["timeout"])
 
     def test_handle_status_waits_for_quiet_and_finishes(self) -> None:

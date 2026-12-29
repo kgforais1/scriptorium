@@ -1,11 +1,8 @@
 /* global window, document, navigator, Crypto, performance, location, screen, console, URL, __CFG__ */
 (() => {
   if (window.crypto && typeof window.crypto.randomUUID !== "function") {
-    const uuid = () =>
-      "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-      });
+    const fallbackUuid = "00000000-0000-4000-8000-000000000000";
+    const uuid = () => fallbackUuid;
     try {
       Object.defineProperty(Crypto.prototype, "randomUUID", { value: uuid, configurable: true });
     } catch {
@@ -96,9 +93,13 @@
     },
   };
 
+  const urlOf = (input) => {
+    if (typeof input === "string") return input;
+    return input?.url ?? input?.href ?? "";
+  };
   const origFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
-    const url = typeof input === "string" ? input : (input && input.url) || String(input);
+    const url = urlOf(input);
     const rec = { url, start: now(), end: null, ok: null, status: null };
     P3.fetches.push(rec);
     bump();
@@ -122,7 +123,7 @@
     const origCIB = window.createImageBitmap.bind(window);
     window.createImageBitmap = async (blob, options) => {
       const rec = {
-        options: options ? JSON.parse(JSON.stringify(options)) : null,
+        options: options ? { ...options } : null,
         start: now(),
         end: null,
       };
@@ -144,8 +145,9 @@
     };
   }
 
-  if (window.OffscreenCanvas && window.OffscreenCanvas.prototype.transferToImageBitmap) {
-    const origTransfer = window.OffscreenCanvas.prototype.transferToImageBitmap;
+  const offscreenProto = window.OffscreenCanvas?.prototype;
+  if (offscreenProto?.transferToImageBitmap) {
+    const origTransfer = offscreenProto.transferToImageBitmap;
     window.OffscreenCanvas.prototype.transferToImageBitmap = function () {
       const b = origTransfer.call(this);
       P3.transfers.push({
@@ -162,7 +164,7 @@
 
   for (const name of ["WebGL2RenderingContext", "WebGLRenderingContext"]) {
     const C = window[name];
-    if (!C || !C.prototype.getParameter) continue;
+    if (!C?.prototype.getParameter) continue;
     const orig = C.prototype.getParameter;
     C.prototype.getParameter = function (p) {
       const v = orig.call(this, p);
@@ -203,18 +205,14 @@
       bump();
       const origPost = worker.postMessage.bind(worker);
       worker.postMessage = function (msg, transfer) {
-        try {
-          rec.requests.push({ t: now(), msg: cleanMessage(msg) });
-        } catch (e) {
-          void e;
-        }
+        rec.requests.push({ t: now(), msg: cleanMessage(msg) });
         bump();
         return origPost(msg, transfer);
       };
       const recordMessage = (ev) => {
         const d = ev.data;
-        if (d && d.__phase3) {
-          rec.events.push(Object.assign({ t: now() }, d.__phase3));
+        if (d?.__phase3) {
+          rec.events.push({ t: now(), ...d.__phase3 });
           bump();
           return;
         }
@@ -318,8 +316,8 @@
     P3.workers.some((w) => w.replies.some((r) => r.type === "ready" && r.ok === true));
 
   const baseStatus = () => ({
-    ready: document.querySelector(".reader__canvas")?.getAttribute("data-ready") ?? null,
-    turning: document.querySelector(".reader")?.getAttribute("data-turning") ?? null,
+    ready: document.querySelector(".reader__canvas")?.dataset.ready ?? null,
+    turning: document.querySelector(".reader")?.dataset.turning ?? null,
     indicator: document.querySelector(".reader__indicator")?.textContent?.trim() ?? null,
     loaded: fixtureFetchesComplete().size,
     inflight: inflight(),
@@ -343,8 +341,8 @@
       screenHeight: screen.height,
     },
     indicator: document.querySelector(".reader__indicator")?.textContent?.trim() ?? null,
-    turning: document.querySelector(".reader")?.getAttribute("data-turning") ?? null,
-    ready: document.querySelector(".reader__canvas")?.getAttribute("data-ready") ?? null,
+    turning: document.querySelector(".reader")?.dataset.turning ?? null,
+    ready: document.querySelector(".reader__canvas")?.dataset.ready ?? null,
     maxTexStandalone: (() => {
       try {
         const c = document.createElement("canvas");

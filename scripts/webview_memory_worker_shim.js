@@ -3,16 +3,20 @@
   const post = (m) => {
     try {
       self.postMessage({ __phase3: m });
-    } catch (e) {
-      void e;
+    } catch {
+      // ignore postMessage failure during worker shutdown
     }
+  };
+  const urlOf = (input) => {
+    if (typeof input === "string") return input;
+    return input?.url ?? input?.href ?? "";
   };
   let nextId = 1;
   if (typeof self.fetch === "function") {
     const origFetch = self.fetch.bind(self);
     self.fetch = async (input, init) => {
       const id = nextId++;
-      const url = typeof input === "string" ? input : (input && input.url) || String(input);
+      const url = urlOf(input);
       post({ kind: "fetch", id, state: "start", url, t: performance.now() });
       try {
         const res = await origFetch(input, init);
@@ -35,15 +39,7 @@
     const origCIB = self.createImageBitmap.bind(self);
     self.createImageBitmap = async (blob, options) => {
       const id = nextId++;
-      let opts = null;
-      if (options) {
-        try {
-          opts = JSON.parse(JSON.stringify(options));
-        } catch (e) {
-          opts = null;
-          void e;
-        }
-      }
+      const opts = options ? { ...options } : null;
       post({ kind: "cib", id, state: "start", options: opts, t: performance.now() });
       try {
         const b = await origCIB(blob, options);

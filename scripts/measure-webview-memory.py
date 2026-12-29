@@ -351,26 +351,38 @@ def run_wk_once(
         server.close()
 
 
+def _ordered_builds(repeat: int, builds: list[str]) -> list[str]:
+    order = ("capped", "baseline") if repeat % 2 == 1 else ("baseline", "capped")
+    return [item for item in order if item in builds]
+
+
+def _matrix_jobs(cases: list[str], builds: list[str], repeats: int) -> list[tuple[str, int, str]]:
+    return [
+        (case, repeat, build)
+        for case in cases
+        for repeat in range(1, repeats + 1)
+        for build in _ordered_builds(repeat, builds)
+    ]
+
+
+def _wk_peak_label(result: dict[str, Any]) -> str:
+    peaks = result["measure"]["webContent"]
+    if not peaks:
+        return "  no WebContent peak"
+    return f"  peak={peaks[0].get('lifetimeMax', 0) / 1024**2:.1f} MiB"
+
+
 def run_wkwebview(args: argparse.Namespace) -> None:
     """Run the WKWebView case matrix."""
     out_dir = Path(args.out)
-    cases = selected_cases(args.cases)
-    builds = selected_builds(args.builds)
     results: list[dict[str, Any]] = []
-    for case in cases:
-        for repeat in range(1, args.repeats + 1):
-            order = ["capped", "baseline"] if repeat % 2 == 1 else ["baseline", "capped"]
-            for build in (item for item in order if item in builds):
-                print(f"RUN {case} {build} r{repeat}", flush=True)
-                result = run_wk_once(case, build, repeat, out_dir, args.timeout)
-                write_json(out_dir / "runs" / f"{result['runId']}.full.json", result)
-                results.append(result)
-                peaks = result["measure"]["webContent"]
-                peak_mb = peaks[0].get("lifetimeMax", 0) / 1024**2 if peaks else None
-                print(
-                    f"  peak={peak_mb:.1f} MiB" if peak_mb is not None else "  no WebContent peak",
-                    flush=True,
-                )
+    jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
+    for case, repeat, build in jobs:
+        print(f"RUN {case} {build} r{repeat}", flush=True)
+        result = run_wk_once(case, build, repeat, out_dir, args.timeout)
+        write_json(out_dir / "runs" / f"{result['runId']}.full.json", result)
+        results.append(result)
+        print(_wk_peak_label(result), flush=True)
     write_json(out_dir / "runs-wkwebview-all.json", results)
     print(f"wrote {len(results)} runs to {out_dir / 'runs-wkwebview-all.json'}")
 
@@ -418,7 +430,7 @@ def inspect_webprocess(container: str) -> list[dict[str, str]]:
             if current:
                 processes.append(current)
             current = {"pid": line[len("===PID=") :], "cmdline": ""}
-        elif current is not None and (line.startswith("Vm") or line.startswith("Name:")):
+        elif current is not None and line.startswith(("Vm", "Name:")):
             key, _, value = line.partition(":")
             current[key.strip()] = value.strip()
         elif current is not None and not current["cmdline"]:
@@ -428,13 +440,58 @@ def inspect_webprocess(container: str) -> list[dict[str, str]]:
     return processes
 
 
+def _gtk_shell_command(
+    port: int,
+    stub_name: str,
+    result_name: str,
+    timeout: float,
+    indicator: str,
+    expected_loaded: int,
+    require_worker: bool,
+    expected_worker_pages: int,
+) -> str:
+    return (
+        "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -ac >/dev/null 2>&1 & "
+        "sleep 0.5; exec env DISPLAY=:99 python3 /scripts/webview_memory_webkitgtk_harness.py "
+        f"http://host.docker.internal:{port}/ /work/runs/{stub_name} "
+        f"/work/runs/{result_name} {timeout} 1280 820 '{indicator}' "
+        f"{expected_loaded} {'1' if require_worker else '0'} 1000 {expected_worker_pages}"
+    )
+
+
+def _wait_for_gtk_result(
+    proc: subprocess.Popen[bytes], container: str, result_path: Path, timeout: float
+) -> None:
+    deadline = time.time() + timeout + 30
+    seen_web = False
+    next_check = time.time() + 2.0
+    while time.time() < deadline:
+        if result_path.exists() and result_path.stat().st_size > 0:
+            return
+        if proc.poll() is not None:
+            break
+        if time.time() >= next_check:
+            next_check = time.time() + 2.0
+            present = bool(inspect_webprocess(container))
+            seen_web = seen_web or present
+            if seen_web and not present:
+                result_path.write_text(
+                    json.dumps({"timeout": True, "webprocess_exited": True}),
+                    encoding="utf-8",
+                )
+                return
+        time.sleep(0.05)
+    if not result_path.exists():
+        raise RuntimeError(f"no WebKitGTK result for {result_path.name}")
+
+
 def run_gtk_once(
     case: str, build: str, repeat: int, out_dir: Path, timeout: float
 ) -> dict[str, Any]:
     """Run one WebKitGTK measurement in a fresh Docker container."""
-    dist = out_dir / f"dist-{build}"
-    fixtures = out_dir / "fixtures"
-    server = StaticServer(dist, fixtures, WORKER_SHIM, host="0.0.0.0")
+    server = StaticServer(
+        out_dir / f"dist-{build}", out_dir / "fixtures", WORKER_SHIM, host="0.0.0.0"
+    )
     run_id = f"{case}-{build}-r{repeat}"
     runs_dir = out_dir / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
@@ -445,78 +502,63 @@ def run_gtk_once(
     stub_path.write_text(render_stub(case), encoding="utf-8")
     indicator, expected_loaded, require_worker, expected_worker_pages = expected_for(case)
     container = f"webview-memory-{run_id}".replace("_", "-")[:60]
+    command = _gtk_shell_command(
+        server.port,
+        stub_path.name,
+        result_path.name,
+        timeout,
+        indicator,
+        expected_loaded,
+        require_worker,
+        expected_worker_pages,
+    )
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        container,
+        "--add-host=host.docker.internal:host-gateway",
+        "-e",
+        "LIBGL_ALWAYS_SOFTWARE=1",
+        "-e",
+        "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1",
+        "-v",
+        f"{out_dir.resolve()}:/work:rw",
+        "-v",
+        f"{SCRIPTS}:/scripts:ro",
+        GTK_IMAGE,
+        "sh",
+        "-c",
+        command,
+    ]
     proc = None
     try:
-        command = (
-            "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -ac >/dev/null 2>&1 & "
-            "sleep 0.5; exec env DISPLAY=:99 python3 /scripts/webview_memory_webkitgtk_harness.py "
-            f"http://host.docker.internal:{server.port}/ /work/runs/{stub_path.name} "
-            f"/work/runs/{result_path.name} {timeout} 1280 820 '{indicator}' "
-            f"{expected_loaded} {'1' if require_worker else '0'} 1000 {expected_worker_pages}"
-        )
-        cmd = [
-            "docker",
-            "run",
-            "--rm",
-            "--name",
-            container,
-            "--add-host=host.docker.internal:host-gateway",
-            "-e",
-            "LIBGL_ALWAYS_SOFTWARE=1",
-            "-e",
-            "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1",
-            "-v",
-            f"{out_dir.resolve()}:/work:rw",
-            "-v",
-            f"{SCRIPTS}:/scripts:ro",
-            GTK_IMAGE,
-            "sh",
-            "-c",
-            command,
-        ]
         with log_path.open("wb") as log:
             proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
-            deadline = time.time() + timeout + 30
-            seen_web = False
-            next_check = time.time() + 2.0
-            while time.time() < deadline:
-                if result_path.exists() and result_path.stat().st_size > 0:
-                    break
-                if proc.poll() is not None:
-                    break
-                if time.time() >= next_check:
-                    next_check = time.time() + 2.0
-                    present = bool(inspect_webprocess(container))
-                    seen_web = seen_web or present
-                    if seen_web and not present:
-                        result_path.write_text(
-                            json.dumps({"timeout": True, "webprocess_exited": True}),
-                            encoding="utf-8",
-                        )
-                        break
-                time.sleep(0.05)
-            if not result_path.exists():
-                raise RuntimeError(f"no WebKitGTK result for {run_id}; see {log_path}")
-            js = json.loads(result_path.read_text(encoding="utf-8"))
-            time.sleep(0.2)
-            processes = inspect_webprocess(container)
-            fixture_requests = [r for r in server.requests if r["kind"] == "fixture"]
-            return {
-                "runId": run_id,
-                "case": case,
-                "mode": "webkitgtk",
-                "build": build,
-                "repeat": repeat,
-                "expected": {
-                    "indicator": indicator,
-                    "loaded": expected_loaded,
-                    "requireWorker": require_worker,
-                    "workerPages": expected_worker_pages,
-                },
-                "js": js,
-                "measure": {"metric": "VmHWM (peak RSS)", "webKitWebProcess": processes},
-                "server": {"fixtureRequests": fixture_requests, "mismatches": server.mismatches},
-            }
+            _wait_for_gtk_result(proc, container, result_path, timeout)
+        js = json.loads(result_path.read_text(encoding="utf-8"))
+        time.sleep(0.2)
+        processes = inspect_webprocess(container)
+        return {
+            "runId": run_id,
+            "case": case,
+            "mode": "webkitgtk",
+            "build": build,
+            "repeat": repeat,
+            "expected": {
+                "indicator": indicator,
+                "loaded": expected_loaded,
+                "requireWorker": require_worker,
+                "workerPages": expected_worker_pages,
+            },
+            "js": js,
+            "measure": {"metric": "VmHWM (peak RSS)", "webKitWebProcess": processes},
+            "server": {
+                "fixtureRequests": [r for r in server.requests if r["kind"] == "fixture"],
+                "mismatches": server.mismatches,
+            },
+        }
     finally:
         if proc is not None and proc.poll() is None:
             subprocess.run(
@@ -531,19 +573,15 @@ def run_webkitgtk(args: argparse.Namespace) -> None:
     """Run the WebKitGTK case matrix in Docker."""
     ensure_docker_image()
     out_dir = Path(args.out)
-    cases = selected_cases(args.cases)
-    builds = selected_builds(args.builds)
     results: list[dict[str, Any]] = []
-    for case in cases:
-        for repeat in range(1, args.repeats + 1):
-            order = ["capped", "baseline"] if repeat % 2 == 1 else ["baseline", "capped"]
-            for build in (item for item in order if item in builds):
-                print(f"RUN {case} {build} r{repeat}", flush=True)
-                result = run_gtk_once(case, build, repeat, out_dir, args.timeout)
-                write_json(out_dir / "runs" / f"{result['runId']}.gtk-full.json", result)
-                results.append(result)
-                procs = result["measure"]["webKitWebProcess"]
-                print(f"  processes={len(procs)} timeout={result['js'].get('timeout')}", flush=True)
+    jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
+    for case, repeat, build in jobs:
+        print(f"RUN {case} {build} r{repeat}", flush=True)
+        result = run_gtk_once(case, build, repeat, out_dir, args.timeout)
+        write_json(out_dir / "runs" / f"{result['runId']}.gtk-full.json", result)
+        results.append(result)
+        procs = result["measure"]["webKitWebProcess"]
+        print(f"  processes={len(procs)} timeout={result['js'].get('timeout')}", flush=True)
     write_json(out_dir / "runs-webkitgtk-all.json", results)
     print(f"wrote {len(results)} runs to {out_dir / 'runs-webkitgtk-all.json'}")
 

@@ -82,7 +82,9 @@ class Harness:
 
     def poll(self) -> bool:
         """Ask the page for its status; returns True so GLib repeats."""
-        if self.wrote or self.polling:
+        if self.wrote:
+            return False
+        if self.polling:
             return True
 
         def status_cb(wv: Any, result: Any, _data: object) -> None:
@@ -173,7 +175,7 @@ class Harness:
             status = self.last_status
         self.write_result(json.dumps({"timeout": True, "status": status}))
         print("PHASE3_TIMEOUT", flush=True)
-        return False
+        return self.wrote
 
 
 def main(argv: list[str] | None = None) -> None:
