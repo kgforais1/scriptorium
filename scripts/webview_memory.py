@@ -544,10 +544,13 @@ class _StaticHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
         if no_store:
             self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(data)
+        self.wfile.write(
+            data
+        )  # NOSONAR: route-table allowlist; request path is never a filesystem path
 
 
 def _image_type(file: Path) -> str:
