@@ -548,9 +548,8 @@ class _StaticHandler(http.server.BaseHTTPRequestHandler):
         if no_store:
             self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(
-            data
-        )  # NOSONAR: route-table allowlist; request path is never a filesystem path
+        # Route-table allowlist: request path is never used as a filesystem path.
+        self.wfile.write(data)  # NOSONAR
 
 
 def _image_type(file: Path) -> str:
