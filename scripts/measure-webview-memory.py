@@ -23,6 +23,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import subprocess
 import tarfile
 import time
@@ -516,11 +517,39 @@ def _wait_for_gtk_result(
         raise RuntimeError(f"no WebKitGTK result for {result_path.name}")
 
 
+def _gtk_bind_host() -> str:
+    """Pick a host interface reachable by the Docker container, avoiding all-interfaces."""
+    result = subprocess.run(
+        [
+            "docker",
+            "network",
+            "inspect",
+            "bridge",
+            "--format",
+            "{{(index .IPAM.Config 0).Gateway}}",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    gateway = result.stdout.strip()
+    if gateway:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.bind((gateway, 0))
+            return gateway
+        except OSError:
+            pass
+    # Docker Desktop maps host.docker.internal to the host loopback.
+    return "127.0.0.1"
+
+
 def run_gtk_once(
     case: str, build: str, repeat: int, out_dir: Path, timeout: float
 ) -> dict[str, Any]:
     """Run one WebKitGTK measurement in a fresh Docker container."""
-    server = StaticServer(out_dir / f"dist-{build}", out_dir / "fixtures", WORKER_SHIM)
+    server = StaticServer(
+        out_dir / f"dist-{build}", out_dir / "fixtures", WORKER_SHIM, host=_gtk_bind_host()
+    )
     run_id = f"{case}-{build}-r{repeat}"
     runs_dir = out_dir / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)

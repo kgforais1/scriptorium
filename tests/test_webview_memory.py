@@ -252,6 +252,24 @@ class CliTests(unittest.TestCase):
             "  unavailable WebContent peak",
         )
 
+    def test_gtk_bind_host_prefers_bridge_gateway_and_falls_back(self) -> None:
+        ok_run = mock.Mock(stdout="172.17.0.1\n")
+        fail_run = mock.Mock(stdout="172.17.0.1\n")
+        with (
+            mock.patch.object(cli.subprocess, "run", return_value=ok_run),
+            mock.patch.object(cli.socket, "socket") as sock,
+        ):
+            self.assertEqual(cli._gtk_bind_host(), "172.17.0.1")
+            sock.return_value.__enter__.return_value.bind.return_value = None
+        with (
+            mock.patch.object(cli.subprocess, "run", return_value=fail_run),
+            mock.patch.object(cli.socket, "socket") as sock,
+        ):
+            sock.return_value.__enter__.return_value.bind.side_effect = OSError("no route")
+            self.assertEqual(cli._gtk_bind_host(), "127.0.0.1")
+        with mock.patch.object(cli.subprocess, "run", return_value=mock.Mock(stdout="\n")):
+            self.assertEqual(cli._gtk_bind_host(), "127.0.0.1")
+
     def test_generate_fixtures_requires_magick(self) -> None:
         with mock.patch.object(wm.shutil, "which", return_value=None):
             with self.assertRaises(RuntimeError):
