@@ -1,6 +1,6 @@
 # Plan: Cap decoded scan size, with room for a later 4× zoom
 
-Last reviewed: 2026-12-27
+Last reviewed: 2026-12-29
 Date: 2026-12-26
 Author: Grok (plan author)
 Status: in-progress
@@ -36,9 +36,8 @@ neither changes app behaviour. `921e2fb` makes a cancelled capped decode throw t
 reason and adds the failed-scaling abort test. Documentation commits after the code reviews
 change no application code.
 
-The measurement that Finding 4 and Phase 3 still owe is not in this tree: the code, the plan,
-and the reviews are here, but no webview peak for a full or capped decode exists on
-WKWebView, WebView2, or WebKitGTK.
+Phase 3 measurements for WKWebView and a Docker WebKitGTK container are recorded below
+(2026-12-28). WebView2 and the host decode remain open.
 
 ## Goal
 
@@ -143,6 +142,87 @@ Phase 3 records that measurement. The memory goal is met only when the peak allo
 
 A host decode that allocates the full scan and then scales it moves the spike from the webview to the host. That does not meet the memory goal. The OCR input step already decodes a large JPEG at a reduced DCT scale. A host decode for this plan has to bound the allocation for JPEG, PNG, and WebP. Phase 3 records the process peak, and it records whether each of those formats was decoded at the capped size. If a format cannot avoid the full allocation, that limit is written in this plan. The Phase 3 memory item stays open for that format, and the plan stays active and is not marked complete or archived. The plan is marked complete, and then archived, only when the memory goal is met for JPEG, PNG, and WebP. The Active plans row in `to_do.md` is this plan's row. It is removed when the plan leaves the active set: archived, abandoned, or deferred. The fallback is part of this plan only when the measurement shows the spike remains. It is not built on a guess. The host command is designed after that measurement, not before it.
 
+### Phase 3 measurement method (2026-12-28)
+
+The harness and fixtures stay in gitignored `tmp/phase3-measure/`; only the method and results are committed here. Build the production frontend twice with the same Node/Vite install: capped branch and pre-cap baseline `167e454`. A small static HTTP server serves each build at `/`, its fixture files at same-origin `/fixtures/<book>/<file>`, and the SPA fallback. The WKWebView host is a minimal Swift/AppKit executable compiled with `swiftc` (`tmp/phase3-measure/wk-harness.swift`) that loads `http://127.0.0.1:<port>/` in a fresh `WKWebView` with a fixed 1280×820 window. A `WKUserScript` injected at document start supplies the Tauri stub API shape (`last_book`, `save_progress`, `close_book`, event stubs, `convertFileSrc`); its `convertFileSrc` returns the same-origin `/fixtures/...` URL defined by this server, not the Vite `/@fs/` URL in `scripts/reader-shots.mjs`. The server verifies each served fixture's SHA-256 against the generated file. This runs the real reader engine, worker decoder, `decodeCap`, and prefetch path in the system WKWebView.
+
+The page script wraps `fetch`, `createImageBitmap`, `Worker.postMessage`, worker replies, and `OffscreenCanvas.transferToImageBitmap`; the server prepends the same read-only instrumentation shim to the served worker bundle for both builds so worker `createImageBitmap` options, returned dimensions, errors, and worker fetches are reported to the page script. Worker-path runs are valid only when the worker `ready` reply reports `ok: true`, each expected target page was decoded by the worker with no worker error or fallback, and the expected worker page replies arrived (0 for main-thread/EXIF, 1 for worker isolated, 7 for prefetch; `workerPages`). The main-thread isolated and EXIF runs do not require worker readiness (a webview without worker pieces legitimately uses main-thread decoding); record whether the worker was available and which path decoded each page, and label main-thread and worker measurements separately. Each run also records whether resize options were passed, the returned bitmap sizes, and any canvas scale output.
+
+Normal fixtures use exact stored aspect 1.4: oversized 10000×14000 (full RGBA about 560 MB; allowance 5852×8192 and target 5851×8192 on a non-limiting GPU) and under-allowance 4000×5600 (about 89.6 MB, unchanged). For each of JPEG, PNG, and WebP: an isolated main-thread book is one page containing that target; an isolated worker book is two pages, a 1000×1400 same-aspect anchor as page 0 and the target as page 1, opened at spread 0 so the anchor is main-thread and page 1 is prefetched by the worker (the small anchor is included in both builds and formats); a prefetch book is 12 pages of the oversized format, opened at spread 0 and turned twice with the right arrow to spread 2; and a separate EXIF case is a one-page raw 10000×14000 JPEG with orientation 6 (stored aspect 1.4; displayed sides may swap when the webview applies the tag). The EXIF case bypasses ingest's orientation rewrite, must show no resize options and full-size decoded dimensions followed by canvas scaling, and is recorded separately from the normal capped-vs-full comparison.
+
+A run settles explicitly: the page is ready (`.reader__canvas[data-ready=true]`, the indicator names the expected page range, and `data-turning=false`), the expected distinct fixture page fetches, decode completions, and worker page replies have finished (1 page / 0 worker pages for main-thread isolated; anchor plus target = 2 pages / 1 worker page for worker isolated), no decode or fetch is in flight, and 1 s has passed with no new work. The prefetch book opens at spread 0: the reader must settle at spread 0 (indicator `page 1 of 12`, 4 loaded pages, 3 worker page replies), then receive ArrowRight and settle at spread 1 (indicator `pages 2–3 of 12`, 6 loaded pages, 5 worker replies), then receive ArrowRight and settle at spread 2 (indicator `pages 4–5 of 12`, 8 loaded pages, 7 worker replies). The turn driver waits for `data-turning=true` or the next spread's indicator during each turn, then waits for `data-turning=false` and the expected spread before the next turn. Slots at spread 2 are `[4,5,3,6,7,2,8,1]`; slot maps to page index `slot - 1`, so slot 1 is page 0 (main thread) and slots 2–8 are pages 1–7 in the worker: 8 distinct pages total, not page 8. This exercises turn-triggered prefetch with existing textures. Only after the final settle is the lifetime peak read, while the harness stays alive; the peak covers the initial open and both turns. On macOS record the `com.apple.WebKit.WebContent` PID created for that harness instance (by before/after PID snapshot, excluding pre-existing WebContent processes) and its exact lifetime peak physical footprint from `proc_pid_rusage` (`ri_lifetime_max_phys_footprint`), cross-checked against `Physical footprint (peak)` from `vmmap -summary` (which rounds to 0.1G above 1G); record the host app and GPU/Networking footprints separately, outside the webview pass/fail. Record macOS/WebKit versions and User-Agent, fixed viewport, actual devicePixelRatio, page-box aspect, `MAX_TEXTURE_SIZE` (read from the app's WebGL context via an injected `getParameter` wrapper plus a standalone query), decode target, returned dimensions, and path taken. Run each macOS case 3 times in fresh processes, alternating baseline and capped, and report every run, the median, and min/max; the memory goal is met only when the capped peak is below the full-decode peak in every repeat and the full-scan allocation is actually avoided.
+
+For WebKitGTK, use the same served frontend, fixtures, stub, and worker instrumentation in a WebKitGTK webview inside a Docker Ubuntu 24.04 container (2 CPUs, 4 GB VM; local SonarQube containers stopped for the run) under Xvfb with `LIBGL_ALWAYS_SOFTWARE=1` and Mesa llvmpipe (`tmp/phase3-measure/webkitgtk_harness.py` using WebKit2GTK 2.52.6). The container reaches the host static server through a forwarded port; fixture SHA-256 checks still apply. Identify the container's `WebKitWebProcess` PID by its `/proc/<pid>/status` Name after the fresh view starts, record `/proc/<pid>/status` `VmHWM` (peak RSS, not the same metric as macOS physical footprint), and record `MAX_TEXTURE_SIZE` via the same WebGL wrapper. Label it a container/software-GL measurement, run one repeat per case because of the container's 2 CPUs/4 GB memory, and compare capped vs full only within WebKitGTK. WebView2 requires a Windows host, which this machine does not have; its items remain open and the plan stays active. If a measured capped peak is not below the full-decode peak for a format, record it here and leave the host-decode decision open rather than adding the host decode on a guess.
+
+### Phase 3 results (2026-12-28)
+
+macOS WKWebView: macOS 27.2.1, Apple M5 Max; User-Agent `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)`; viewport 1280×820, DPR 1; `MAX_TEXTURE_SIZE` 16384; page-box aspect 1.4; oversized target 5851×8192. Each value is MiB as median (min–max) of 3 fresh-process runs; `Physical footprint (peak)` from `vmmap` agreed within its 0.1G rounding. Instrumentation confirmed capped oversized runs passed `createImageBitmap` resize `{5851, 8192}` and returned 5851×8192 in both paths; worker runs had `ready ok: true` and the expected page replies (1 for worker isolated, 7 for prefetch). Under-allowance runs passed no resize options and returned 4000×5600. The EXIF orientation-6 run passed no resize options, returned 14000×10000 (the webview applied the orientation tag), then scaled on a canvas to 9688×6920. The open-and-turn prefetch rows were run with the WKWebView window visible and the screen unlocked so each turn could run and settle at spreads 0, 1, and 2.
+
+| Case | Full-decode peak | Capped peak |
+|---|---:|---:|
+| main-over-jpg | 1152.7 (1152.6–1153.4) | 1116.2 (1116.1–1117.8) |
+| main-over-png | 1152.8 (1151.9–1152.9) | 1109.1 (1105.5–1113.5) |
+| main-over-webp | 1152.2 (1152.2–1152.6) | 1114.3 (1113.8–1114.8) |
+| worker-over-jpg | 1165.4 (1165.2–1167.6) | 1167.2 (1166.4–1172.1) |
+| worker-over-png | 1163.5 (1162.6–1168.4) | 1163.7 (1163.6–1164.2) |
+| worker-over-webp | 1163.7 (1162.8–1163.8) | 1163.5 (1163.3–1164.3) |
+| main-under-jpg | 259.5 (258.5–259.7) | 259.1 (257.9–260.4) |
+| main-under-png | 258.3 (256.0–261.4) | 258.9 (258.5–259.8) |
+| main-under-webp | 258.2 (257.4–261.7) | 260.2 (259.6–260.2) |
+| worker-under-jpg | 269.7 (267.7–272.3) | 274.3 (271.5–274.5) |
+| worker-under-png | 276.8 (267.6–277.0) | 270.3 (270.0–274.5) |
+| worker-under-webp | 273.8 (267.7–275.0) | 272.0 (271.3–275.5) |
+| prefetch-jpg (open + 2 turns) | 1277.3 (1178.2–1716.0) | 1343.6 (1342.1–1346.1) |
+| prefetch-png (open + 2 turns) | 1214.5 (1200.4–1699.3) | 1337.3 (1335.8–1346.2) |
+| prefetch-webp (open + 2 turns) | 1214.8 (1214.6–1244.1) | 1341.5 (1341.3–1347.4) |
+| exif-jpg | 1157.2 (1155.0–1161.6) | 1374.2 (1373.5–1375.5) |
+
+Paired peaks by repeat (full/capped MiB), so the every-repeat rule can be checked:
+
+| Case | Repeat 1 | Repeat 2 | Repeat 3 |
+|---|---|---|---:|
+| main-over-jpg | 1153.4/1117.8 | 1152.6/1116.1 | 1152.7/1116.2 |
+| main-over-png | 1152.8/1109.1 | 1151.9/1105.5 | 1152.9/1113.5 |
+| main-over-webp | 1152.6/1113.8 | 1152.2/1114.3 | 1152.2/1114.8 |
+| worker-over-jpg | 1167.6/1172.1 | 1165.2/1166.4 | 1165.4/1167.2 |
+| worker-over-png | 1168.4/1163.6 | 1163.5/1164.2 | 1162.6/1163.7 |
+| worker-over-webp | 1163.7/1163.5 | 1162.8/1163.3 | 1163.8/1164.3 |
+| prefetch-jpg | 1277.3/1346.1 | 1178.2/1342.1 | 1716.0/1343.6 |
+| prefetch-png | 1699.3/1335.8 | 1200.4/1346.2 | 1214.5/1337.3 |
+| prefetch-webp | 1214.8/1341.3 | 1214.6/1347.4 | 1244.1/1341.5 |
+| exif-jpg | 1155.0/1373.5 | 1157.2/1375.5 | 1161.6/1374.2 |
+| main-under-jpg | 259.7/260.4 | 259.5/257.9 | 258.5/259.1 |
+| main-under-png | 261.4/259.8 | 256.0/258.5 | 258.3/258.9 |
+| main-under-webp | 258.2/259.6 | 261.7/260.2 | 257.4/260.2 |
+| worker-under-jpg | 267.7/274.3 | 269.7/271.5 | 272.3/274.5 |
+| worker-under-png | 277.0/270.3 | 276.8/274.5 | 267.6/270.0 |
+| worker-under-webp | 267.7/271.3 | 275.0/272.0 | 273.8/275.5 |
+
+WKWebView still reaches the full-scan order of memory for one oversized page: capped peaks are 1109–1117 MiB on the main thread (only 32–44 MiB, 3–4%, below full) and 1163–1167 MiB in the worker (equal to or up to 2 MiB above full, not below it in every repeat), while the scan's RGBA is about 534 MiB and the capped bitmap would be about 182 MiB. The peak therefore still contains the full-scan decode allocation, and the worker path does not satisfy the below-full rule. The open-and-turn prefetch capped peak is not below full: capped medians are 1337.3–1343.6 MiB, while full-decode medians are 1214.5–1277.3 MiB (full-decode has one 1699.3/1716.0 outlier). Capped exceeds full in 7 of 9 paired repeats. The peak is still well above the capped bitmap size (about 182 MiB), so the full-scan allocation remains; the memory goal is not met. The under-allowance controls are unchanged within run noise (about 258–277 MiB). The EXIF fallback is higher when capped (1374 vs 1157 MiB) because it decodes the full scan and then scales it. The memory goal is not met on WKWebView; the host-decode fallback is required before the plan can complete.
+
+WebKitGTK (Ubuntu 24.04 aarch64 Docker container, 2 CPUs, 4 GB memory; WebKitGTK 2.52.6; Xvfb, Mesa llvmpipe, `LIBGL_ALWAYS_SOFTWARE=1`; viewport 1280×820, DPR 1; `MAX_TEXTURE_SIZE` 16384; page-box aspect 1.4). Values are one fresh-process run in MiB, `VmHWM` (peak RSS, not directly comparable with macOS physical footprint); no 3-repeat median is claimed for this container-limited measurement. The isolated worker runs and the completed capped `prefetch-jpg`/`prefetch-png` runs confirmed worker `ready ok: true` and the expected page replies; failed prefetch attempts that lost the worker were discarded rather than recorded as clean peaks.
+
+| Case | Full-decode `VmHWM` | Capped `VmHWM` |
+|---|---:|---:|
+| main-over-jpg | 2079.9 | 1725.4 |
+| main-over-png | 2078.4 | 1726.0 |
+| main-over-webp | 2080.1 | 1726.0 |
+| worker-over-jpg | 2132.3 | 1728.0 |
+| worker-over-png | 2134.2 | 1731.5 |
+| worker-over-webp | 2660.9 | 2262.3 |
+| main-under-jpg | 731.7 | 671.7 |
+| main-under-png | 731.3 | 733.2 |
+| main-under-webp | 669.2 | 669.6 |
+| worker-under-jpg | 766.3 | 758.6 |
+| worker-under-png | 730.3 | 725.6 |
+| worker-under-webp | 810.5 | 811.4 |
+| prefetch-jpg | WebProcess exited | 3212.3 |
+| prefetch-png | WebProcess exited | 3123.5 |
+| prefetch-webp | WebProcess exited | WebProcess exited |
+| exif-jpg | 2078.3 | 2987.0 |
+
+WebKitGTK's isolated capped peaks are about 15–19% lower than full (roughly 350–400 MiB lower), while `VmHWM` includes WebProcess and software-GL overhead: the under-allowance controls sit near 670–810 MiB. That reduction is consistent with the cap taking effect, but these single container runs cannot separate retained full-scan decode memory from process overhead, so they do not establish whether WebKitGTK avoids the full-scan allocation; the WebKitGTK host-decode decision stays open pending a real Linux desktop and repeated runs. The under-allowance main-under-jpg difference of 60 MiB in one run is uncharacterized, not proof of either noise or a build difference. Baseline prefetch for all three formats and capped WebP prefetch saw `WebKitWebProcess` exit during the run in the 4 GB VM (no kernel OOM log was captured, so the cause is not established); a real Linux desktop with more memory is still needed for a clean prefetch comparison. EXIF capped is higher than full (2987 vs 2078 MiB), matching the full-decode-plus-scale fallback. WebView2 remains unmeasured (no Windows host); its items and the host-decode item stay open and the plan stays active.
+
 ### Alternatives considered
 
 | Option | Why not chosen |
@@ -174,7 +254,7 @@ src/features/reader/engine/engine.ts              — read maxTex before page 1,
 docs/adr/0001-flipbook-engine.md                  — decoding note states the cap and the 4× allowance
 ```
 
-A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before.
+A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before. The Phase 3 measurement itself adds no production files; its scratch harness and fixtures live under `tmp/phase3-measure/`, and the results and method are committed in this plan.
 
 ## Phases & checklist
 
@@ -208,12 +288,12 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 ### Phase 3: Peak memory
 
-- [ ] On WKWebView, for each of JPEG, PNG, and WebP, decode one scan larger than the allowance and one scan under it. Record the webview memory peak for the current full decode and for the capped decode.
-- [ ] On WKWebView, also open and turn a book of oversized JPEG pages, a book of oversized PNG pages, and a book of oversized WebP pages, so the normal prefetch runs, up to eight page loads. Record that peak for the current full decode and for the capped decode. Record the page-box aspect and the GPU `maxTex`. The memory goal is met only when the capped peak is below the current full-scan peak.
-- [ ] Repeat those measurements on WebView2 and on WebKitGTK.
-- [ ] On each of those webviews, decode one oversized JPEG with EXIF orientation 6 that did not go through ingest's orientation rewrite. Record the peak. That page uses the full-decode fallback. The memory goal for ordinary pages is not judged from this file alone.
-- [ ] If a webview still peaks at the full-scan allocation, add the host decode for oversized pages, using the same size rule, and measure again. Leave this item unchecked until that path exists or the measurement shows the webview peak fell.
-- [ ] Record the isolated and prefetch results for JPEG, PNG, and WebP on WKWebView, WebView2, and WebKitGTK in this plan. Record the capped-peak result for each format whether the resize path sufficed or a host decode was added. Do not mark the memory goal done from the resize option alone.
+- [x] On WKWebView, for each of JPEG, PNG, and WebP, decode one scan larger than the allowance and one scan under it. Record the webview memory peak for the current full decode and for the capped decode. Results are in "Phase 3 results (2026-12-28)".
+- [x] On WKWebView, open and turn each oversized JPEG, PNG, and WebP book from spread 0 through spread 2 so turn-triggered prefetch runs with existing textures and up to eight distinct page loads. Record that peak for the current full decode and for the capped decode, the page-box aspect, and the GPU `maxTex`. Recorded above; the memory goal is not met because the full-scan allocation remains.
+- [ ] Repeat those measurements on WebView2 and on WebKitGTK. WebKitGTK isolated runs are recorded above in a 4 GB Docker container (prefetch baseline for all formats and capped WebP saw `WebKitWebProcess` exit during the run in the 4 GB VM; no kernel OOM log was captured); WebView2 is not run (no Windows host).
+- [ ] On each of those webviews, decode one oversized JPEG with EXIF orientation 6 that did not go through ingest's orientation rewrite. Record the peak. WKWebView and WebKitGTK are recorded above; WebView2 remains open. That page uses the full-decode fallback.
+- [ ] If a webview still peaks at the full-scan allocation, add the host decode for oversized pages, using the same size rule, and measure again. WKWebView results show a remaining full-scan-order peak; the WebKitGTK container results are inconclusive and need a real Linux desktop; the host decode is not built in this branch, so this stays open.
+- [ ] Record the isolated and prefetch results for JPEG, PNG, and WebP on WKWebView, WebView2, and WebKitGTK in this plan. WKWebView and partial WebKitGTK results are recorded above; WebView2 remains open. Do not mark the memory goal done from the resize option alone.
 - [ ] If the host decode is added, record the process peak and whether JPEG, PNG, and WebP were decoded at the capped size. A full decode followed by a scale does not close this item.
 
 ### Phase 4: Docs and backlog
@@ -229,14 +309,14 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 - [ ] A page with EXIF orientation 6 still shows the same aspect as an unresized decode, with no stretch.
 - [ ] A page at or under the allowance decodes at its saved size.
 - [ ] The text layer still lines up on a capped page. Boxes stay normalized to the recorded page size.
-- [ ] The Phase 3 memory notes are filled in for WKWebView, WebView2, and WebKitGTK.
+- [ ] The Phase 3 memory notes are filled in for WKWebView, WebView2, and WebKitGTK. WKWebView and a container WebKitGTK run are recorded above; WebView2 remains open.
 - [x] `python3 ci/scripts/check_doc_links.py --offline` reports no broken links in the edited docs.
 - [x] `pnpm lint`, `pnpm typecheck`, `pnpm licenses:check`, and `pnpm test` pass on `523dfb7` (57 files, 855 tests). Documentation commits after it change only this plan.
 
 ## Open questions
 
 - [x] Confirm `ZOOM_ALLOWANCE = 4`. The owner confirmed the 4× allowance on 2026-12-26. The factor stays a single constant so it can be changed in one place.
-- [ ] Phase 3 decides whether the host decode is required. That decision waits on the measurement.
+- [ ] Phase 3 decides whether the host decode is required. WKWebView shows a remaining full-scan-order peak, so the host decode is indicated there; WebKitGTK container runs are inconclusive and WebView2 is unmeasured; the host decode is not built yet.
 
 ## Risks
 

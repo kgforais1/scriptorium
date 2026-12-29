@@ -1,6 +1,6 @@
 # Scriptorium backlog
 
-Last reviewed: 2026-12-27
+Last reviewed: 2026-12-28
 
 Agents: start at **Next Up** (3–5 pointer lines). Detail lives in linked plans, not here.
 Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
@@ -11,7 +11,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 - [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
 - [Release and distribution](plans/2026-12-21-release-and-distribution.md) — unsigned 0.3.0 is published; signing, notarization, and the Store remain
-- [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) — decode cap implemented; platform peak-memory measurements remain open
+- [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) — WKWebView and container WebKitGTK measurements recorded; host decode and WebView2 remain open
 
 ## Active plans
 
@@ -23,10 +23,11 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | approved | unsigned 0.3.0 is published; signing, notarization, and the Store remain |
-| [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) | in-progress | decode cap implemented; peak-memory measurement still open |
+| [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) | in-progress | WKWebView and container WebKitGTK measurements recorded; host decode and WebView2 remain open |
 
 ## Unplanned / small
 
+- **Commit the Phase 3 measurement harness** — follow-up to PR #138: move the reusable static server, page/worker instrumentation, fixture generator, and per-webview drivers from gitignored `tmp/phase3-measure/` into `scripts/`, keep generated fixtures/runs in `tmp/`, bring Python up to `scripts/` lint/typecheck, and update the plan's measurement methods to the committed paths. Windows VM asked for this outside #138 so the WebView2 run does not depend on scratch files.
 - **Drop the openjpeg-sys patch** — `src-tauri/Cargo.toml` patches `openjpeg-sys` 1.0.12 to a fork commit that bundles OpenJPEG 2.5.4 (fixes CVE-2025-54874). Upstream PR [Enet4/openjpeg-sys#5](https://github.com/Enet4/openjpeg-sys/pull/5) asks for a release with 2.5.4. When one ships, bump the crate, delete the `[patch.crates-io]` block, and update `THIRD_PARTY_NOTICES.md`.
 - **Calibration reference: figure captions** — `{{fis|caption=...}}` prints a caption under a figure, but the reader treats `fis` as furniture and drops it, so a caption would be lost from the reference. No page in the committed 135-page corpus uses one. Fix by giving `fis` a caption-printing rule when a calibration page that carries one is added. See
   [`scripts/fetch_calibration_common.py`](scripts/fetch_calibration_common.py) `METADATA_TEMPLATES` and [`scripts/fetch_calibration_reference.py`](scripts/fetch_calibration_reference.py) `_printed_word`.
