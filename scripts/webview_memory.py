@@ -405,7 +405,7 @@ def sha256_file(path: Path) -> str:
 def fixture_hashes(fixtures: Path) -> dict[str, str]:
     """Hash every generated fixture file relative to fixtures."""
     return {
-        str(path.relative_to(fixtures)): sha256_file(path)
+        path.relative_to(fixtures).as_posix(): sha256_file(path)
         for path in fixtures.rglob("*")
         if path.is_file()
     }

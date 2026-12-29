@@ -158,6 +158,16 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(_http_get(server.port, "/fixtures/../index.html")[0], 404)
                 self.assertTrue(any(r["kind"] == "fixture" for r in server.requests))
 
+    def test_fixture_hashes_use_posix_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / "fixtures" / "nested"
+            nested.mkdir(parents=True)
+            (nested / "page.jpg").write_bytes(b"nested")
+            hashes = wm.fixture_hashes(root / "fixtures")
+            self.assertIn("nested/page.jpg", hashes)
+            self.assertNotIn("nested\\page.jpg", hashes)
+
     def test_reports_hash_mismatch_and_blank(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
