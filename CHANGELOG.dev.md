@@ -18,6 +18,9 @@ Internal / developer-facing changes that do not belong in the public
 - Recorded the Phase 3 peak-memory measurements: WKWebView (3 repeats) and a Docker
   WebKitGTK container observation; host decode and WebView2 remain open
   (`plans/2026-12-26-decoded-scan-cap.md`).
+- Added the reusable Phase 3 webview memory harness under `scripts/`
+  (`scripts/measure-webview-memory.py`, `scripts/webview_memory*.py`, `.js`, `.swift`, and
+  the WebKitGTK Dockerfile); generated fixtures and runs stay under `tmp/phase3-measure/`.
 - README and the getting-started guide no longer say the latest release may still be
   v0.2.0, and they no longer tell Windows and Linux readers to build from source until
   0.3.0 ships (`README.md`, `docs/user/getting-started.md`).
