@@ -261,6 +261,18 @@ class CliTests(unittest.TestCase):
             self.assertIn(f'"{src / "node_modules"}"', command)
             self.assertIn(f'"{ROOT / "node_modules"}"', command)
             self.assertIn("A&B", command)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(cli, "_is_windows", return_value=True),
+            mock.patch.object(cli.subprocess, "run") as run,
+        ):
+            src = Path(tmp) / "baseline"
+            existing = src / "node_modules"
+            existing.mkdir(parents=True)
+            (existing / "package.json").write_text("{}", encoding="utf-8")
+            cli.link_node_modules(src)
+            self.assertFalse(existing.exists())
+            run.assert_called_once()
         self.assertEqual(
             cli._wk_peak_label({"measure": {"webContent": [{"lifetimeMax": 1024**3}]}}),
             "  peak=1024.0 MiB",
@@ -273,6 +285,19 @@ class CliTests(unittest.TestCase):
             cli._wk_peak_label({"measure": {"webContent": [{"lifetimeMax": 0}]}}),
             "  unavailable WebContent peak",
         )
+
+    def test_windows_reparse_helper(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "dir"
+            path.mkdir()
+            attrs = mock.Mock(st_file_attributes=0x400)
+            with mock.patch.object(cli.os, "lstat", return_value=attrs):
+                self.assertTrue(cli._is_windows_reparse_dir(path))
+            attrs = mock.Mock(st_file_attributes=0x10)
+            with mock.patch.object(cli.os, "lstat", return_value=attrs):
+                self.assertFalse(cli._is_windows_reparse_dir(path))
+            with mock.patch.object(cli.os, "lstat", side_effect=OSError("missing")):
+                self.assertFalse(cli._is_windows_reparse_dir(path))
 
     def test_gtk_bind_host_prefers_bridge_gateway_and_falls_back(self) -> None:
         ok_run = mock.Mock(stdout="172.17.0.1\n")

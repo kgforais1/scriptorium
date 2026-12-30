@@ -24,6 +24,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import subprocess
 import tarfile
 import time
@@ -247,6 +248,17 @@ def _is_windows() -> bool:
     return os.name == "nt"
 
 
+def _is_windows_reparse_dir(path: Path) -> bool:
+    """Return whether path is a Windows directory link or junction."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    attributes = getattr(info, "st_file_attributes", 0)
+    reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(attributes & reparse)
+
+
 def link_node_modules(src: Path) -> None:
     """Expose the repo's installed node_modules in an extracted tree."""
     target = ROOT / "node_modules"
@@ -254,7 +266,7 @@ def link_node_modules(src: Path) -> None:
     if link.is_symlink() or link.is_file():
         link.unlink()
     elif link.exists():
-        if _is_windows():
+        if _is_windows() and _is_windows_reparse_dir(link):
             link.rmdir()
         else:
             shutil.rmtree(link)
