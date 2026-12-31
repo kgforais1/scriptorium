@@ -8,6 +8,8 @@ Commands:
       Run the fresh-process WKWebView matrix on macOS.
   python3 scripts/measure-webview-memory.py webkitgtk [--repeats 1]
       Run the WebKitGTK matrix in the Ubuntu/Xvfb Docker container.
+  python3 scripts/measure-webview-memory.py webview2 [--repeats 3]
+      Run the fresh-process WebView2 matrix on Windows.
 
 Options shared by the run commands: --cases (comma separated, default all),
 --builds (comma separated capped,baseline), --out (default tmp/phase3-measure),
@@ -42,6 +44,7 @@ from webview_memory import (
     render_stub,
     validate_result,
 )
+from webview_memory_webview2 import run_webview2_once
 
 SCRIPTS = Path(__file__).resolve().parent
 WK_SWIFT = SCRIPTS / "webview_memory_wk_harness.swift"
@@ -472,6 +475,56 @@ def run_wkwebview(args: argparse.Namespace) -> None:
         raise SystemExit(f"{invalid} invalid WKWebView run(s) rejected")
 
 
+def _webview2_peak_label(result: dict[str, Any]) -> str:
+    """Return one-line peak summary for a valid WebView2 result."""
+    processes = result["measure"]["webview2"]
+    peaks = [
+        process["peakWorkingSet"]
+        for process in processes
+        if process.get("type") == "renderer"
+        and isinstance(process.get("peakWorkingSet"), int)
+        and process["peakWorkingSet"] > 0
+    ]
+    if not peaks:
+        return "  unavailable WebView2 renderer peak"
+    return f"  peak={max(peaks) / 1024**2:.1f} MiB"
+
+
+def _run_webview2_jobs(
+    jobs: list[tuple[str, int, str]], out_dir: Path, timeout: float, results: list[dict[str, Any]]
+) -> int:
+    invalid = 0
+    for case, repeat, build in jobs:
+        print(f"RUN {case} {build} r{repeat}", flush=True)
+        try:
+            result = run_webview2_once(case, build, repeat, out_dir, timeout)
+        except RuntimeError as exc:
+            invalid += 1
+            print(f"  INVALID: {exc}", flush=True)
+            continue
+        write_json(out_dir / "runs" / f"{result['runId']}.webview2-full.json", result)
+        errors = result.get("validationErrors") or []
+        if errors:
+            invalid += 1
+            print(f"  INVALID: {'; '.join(errors)}", flush=True)
+            continue
+        results.append(result)
+        print(_webview2_peak_label(result), flush=True)
+    return invalid
+
+
+def run_webview2(args: argparse.Namespace) -> None:
+    """Run the WebView2 case matrix."""
+    out_dir = Path(args.out)
+    results: list[dict[str, Any]] = []
+    jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
+    invalid = _run_webview2_jobs(jobs, out_dir, args.timeout, results)
+    write_json(out_dir / "runs-webview2-all.json", results)
+    print(f"wrote {len(results)} valid runs to {out_dir / 'runs-webview2-all.json'}")
+    if invalid:
+        raise SystemExit(f"{invalid} invalid WebView2 run(s) rejected")
+
+
 def docker_image_ready() -> bool:
     """Return True if the WebKitGTK measurement image exists."""
     return (
@@ -737,13 +790,16 @@ def build_parser() -> argparse.ArgumentParser:
     for name, help_text in (
         ("wkwebview", "run WKWebView measurements on macOS"),
         ("webkitgtk", "run WebKitGTK measurements in Docker"),
+        ("webview2", "run WebView2 measurements on Windows"),
     ):
         child = sub.add_parser(name, help=help_text)
         child.add_argument("--out", default=argparse.SUPPRESS, help=out_help)
         child.add_argument("--cases", default="all")
         child.add_argument("--builds", default="capped,baseline")
         child.add_argument(
-            "--repeats", type=positive_repeats, default=3 if name == "wkwebview" else 1
+            "--repeats",
+            type=positive_repeats,
+            default=3 if name in ("wkwebview", "webview2") else 1,
         )
         child.add_argument("--timeout", type=float, default=120.0)
     return parser
@@ -753,7 +809,12 @@ def main(argv: list[str] | None = None) -> None:
     """Parse arguments and run one command."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    handlers = {"prepare": prepare, "wkwebview": run_wkwebview, "webkitgtk": run_webkitgtk}
+    handlers = {
+        "prepare": prepare,
+        "wkwebview": run_wkwebview,
+        "webkitgtk": run_webkitgtk,
+        "webview2": run_webview2,
+    }
     handlers[args.command](args)
 
 

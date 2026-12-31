@@ -259,7 +259,31 @@ def _webcontent_identity_errors(measure: dict[str, Any], web: list[dict[str, Any
     return []
 
 
+def _webview2_measure_errors(processes: list[dict[str, Any]]) -> list[str]:
+    """Return measurement errors for the WebView2 process records."""
+    renderers = [process for process in processes if process.get("type") == "renderer"]
+    if not renderers:
+        return ["no WebView2 renderer peak measurement"]
+    if not any(
+        isinstance(process.get("peakWorkingSet"), int) and process["peakWorkingSet"] > 0
+        for process in renderers
+    ):
+        return ["no usable WebView2 renderer peak"]
+    return []
+
+
+def _webview2_attribution_errors(measure: dict[str, Any]) -> list[str]:
+    """Return attribution errors for a WebView2 measure block."""
+    if measure.get("attribution") == "ambiguous":
+        return ["WebView2 process attribution ambiguous"]
+    return []
+
+
 def _measurement_errors(measure: dict[str, Any]) -> list[str]:
+    if "webview2" in measure:
+        errors = _webview2_measure_errors(measure.get("webview2") or [])
+        errors.extend(_webview2_attribution_errors(measure))
+        return errors
     if "webKitWebProcess" in measure:
         return _webkitgtk_measure_errors(measure.get("webKitWebProcess") or [])
     web = measure.get("webContent") or []
