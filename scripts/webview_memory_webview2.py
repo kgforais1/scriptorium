@@ -93,13 +93,12 @@ def _run_powershell(script: str) -> str:
     command = ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand"]
     try:
         # Static encoded script only; callers pass fixed filters or an integer PID.
-        result = (
-            subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-                [*command, _powershell_encoded(script)],
-                capture_output=True,
-                text=True,
-                timeout=POWERSHELL_TIMEOUT_S,
-            )
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        result = subprocess.run(
+            [*command, _powershell_encoded(script)],
+            capture_output=True,
+            text=True,
+            timeout=POWERSHELL_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"process query timed out after {POWERSHELL_TIMEOUT_S} s") from exc

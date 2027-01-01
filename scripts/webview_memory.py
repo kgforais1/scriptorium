@@ -278,7 +278,7 @@ def _webview2_measure_errors(processes: object) -> list[str]:
 
 def _webview2_attribution_errors(measure: dict[str, Any]) -> list[str]:
     """Return attribution errors for a WebView2 measure block."""
-    if measure.get("attribution") == "ambiguous":
+    if measure.get("attribution") not in ("user-data-dir", "parent-pid"):
         return ["WebView2 process attribution ambiguous"]
     return []
 

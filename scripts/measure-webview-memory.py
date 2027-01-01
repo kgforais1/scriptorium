@@ -20,9 +20,11 @@ gitignored --out directory.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import ctypes
 import io
 import json
+import math
 import os
 import shutil
 import socket
@@ -212,6 +214,17 @@ def selected_builds(value: str) -> list[str]:
     return names
 
 
+def positive_timeout(value: str) -> float:
+    """Parse --timeout and require a positive finite number of seconds."""
+    try:
+        timeout = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("timeout must be a number") from exc
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise argparse.ArgumentTypeError("timeout must be positive")
+    return timeout
+
+
 def positive_repeats(value: str) -> int:
     """Parse --repeats and require a positive integer."""
     try:
@@ -232,6 +245,43 @@ def write_json(path: Path, data: Any) -> None:
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def output_lock(out_dir: Path) -> Any:
+    """Hold an exclusive non-blocking lock for one measurement runner."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    handle = (out_dir / ".measure.lock").open("a+", encoding="utf-8")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(" ")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        handle.close()
+        raise SystemExit(f"another measurement run is using {out_dir}") from exc
+    try:
+        yield
+    finally:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        handle.close()
 
 
 def run_build(cwd: Path) -> None:
@@ -459,12 +509,13 @@ def run_wkwebview(args: argparse.Namespace) -> None:
     out_dir = Path(args.out)
     results: list[dict[str, Any]] = []
     jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
-    aggregate = _reset_aggregate(out_dir / "runs-wkwebview-all.json")
-    invalid = _run_wk_jobs(jobs, out_dir, args.timeout, results)
-    write_json(aggregate, results)
-    print(f"wrote {len(results)} valid runs to {aggregate}")
-    if invalid:
-        raise SystemExit(f"{invalid} invalid WKWebView run(s) rejected")
+    with output_lock(out_dir):
+        aggregate = _reset_aggregate(out_dir / "runs-wkwebview-all.json")
+        invalid = _run_wk_jobs(jobs, out_dir, args.timeout, results)
+        if invalid:
+            raise SystemExit(f"{invalid} invalid WKWebView run(s) rejected; aggregate not written")
+        write_json(aggregate, results)
+        print(f"wrote {len(results)} valid runs to {aggregate}")
 
 
 def _webview2_peak_label(result: dict[str, Any]) -> str:
@@ -507,17 +558,29 @@ def _run_webview2_jobs(
     return invalid
 
 
+def _reset_webview2_runs(out_dir: Path) -> None:
+    """Remove stale per-run WebView2 artifacts from an earlier matrix."""
+    runs = out_dir / "runs"
+    if not runs.is_dir():
+        return
+    for path in runs.glob("*.webview2*"):
+        if path.is_file():
+            path.unlink(missing_ok=True)
+
+
 def run_webview2(args: argparse.Namespace) -> None:
     """Run the WebView2 case matrix."""
     out_dir = Path(args.out)
     results: list[dict[str, Any]] = []
     jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
-    aggregate = _reset_aggregate(out_dir / "runs-webview2-all.json")
-    invalid = _run_webview2_jobs(jobs, out_dir, args.timeout, results)
-    write_json(aggregate, results)
-    print(f"wrote {len(results)} valid runs to {aggregate}")
-    if invalid:
-        raise SystemExit(f"{invalid} invalid WebView2 run(s) rejected")
+    with output_lock(out_dir):
+        aggregate = _reset_aggregate(out_dir / "runs-webview2-all.json")
+        _reset_webview2_runs(out_dir)
+        invalid = _run_webview2_jobs(jobs, out_dir, args.timeout, results)
+        if invalid:
+            raise SystemExit(f"{invalid} invalid WebView2 run(s) rejected; aggregate not written")
+        write_json(aggregate, results)
+        print(f"wrote {len(results)} valid runs to {aggregate}")
 
 
 def docker_image_ready() -> bool:
@@ -764,12 +827,13 @@ def run_webkitgtk(args: argparse.Namespace) -> None:
     out_dir = Path(args.out)
     results: list[dict[str, Any]] = []
     jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
-    aggregate = _reset_aggregate(out_dir / "runs-webkitgtk-all.json")
-    invalid = _run_gtk_jobs(jobs, out_dir, args.timeout, results)
-    write_json(aggregate, results)
-    print(f"wrote {len(results)} valid runs to {aggregate}")
-    if invalid:
-        raise SystemExit(f"{invalid} invalid WebKitGTK run(s) rejected")
+    with output_lock(out_dir):
+        aggregate = _reset_aggregate(out_dir / "runs-webkitgtk-all.json")
+        invalid = _run_gtk_jobs(jobs, out_dir, args.timeout, results)
+        if invalid:
+            raise SystemExit(f"{invalid} invalid WebKitGTK run(s) rejected; aggregate not written")
+        write_json(aggregate, results)
+        print(f"wrote {len(results)} valid runs to {aggregate}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -797,7 +861,7 @@ def build_parser() -> argparse.ArgumentParser:
             type=positive_repeats,
             default=3 if name in ("wkwebview", "webview2") else 1,
         )
-        child.add_argument("--timeout", type=float, default=120.0)
+        child.add_argument("--timeout", type=positive_timeout, default=120.0)
     return parser
 
 

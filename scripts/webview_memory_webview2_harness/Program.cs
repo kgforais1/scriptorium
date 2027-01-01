@@ -59,7 +59,7 @@ internal static class Program
             _quietMs = args.QuietMs;
             ClientSize = new System.Drawing.Size(args.Width, args.Height);
             _statusTimer.Tick += (_, _) => PollStatus();
-            _timeoutTimer.Interval = (int)Math.Ceiling(args.Timeout * 1000);
+            _timeoutTimer.Interval = Math.Max(1, (int)Math.Ceiling(args.Timeout * 1000));
             _timeoutTimer.Tick += (_, _) => OnTimeout();
         }
 

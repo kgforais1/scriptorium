@@ -105,10 +105,20 @@ class Webview2ValidationTests(unittest.TestCase):
         self.assertEqual(wm.validate_result(result), ["no usable WebView2 renderer peak"])
 
     def test_ambiguous_attribution_is_invalid(self) -> None:
+        for value in ("ambiguous", "", None, "unknown"):
+            with self.subTest(value=value):
+                result = _mutated_webview2_result(
+                    lambda item, v=value: item["measure"].__setitem__("attribution", v)
+                )
+                self.assertEqual(
+                    wm.validate_result(result), ["WebView2 process attribution ambiguous"]
+                )
+
+    def test_parent_pid_attribution_is_valid(self) -> None:
         result = _mutated_webview2_result(
-            lambda item: item["measure"].__setitem__("attribution", "ambiguous")
+            lambda item: item["measure"].__setitem__("attribution", "parent-pid")
         )
-        self.assertIn("WebView2 process attribution ambiguous", wm.validate_result(result))
+        self.assertEqual(wm.validate_result(result), [])
 
     def test_malformed_process_records_are_rejected(self) -> None:
         for value in ([1], [None], "bad", None):
@@ -340,6 +350,51 @@ class Webview2CliTests(unittest.TestCase):
         args = parser.parse_args(["webview2"])
         self.assertEqual(args.command, "webview2")
         self.assertEqual(args.repeats, 3)
+        for invalid in ("0", "-1", "nan", "inf", "abc"):
+            with self.assertRaises(SystemExit):
+                parser.parse_args(["webview2", "--timeout", invalid])
+
+    def test_incomplete_matrix_does_not_publish_aggregate(self) -> None:
+        runners = {"webview2": "webview2", "wkwebview": "wk", "webkitgtk": "gtk"}
+        for command, short in runners.items():
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp:
+                aggregate = Path(tmp) / f"runs-{command}-all.json"
+                args = cli.build_parser().parse_args([command, "--out", tmp])
+                handler = getattr(cli, f"run_{command}")
+                with (
+                    mock.patch.object(cli, "ensure_docker_image"),
+                    mock.patch.object(cli, f"_run_{short}_jobs", return_value=1),
+                ):
+                    with self.assertRaisesRegex(SystemExit, "aggregate not written"):
+                        handler(args)
+                self.assertFalse(aggregate.exists())
+
+    def test_webview2_runner_clears_stale_runs_and_locks_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            runs = out / "runs"
+            runs.mkdir()
+            old_full = runs / "old-case-capped-r1.webview2-full.json"
+            old_full.write_text("{}", encoding="utf-8")
+            old_other = runs / "old-case-capped-r1.full.json"
+            old_other.write_text("{}", encoding="utf-8")
+            args = cli.build_parser().parse_args(["webview2", "--out", tmp])
+            with mock.patch.object(cli, "_run_webview2_jobs", return_value=0) as jobs:
+                cli.run_webview2(args)
+            self.assertFalse(old_full.exists())
+            self.assertTrue(old_other.exists())
+            jobs.assert_called_once()
+            aggregate = out / "runs-webview2-all.json"
+            self.assertTrue(aggregate.exists())
+            self.assertEqual(json.loads(aggregate.read_text(encoding="utf-8")), [])
+
+    def test_output_lock_rejects_overlap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            with cli.output_lock(out):
+                with self.assertRaisesRegex(SystemExit, "another measurement run"):
+                    with cli.output_lock(out):
+                        pass
 
     def test_webview2_subcommand_accepts_out(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
