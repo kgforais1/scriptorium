@@ -40,6 +40,7 @@ internal static class Program
         private bool _wrote;
         private string _timeoutPayload;
         private bool _polling;
+        private bool _finishing;
         private int? _lastActivity;
         private DateTime? _stableSince;
         private string _lastStatus = "";
@@ -105,7 +106,7 @@ internal static class Program
 
         private async void PollStatus()
         {
-            if (_wrote || _timeoutPayload != null || _polling || _view == null) { return; }
+            if (_wrote || _timeoutPayload != null || _polling || _finishing || _view == null) { return; }
             _polling = true;
             try
             {
@@ -159,7 +160,9 @@ internal static class Program
 
         private async void Finish()
         {
-            if (_wrote || _timeoutPayload != null || _view == null) { return; }
+            if (_finishing || _wrote || _timeoutPayload != null || _view == null) { return; }
+            _finishing = true;
+            _statusTimer.Stop();
             string inner;
             try
             {

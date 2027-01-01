@@ -14,8 +14,8 @@ Parent plan: `plans/2026-12-26-decoded-scan-cap.md` — Phase 3 items still open
   (`webview-memory-webview2.csproj` + `Program.cs`), `webview2` subcommand wiring in
   `scripts/measure-webview-memory.py` (parser loop, repeats default, handlers dict,
   module docstring), the `webview2` validation branch in `scripts/webview_memory.py`,
-  and new `tests/test_webview_memory_webview2.py` (14 tests, all passing).
-- `tests/test_webview_memory.py` and the new WebView2 tests all pass (43 tests).
+  and new `tests/test_webview_memory_webview2.py` (20 tests, all passing).
+- `tests/test_webview_memory.py` and the new WebView2 tests all pass (49 tests).
 - No `policy:file-size allow=` marker was added to `scripts/webview_memory.py`
   (620 lines > 600 soft cap); that needs owner approval per AGENTS.md principle 14.
 - The C# host now compiles cleanly on this machine: `dotnet build -c Release` on the
@@ -42,6 +42,9 @@ Parent plan: `plans/2026-12-26-decoded-scan-cap.md` — Phase 3 items still open
   WKWebView runner (`scripts/webview_memory_run.py`). All 96 matrix runs used runtime
   159.0.4402.78 (read from the process command lines, because those runs predate the field). Six runs repeated with the fixed host matched the
   matrix peaks to within 5 MiB.
+- Second review round: the host takes one final snapshot instead of possibly overlapping ones;
+  process queries skip the PowerShell profile, time out after 30 s, and reject only their own
+  run on failure.
 
 ## Goal
 

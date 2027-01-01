@@ -30,6 +30,7 @@ HARNESS_DIR = SCRIPTS / "webview_memory_webview2_harness"
 CSPROJ = HARNESS_DIR / "webview-memory-webview2.csproj"
 WEBVIEW2_EXE_NAME = "webview2-harness.exe"
 QUIET_MS = 1000
+POWERSHELL_TIMEOUT_S = 30
 
 _PROCESS_SCRIPT = r"""
 $out = @()
@@ -88,11 +89,16 @@ def _powershell_encoded(script: str) -> str:
 
 def _run_powershell(script: str) -> str:
     """Run a PowerShell script via -EncodedCommand and return stdout."""
-    result = subprocess.run(
-        ["powershell", "-EncodedCommand", _powershell_encoded(script)],
-        capture_output=True,
-        text=True,
-    )
+    command = ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand"]
+    try:
+        result = subprocess.run(
+            [*command, _powershell_encoded(script)],
+            capture_output=True,
+            text=True,
+            timeout=POWERSHELL_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"process query timed out after {POWERSHELL_TIMEOUT_S} s") from exc
     if result.returncode != 0:
         # RuntimeError rejects this run only; the matrix continues.
         raise RuntimeError(f"process query failed: {result.stderr.strip()}")
@@ -102,10 +108,13 @@ def _run_powershell(script: str) -> str:
 def _process_records(wmi_filter: str) -> dict[int, dict[str, Any]]:
     """Return {pid: process record} for live processes matching a Win32_Process filter."""
     out = _run_powershell(_PROCESS_SCRIPT.replace("{filter}", wmi_filter))
-    return {
-        item["pid"]: {**item, "type": parse_process_type(item["commandLine"])}
-        for item in json.loads(out)
-    }
+    try:
+        return {
+            item["pid"]: {**item, "type": parse_process_type(item["commandLine"])}
+            for item in json.loads(out)
+        }
+    except (ValueError, TypeError, KeyError) as exc:
+        raise RuntimeError(f"process query returned unexpected output: {out[:200]!r}") from exc
 
 
 def webview2_process_table() -> dict[int, dict[str, Any]]:
@@ -164,7 +173,6 @@ def run_webview2_once(
     """Run one WebView2 measurement in a fresh process."""
     dist = out_dir / f"dist-{build}"
     fixtures = out_dir / "fixtures"
-    server = StaticServer(dist, fixtures, WORKER_SHIM, host="127.0.0.1")
     run_id = f"{case}-{build}-r{repeat}"
     runs_dir = out_dir / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
@@ -180,6 +188,7 @@ def run_webview2_once(
     if udf_dir.exists():
         shutil.rmtree(udf_dir)
     udf_dir.mkdir(parents=True, exist_ok=True)
+    server = StaticServer(dist, fixtures, WORKER_SHIM, host="127.0.0.1")
     proc = None
     try:
         cmd = [

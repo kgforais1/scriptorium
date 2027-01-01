@@ -265,7 +265,7 @@ def _webview2_measure_errors(processes: list[dict[str, Any]]) -> list[str]:
     if not renderers:
         return ["no WebView2 renderer peak measurement"]
     if not any(
-        isinstance(process.get("peakWorkingSet"), int) and process["peakWorkingSet"] > 0
+        type(process.get("peakWorkingSet")) is int and process["peakWorkingSet"] > 0
         for process in renderers
     ):
         return ["no usable WebView2 renderer peak"]

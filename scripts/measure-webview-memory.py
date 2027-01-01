@@ -458,7 +458,7 @@ def _webview2_peak_label(result: dict[str, Any]) -> str:
         process["peakWorkingSet"]
         for process in processes
         if process.get("type") == "renderer"
-        and isinstance(process.get("peakWorkingSet"), int)
+        and type(process.get("peakWorkingSet")) is int
         and process["peakWorkingSet"] > 0
     ]
     if not peaks:

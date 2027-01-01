@@ -91,6 +91,12 @@ class Webview2ValidationTests(unittest.TestCase):
         )
         self.assertEqual(wm.validate_result(result), ["no usable WebView2 renderer peak"])
 
+    def test_boolean_peak_is_invalid(self) -> None:
+        result = _mutated_webview2_result(
+            lambda item: item["measure"]["webview2"][0].__setitem__("peakWorkingSet", True)
+        )
+        self.assertEqual(wm.validate_result(result), ["no usable WebView2 renderer peak"])
+
     def test_non_integer_peak_is_invalid(self) -> None:
         result = _mutated_webview2_result(
             lambda item: item["measure"]["webview2"][0].__setitem__("peakWorkingSet", "big")
@@ -223,6 +229,30 @@ class Webview2DriverHelperTests(unittest.TestCase):
         with mock.patch.object(w2.subprocess, "run", return_value=failed):
             with self.assertRaisesRegex(RuntimeError, "access denied"):
                 w2.webview2_process_table()
+
+    def test_stalled_or_malformed_process_query_rejects_only_the_run(self) -> None:
+        stalled = w2.subprocess.TimeoutExpired("powershell", 30)
+        with mock.patch.object(w2.subprocess, "run", side_effect=stalled) as run:
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                w2.webview2_process_table()
+            self.assertIn("-NoProfile", run.call_args.args[0])
+            self.assertEqual(run.call_args.kwargs["timeout"], w2.POWERSHELL_TIMEOUT_S)
+        for output in ("Welcome!\n[]", "null", '{"pid": 1}', "[1]", '[{"pid": 1}]'):
+            with self.subTest(output=output):
+                with mock.patch.object(w2, "_run_powershell", return_value=output):
+                    with self.assertRaisesRegex(RuntimeError, "unexpected output"):
+                        w2.webview2_process_table()
+
+    def test_attribute_processes_excludes_unrelated_processes(self) -> None:
+        processes = [
+            {"pid": 100, "ppid": 1, "commandLine": "--user-data-dir=C:\\udf\\run"},
+            {"pid": 101, "ppid": 100, "commandLine": "--type=renderer"},
+            {"pid": 200, "ppid": 2, "commandLine": "--user-data-dir=C:\\other"},
+            {"pid": 201, "ppid": 200, "commandLine": "--type=renderer"},
+        ]
+        records, attribution = w2.attribute_processes(processes, "C:\\udf\\run", 999)
+        self.assertEqual(attribution, "user-data-dir")
+        self.assertEqual([r["pid"] for r in records], [100, 101])
 
 
 class Webview2CliTests(unittest.TestCase):
