@@ -197,6 +197,8 @@ def selected_cases(value: str) -> list[str]:
     unknown = [name for name in names if name not in case_names()]
     if unknown:
         raise SystemExit(f"unknown case(s): {', '.join(unknown)}")
+    if len(set(names)) != len(names):
+        raise SystemExit("--cases must not contain duplicates")
     return names
 
 
@@ -205,6 +207,8 @@ def selected_builds(value: str) -> list[str]:
     names = [item.strip() for item in value.split(",") if item.strip()]
     if any(name not in ("capped", "baseline") for name in names) or not names:
         raise SystemExit(f"--builds must list capped and/or baseline, got {value!r}")
+    if len(set(names)) != len(names):
+        raise SystemExit("--builds must not contain duplicates")
     return names
 
 
@@ -220,9 +224,14 @@ def positive_repeats(value: str) -> int:
 
 
 def write_json(path: Path, data: Any) -> None:
-    """Write pretty JSON under the out directory."""
+    """Write pretty JSON atomically under the out directory."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def run_build(cwd: Path) -> None:
@@ -479,13 +488,15 @@ def _run_webview2_jobs(
     invalid = 0
     for case, repeat, build in jobs:
         print(f"RUN {case} {build} r{repeat}", flush=True)
+        record = out_dir / "runs" / f"{case}-{build}-r{repeat}.webview2-full.json"
+        record.unlink(missing_ok=True)
         try:
             result = run_webview2_once(case, build, repeat, out_dir, timeout)
         except RuntimeError as exc:
             invalid += 1
             print(f"  INVALID: {exc}", flush=True)
             continue
-        write_json(out_dir / "runs" / f"{result['runId']}.webview2-full.json", result)
+        write_json(record, result)
         errors = result.get("validationErrors") or []
         if errors:
             invalid += 1

@@ -259,8 +259,12 @@ def _webcontent_identity_errors(measure: dict[str, Any], web: list[dict[str, Any
     return []
 
 
-def _webview2_measure_errors(processes: list[dict[str, Any]]) -> list[str]:
+def _webview2_measure_errors(processes: object) -> list[str]:
     """Return measurement errors for the WebView2 process records."""
+    if not isinstance(processes, list) or any(
+        not isinstance(process, dict) for process in processes
+    ):
+        return ["malformed WebView2 process records"]
     renderers = [process for process in processes if process.get("type") == "renderer"]
     if not renderers:
         return ["no WebView2 renderer peak measurement"]
@@ -281,7 +285,7 @@ def _webview2_attribution_errors(measure: dict[str, Any]) -> list[str]:
 
 def _measurement_errors(measure: dict[str, Any]) -> list[str]:
     if "webview2" in measure:
-        errors = _webview2_measure_errors(measure.get("webview2") or [])
+        errors = _webview2_measure_errors(measure.get("webview2"))
         errors.extend(_webview2_attribution_errors(measure))
         return errors
     if "webKitWebProcess" in measure:

@@ -121,9 +121,10 @@ Interaction requirements from the plan:
 - **Frame rate:** 120 fps mean (p95 frame 8.9 ms) over ten turns in Chromium on a 120 Hz display.
   WKWebView was not instrumented. The turns looked smooth.
 - **Process RSS:** not measured. M1's ≤ 2 GB target still needs a real sample.
-- **WebGL2 support:** it works in WKWebView on macOS. WebView2 (Windows) and WebKitGTK (Linux)
-  are untested. WebKitGTK is the main risk. Without WebGL2, the reader shows an error state
-  and has no fallback.
+- **WebGL2 support:** it works in WKWebView on macOS and in the WebView2 and WebKitGTK Phase 3
+  measurement runs (`plans/2026-12-26-decoded-scan-cap.md`). WebKitGTK was exercised in a
+  Docker container with software GL; a real Linux desktop is still the main unverified risk.
+  Without WebGL2, the reader shows an error state and has no fallback.
 
 ## M1 rewrite scope
 

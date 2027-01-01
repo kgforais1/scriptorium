@@ -96,8 +96,8 @@ Behavior (mirroring `webview_memory_wk_harness.swift`):
 - `AddScriptToExecuteOnDocumentCreatedAsync(stubSource)` — document-start injection,
   same as WK `atDocumentStart`. Unlike WK's `forMainFrameOnly: true`, this API injects
   into every frame; harmless if the frontend has no iframes.
-- `NavigationStarting`: cancel anything that is not `http://127.0.0.1:*` (allow
-  `about:blank`).
+- `NavigationStarting`: cancel anything that is not the measurement server's exact HTTP
+  origin (allow `about:blank`).
 - WinForms `Timer` at 100 ms polls `ExecuteScriptAsync("window.__phase3Status ? ...")`.
   Guard the poll with a reentrancy flag (one in-flight `ExecuteScriptAsync` at a time),
   like the `polling` flag in the WK/GTK hosts. `ExecuteScriptAsync` returns the JS

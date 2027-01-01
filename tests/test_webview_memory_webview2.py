@@ -110,6 +110,14 @@ class Webview2ValidationTests(unittest.TestCase):
         )
         self.assertIn("WebView2 process attribution ambiguous", wm.validate_result(result))
 
+    def test_malformed_process_records_are_rejected(self) -> None:
+        for value in ([1], [None], "bad", None):
+            with self.subTest(value=value):
+                result = _mutated_webview2_result(
+                    lambda item, v=value: item["measure"].__setitem__("webview2", v)
+                )
+                self.assertEqual(wm.validate_result(result), ["malformed WebView2 process records"])
+
 
 class Webview2DriverHelperTests(unittest.TestCase):
     def test_parse_process_type_from_flags(self) -> None:
@@ -318,12 +326,13 @@ class Webview2CliTests(unittest.TestCase):
                 aggregate = Path(tmp) / f"runs-{command}-all.json"
                 aggregate.write_text("[]", encoding="utf-8")
                 args = cli.build_parser().parse_args([command, "--out", tmp])
+                handler = getattr(cli, f"run_{command}")
                 with (
                     mock.patch.object(cli, "ensure_docker_image"),
                     mock.patch.object(cli, f"_run_{short}_jobs", side_effect=KeyboardInterrupt),
                 ):
                     with self.assertRaises(KeyboardInterrupt):
-                        getattr(cli, f"run_{command}")(args)
+                        handler(args)
                 self.assertFalse(aggregate.exists())
 
     def test_webview2_subcommand_defaults_to_three_repeats(self) -> None:
@@ -338,6 +347,39 @@ class Webview2CliTests(unittest.TestCase):
             args = parser.parse_args(["webview2", "--out", tmp])
             self.assertEqual(args.command, "webview2")
             self.assertEqual(Path(args.out), Path(tmp))
+
+    def test_duplicate_cli_selections_are_rejected(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "duplicates"):
+            cli.selected_cases("main-over-jpg,main-over-jpg")
+        with self.assertRaisesRegex(SystemExit, "duplicates"):
+            cli.selected_builds("capped,capped")
+
+    def test_write_json_is_atomic(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "aggregate.json"
+            cli.write_json(path, [{"ok": True}])
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), [{"ok": True}])
+            self.assertEqual(list(Path(tmp).glob(".*.tmp")), [])
+            with mock.patch.object(cli.os, "replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    cli.write_json(path, [{"ok": False}])
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), [{"ok": True}])
+            self.assertEqual(list(Path(tmp).glob(".*.tmp")), [])
+
+    def test_failed_retry_removes_stale_webview2_record(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            record = out / "runs" / "main-over-jpg-capped-r1.webview2-full.json"
+            record.parent.mkdir()
+            record.write_text("stale", encoding="utf-8")
+            results: list[dict[str, object]] = []
+            with mock.patch.object(cli, "run_webview2_once", side_effect=RuntimeError("no result")):
+                invalid = cli._run_webview2_jobs(
+                    [("main-over-jpg", 1, "capped")], out, 1.0, results
+                )
+            self.assertEqual(invalid, 1)
+            self.assertEqual(results, [])
+            self.assertFalse(record.exists())
 
 
 if __name__ == "__main__":

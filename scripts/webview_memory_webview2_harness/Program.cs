@@ -29,6 +29,7 @@ internal static class Program
     private sealed class Harness : Form
     {
         private readonly Args _args;
+        private readonly Uri _origin;
         private readonly bool _requireWorker;
         private readonly int _expectedLoaded;
         private readonly int _expectedWorkerPages;
@@ -51,6 +52,7 @@ internal static class Program
         public Harness(Args args) : base()
         {
             _args = args;
+            _origin = new Uri(args.Url);
             _requireWorker = args.RequireWorker;
             _expectedLoaded = args.ExpectedLoaded;
             _expectedWorkerPages = args.ExpectedWorkerPages;
@@ -98,9 +100,13 @@ internal static class Program
 
         private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
         {
-            Uri uri = new Uri(e.Uri);
-            bool allowed = (uri.Scheme == "http" && uri.Host == "127.0.0.1")
-                || uri.ToString().StartsWith("about:blank");
+            bool allowed = false;
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out Uri uri))
+            {
+                allowed = (uri.Scheme == _origin.Scheme && uri.Host == _origin.Host
+                    && uri.Port == _origin.Port)
+                    || uri.OriginalString.Equals("about:blank", StringComparison.OrdinalIgnoreCase);
+            }
             if (!allowed) { e.Cancel = true; }
         }
 

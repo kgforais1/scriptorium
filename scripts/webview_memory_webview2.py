@@ -72,7 +72,10 @@ def build_webview2_harness(out_dir: Path) -> Path:
         command = ["dotnet", "publish", "-c", "Release", "-r", rid]
         command += ["-p:PublishSingleFile=true", "-o", str(publish_dir), str(CSPROJ)]
         try:
-            subprocess.run(command, check=True, timeout=PUBLISH_TIMEOUT_S)
+            # Command is fixed dotnet args plus a fixed RID and repo paths; no shell.
+            subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+                command, check=True, timeout=PUBLISH_TIMEOUT_S
+            )
         except (OSError, subprocess.SubprocessError) as exc:
             # Drop any partial exe so it is not reused, and stop: every run needs the host.
             binary.unlink(missing_ok=True)
@@ -89,11 +92,14 @@ def _run_powershell(script: str) -> str:
     """Run a PowerShell script via -EncodedCommand and return stdout."""
     command = ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand"]
     try:
-        result = subprocess.run(
-            [*command, _powershell_encoded(script)],
-            capture_output=True,
-            text=True,
-            timeout=POWERSHELL_TIMEOUT_S,
+        # Static encoded script only; callers pass fixed filters or an integer PID.
+        result = (
+            subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+                [*command, _powershell_encoded(script)],
+                capture_output=True,
+                text=True,
+                timeout=POWERSHELL_TIMEOUT_S,
+            )
         )
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"process query timed out after {POWERSHELL_TIMEOUT_S} s") from exc
@@ -214,7 +220,10 @@ def run_webview2_once(
             str(udf_dir),
         ]
         with log_path.open("wb") as log:
-            proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+            # Fixed argv for the local harness exe; no shell and no untrusted input.
+            proc = subprocess.Popen(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+                cmd, stdout=log, stderr=subprocess.STDOUT
+            )
             deadline = time.time() + timeout + 15
             while time.time() < deadline and not result_path.exists() and proc.poll() is None:
                 time.sleep(0.05)
