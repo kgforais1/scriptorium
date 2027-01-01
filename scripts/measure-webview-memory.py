@@ -406,6 +406,12 @@ def _matrix_jobs(cases: list[str], builds: list[str], repeats: int) -> list[tupl
     ]
 
 
+def _reset_aggregate(path: Path) -> Path:
+    """Remove an earlier matrix's results so an interrupted run cannot look current."""
+    path.unlink(missing_ok=True)
+    return path
+
+
 def _wk_peak_label(result: dict[str, Any]) -> str:
     peaks = result["measure"]["webContent"]
     if len(peaks) != 1:
@@ -444,9 +450,10 @@ def run_wkwebview(args: argparse.Namespace) -> None:
     out_dir = Path(args.out)
     results: list[dict[str, Any]] = []
     jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
+    aggregate = _reset_aggregate(out_dir / "runs-wkwebview-all.json")
     invalid = _run_wk_jobs(jobs, out_dir, args.timeout, results)
-    write_json(out_dir / "runs-wkwebview-all.json", results)
-    print(f"wrote {len(results)} valid runs to {out_dir / 'runs-wkwebview-all.json'}")
+    write_json(aggregate, results)
+    print(f"wrote {len(results)} valid runs to {aggregate}")
     if invalid:
         raise SystemExit(f"{invalid} invalid WKWebView run(s) rejected")
 
@@ -494,9 +501,10 @@ def run_webview2(args: argparse.Namespace) -> None:
     out_dir = Path(args.out)
     results: list[dict[str, Any]] = []
     jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
+    aggregate = _reset_aggregate(out_dir / "runs-webview2-all.json")
     invalid = _run_webview2_jobs(jobs, out_dir, args.timeout, results)
-    write_json(out_dir / "runs-webview2-all.json", results)
-    print(f"wrote {len(results)} valid runs to {out_dir / 'runs-webview2-all.json'}")
+    write_json(aggregate, results)
+    print(f"wrote {len(results)} valid runs to {aggregate}")
     if invalid:
         raise SystemExit(f"{invalid} invalid WebView2 run(s) rejected")
 
@@ -745,9 +753,10 @@ def run_webkitgtk(args: argparse.Namespace) -> None:
     out_dir = Path(args.out)
     results: list[dict[str, Any]] = []
     jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
+    aggregate = _reset_aggregate(out_dir / "runs-webkitgtk-all.json")
     invalid = _run_gtk_jobs(jobs, out_dir, args.timeout, results)
-    write_json(out_dir / "runs-webkitgtk-all.json", results)
-    print(f"wrote {len(results)} valid runs to {out_dir / 'runs-webkitgtk-all.json'}")
+    write_json(aggregate, results)
+    print(f"wrote {len(results)} valid runs to {aggregate}")
     if invalid:
         raise SystemExit(f"{invalid} invalid WebKitGTK run(s) rejected")
 

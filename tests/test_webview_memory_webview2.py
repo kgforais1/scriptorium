@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -145,7 +146,7 @@ class Webview2DriverHelperTests(unittest.TestCase):
                 "pid": 1,
                 "ppid": 0,
                 "type": "browser",
-                "commandLine": "webview2.exe --user-data-dir C:\\udf\\run",
+                "commandLine": "webview2.exe --user-data-dir=C:\\udf\\run",
             }
         ]
         records, attribution = w2.attribute_processes(processes, "C:\\udf\\run", 999)
@@ -177,7 +178,7 @@ class Webview2DriverHelperTests(unittest.TestCase):
                 "pid": 100,
                 "ppid": 1,
                 "type": "browser",
-                "commandLine": "webview2.exe --user-data-dir C:\\udf\\run",
+                "commandLine": "webview2.exe --user-data-dir=C:\\udf\\run",
             },
             {
                 "pid": 101,
@@ -254,8 +255,77 @@ class Webview2DriverHelperTests(unittest.TestCase):
         self.assertEqual(attribution, "user-data-dir")
         self.assertEqual([r["pid"] for r in records], [100, 101])
 
+    def test_user_data_dir_matches_whole_path_only(self) -> None:
+        run = "C:\\my udf\\case-r1"
+        for value in (
+            run,
+            f'"{run}"',
+            f'"{run}\\EBWebView" --x',
+            f"{run}\\EBWebView /p",
+            run.lower(),
+        ):
+            with self.subTest(value=value):
+                self.assertTrue(w2._uses_user_data_dir(f"x.exe --user-data-dir={value}", run))
+        for line in (
+            f'x.exe --user-data-dir="{run}0\\EBWebView"',
+            f"x.exe --user-data-dir={run}-old",
+            f'x.exe --user-data-dir="D:\\backup\\{run}"',
+            f"x.exe --database={run}",
+        ):
+            with self.subTest(line=line):
+                self.assertFalse(w2._uses_user_data_dir(line, run))
+
+    def test_harness_build_is_cached_per_architecture(self) -> None:
+        def publish(command: list[str], **_: object) -> None:
+            (Path(command[command.index("-o") + 1]) / w2.WEBVIEW2_EXE_NAME).write_bytes(b"exe")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(w2.subprocess, "run", side_effect=publish) as run:
+                built = []
+                for machine in ("ARM64", "ARM64", "AMD64"):
+                    with mock.patch.object(w2.platform, "machine", return_value=machine):
+                        built.append(w2.build_webview2_harness(Path(tmp)))
+            self.assertEqual(built[0], built[1])
+            self.assertNotEqual(built[0], built[2])
+            self.assertEqual(run.call_count, 2)
+
+    def test_failed_harness_build_stops_and_drops_partial_exe(self) -> None:
+        failures = (
+            w2.subprocess.TimeoutExpired("dotnet", 600),
+            w2.subprocess.CalledProcessError(1, "dotnet"),
+            FileNotFoundError("dotnet"),
+        )
+        for failure in failures:
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+
+                def publish(command: list[str], **_: object) -> None:
+                    out = Path(command[command.index("-o") + 1])
+                    (out / w2.WEBVIEW2_EXE_NAME).write_bytes(b"partial")
+                    raise failure
+
+                with mock.patch.object(w2.subprocess, "run", side_effect=publish) as run:
+                    with self.assertRaisesRegex(SystemExit, "build failed"):
+                        w2.build_webview2_harness(Path(tmp))
+                self.assertEqual(run.call_args.kwargs["timeout"], w2.PUBLISH_TIMEOUT_S)
+                self.assertEqual(list(Path(tmp).rglob("*.exe")), [])
+
 
 class Webview2CliTests(unittest.TestCase):
+    def test_interrupted_matrix_leaves_no_old_aggregate(self) -> None:
+        runners = {"webview2": "webview2", "wkwebview": "wk", "webkitgtk": "gtk"}
+        for command, short in runners.items():
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp:
+                aggregate = Path(tmp) / f"runs-{command}-all.json"
+                aggregate.write_text("[]", encoding="utf-8")
+                args = cli.build_parser().parse_args([command, "--out", tmp])
+                with (
+                    mock.patch.object(cli, "ensure_docker_image"),
+                    mock.patch.object(cli, f"_run_{short}_jobs", side_effect=KeyboardInterrupt),
+                ):
+                    with self.assertRaises(KeyboardInterrupt):
+                        getattr(cli, f"run_{command}")(args)
+                self.assertFalse(aggregate.exists())
+
     def test_webview2_subcommand_defaults_to_three_repeats(self) -> None:
         parser = cli.build_parser()
         args = parser.parse_args(["webview2"])
@@ -263,8 +333,6 @@ class Webview2CliTests(unittest.TestCase):
         self.assertEqual(args.repeats, 3)
 
     def test_webview2_subcommand_accepts_out(self) -> None:
-        import tempfile
-
         with tempfile.TemporaryDirectory() as tmp:
             parser = cli.build_parser()
             args = parser.parse_args(["webview2", "--out", tmp])

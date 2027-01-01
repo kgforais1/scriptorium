@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import platform
+import re
 import shutil
 import subprocess
 import time
@@ -31,6 +33,7 @@ CSPROJ = HARNESS_DIR / "webview-memory-webview2.csproj"
 WEBVIEW2_EXE_NAME = "webview2-harness.exe"
 QUIET_MS = 1000
 POWERSHELL_TIMEOUT_S = 30
+PUBLISH_TIMEOUT_S = 600
 
 _PROCESS_SCRIPT = r"""
 $out = @()
@@ -59,26 +62,21 @@ def _current_rid() -> str:
 
 
 def build_webview2_harness(out_dir: Path) -> Path:
-    """Publish the single-file WebView2 host exe into out_dir (cached by source mtimes)."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    binary = out_dir / WEBVIEW2_EXE_NAME
+    """Publish the single-file host exe (cached per architecture by source mtimes)."""
+    rid = _current_rid()
+    publish_dir = out_dir / f"webview2-harness-{rid}"
+    publish_dir.mkdir(parents=True, exist_ok=True)
+    binary = publish_dir / WEBVIEW2_EXE_NAME
     staleness = max([CSPROJ.stat().st_mtime, (HARNESS_DIR / "Program.cs").stat().st_mtime])
     if not binary.exists() or binary.stat().st_mtime < staleness:
-        subprocess.run(
-            [
-                "dotnet",
-                "publish",
-                "-c",
-                "Release",
-                "-r",
-                _current_rid(),
-                "-p:PublishSingleFile=true",
-                "-o",
-                str(out_dir),
-                str(CSPROJ),
-            ],
-            check=True,
-        )
+        command = ["dotnet", "publish", "-c", "Release", "-r", rid]
+        command += ["-p:PublishSingleFile=true", "-o", str(publish_dir), str(CSPROJ)]
+        try:
+            subprocess.run(command, check=True, timeout=PUBLISH_TIMEOUT_S)
+        except (OSError, subprocess.SubprocessError) as exc:
+            # Drop any partial exe so it is not reused, and stop: every run needs the host.
+            binary.unlink(missing_ok=True)
+            raise SystemExit(f"WebView2 harness build failed: {exc}") from exc
     return binary
 
 
@@ -153,12 +151,20 @@ def _descends_from(pid: int, ancestors: set[int], by_pid: dict[int, dict[str, An
     return False
 
 
+def _uses_user_data_dir(command_line: str, udf_dir: str) -> bool:
+    """Return whether --user-data-dir is udf_dir or a folder inside it."""
+    pattern = rf'--user-data-dir="?{re.escape(udf_dir)}(?=[\\/"\s]|$)'
+    return re.search(pattern, command_line, re.IGNORECASE) is not None
+
+
 def attribute_processes(
     processes: list[dict[str, Any]], udf_dir: str, host_pid: int
 ) -> tuple[list[dict[str, Any]], str]:
     """Return the run's process records and the attribution signal."""
     by_pid = {p["pid"]: p for p in processes}
-    matched = {p["pid"] for p in processes if udf_dir in (p.get("commandLine") or "")}
+    matched = {
+        p["pid"] for p in processes if _uses_user_data_dir(p.get("commandLine") or "", udf_dir)
+    }
     if matched:
         records = [p for p in processes if _descends_from(p["pid"], matched, by_pid)]
         return records, "user-data-dir"
@@ -184,7 +190,8 @@ def run_webview2_once(
     indicator, expected_loaded, require_worker, expected_worker_pages = expected_for(case)
     binary = build_webview2_harness(out_dir)
     before = set(webview2_process_table())
-    udf_dir = out_dir / "udf" / run_id
+    # Absolute, because WebView2 reports the absolute path in its command lines.
+    udf_dir = Path(os.path.abspath(out_dir / "udf" / run_id))
     if udf_dir.exists():
         shutil.rmtree(udf_dir)
     udf_dir.mkdir(parents=True, exist_ok=True)
