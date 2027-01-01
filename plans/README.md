@@ -27,7 +27,7 @@ Do **not** delete archived plans. Move them; do not rewrite history in place.
 | [`2026-11-07-m15-pdf-import.md`](2026-11-07-m15-pdf-import.md) | M1.5 PDF import (in progress) |
 | [`2026-11-07-m2a-ocr-pipeline.md`](2026-11-07-m2a-ocr-pipeline.md) | M2a OCR engine and pipeline (in progress; Phase 4 done, follow-ups remain) |
 | [`2026-12-21-release-and-distribution.md`](2026-12-21-release-and-distribution.md) | Release and distribution: unsigned 0.3.0 is published; notarized Apple silicon macOS build, Windows Store package, and signing remain |
-| [`2026-12-26-decoded-scan-cap.md`](2026-12-26-decoded-scan-cap.md) | In progress: WKWebView and container WebKitGTK measurements recorded; host decode and WebView2 remain open |
+| [`2026-12-26-decoded-scan-cap.md`](2026-12-26-decoded-scan-cap.md) | In progress: WKWebView, WebView2, and container WebKitGTK measurements recorded; host decode and WebKitGTK prefetch remain open |
 
 Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/completed/2026-08-23-m0-tauri-foundation.md),
 [`archive/completed/2026-08-23-m1-scan-viewer.md`](archive/completed/2026-08-23-m1-scan-viewer.md),
@@ -42,6 +42,7 @@ Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/compl
 [`archive/completed/2026-12-21-persistent-search-marks.md`](archive/completed/2026-12-21-persistent-search-marks.md),
 [`archive/completed/2026-12-21-e2e-smoke-testing.md`](archive/completed/2026-12-21-e2e-smoke-testing.md),
 [`archive/completed/2026-12-18-dockable-reader-panes.md`](archive/completed/2026-12-18-dockable-reader-panes.md),
+[`archive/completed/2026-12-29-webview2-phase3.md`](archive/completed/2026-12-29-webview2-phase3.md),
 [`archive/completed/2026-08-23-pre-m1-flipbook-spike.md`](archive/completed/2026-08-23-pre-m1-flipbook-spike.md) ([ADR-0001](../docs/adr/0001-flipbook-engine.md)).
 Superseded: [`archive/superseded/2026-08-23-mvp-scaffold.md`](archive/superseded/2026-08-23-mvp-scaffold.md).
 Backlog index: [`to_do.md`](../to_do.md) — **Next Up** (3–5 pointers) → **Active plans** → **Icebox**.

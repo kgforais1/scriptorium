@@ -167,16 +167,19 @@ done
 
 Phase 3 webview memory fixtures
 
-The WKWebView/WebKitGTK peak-memory harness generates oversized JPEG/PNG/WebP and EXIF
-orientation-6 fixtures under gitignored `tmp/phase3-measure/` (needs ImageMagick `magick`):
+The WKWebView/WebView2/WebKitGTK peak-memory harness generates oversized JPEG/PNG/WebP and
+EXIF orientation-6 fixtures under gitignored `tmp/phase3-measure/` (needs ImageMagick
+`magick`):
 
 ```sh
 python3 scripts/measure-webview-memory.py prepare
-python3 scripts/measure-webview-memory.py wkwebview --repeats 3
-python3 scripts/measure-webview-memory.py webkitgtk --repeats 1   # needs Docker
+python3 scripts/measure-webview-memory.py wkwebview --repeats 3   # macOS
+python3 scripts/measure-webview-memory.py webview2 --repeats 3    # Windows: .NET SDK + WebView2 runtime
+python3 scripts/measure-webview-memory.py webkitgtk --repeats 1   # Docker
 ```
 
-Generated fixtures and run artifacts stay in `tmp/phase3-measure/`; see
+Generated fixtures and run artifacts stay in `tmp/phase3-measure/`. Each run command writes
+a new `results/<mode>-<time>/` folder there and keeps earlier ones; see
 [`scripts/measure-webview-memory.py`](../../scripts/measure-webview-memory.py).
 
 Then run the spike (engine data goes in gitignored `tmp/ocr-spike/`; see the script header
