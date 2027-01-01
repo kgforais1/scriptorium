@@ -11,8 +11,8 @@ __pycache__/
 *.egg-info/
 dist/
 build/
-bin/
-obj/
+/scripts/webview_memory_webview2_harness/bin/
+/scripts/webview_memory_webview2_harness/obj/
 eggs/
 wheels/
 sdist/

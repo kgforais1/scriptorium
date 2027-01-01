@@ -72,6 +72,25 @@ updates:
       prefix: "ci"
       include: "scope"
 
+  # WebView2 measurement harness (.NET)
+  - package-ecosystem: "nuget"
+    directory: "/scripts/webview_memory_webview2_harness"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      nuget-minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+    labels:
+      - "dependencies"
+      - "dotnet"
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+
   # Rust (Tauri crate). Security updates for Cargo.lock need this entry.
   - package-ecosystem: "cargo"
     directory: "/src-tauri"

@@ -48,7 +48,14 @@ from webview_memory import (
     render_stub,
     validate_result,
 )
-from webview_memory_run import RunOnce, build_run_result, matrix_jobs, run_matrix, stop_process
+from webview_memory_run import (
+    RunOnce,
+    build_run_result,
+    matrix_jobs,
+    output_lock,
+    run_matrix,
+    stop_process,
+)
 from webview_memory_webview2 import run_webview2_once
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -297,15 +304,16 @@ def link_node_modules(src: Path) -> None:
 def prepare(args: argparse.Namespace) -> None:
     """Generate fixtures and build both frontends under out_dir."""
     out_dir = Path(args.out)
-    generate_fixtures(out_dir)
-    run_build(ROOT)
-    shutil.copytree(ROOT / "dist", out_dir / "dist-capped", dirs_exist_ok=True)
-    baseline_src = out_dir / "baseline-src"
-    extract_ref(args.baseline_ref, baseline_src)
-    link_node_modules(baseline_src)
-    run_build(baseline_src)
-    shutil.copytree(baseline_src / "dist", out_dir / "dist-baseline", dirs_exist_ok=True)
-    print(f"prepared fixtures and frontends in {out_dir}")
+    with output_lock(out_dir):
+        generate_fixtures(out_dir)
+        run_build(ROOT)
+        shutil.copytree(ROOT / "dist", out_dir / "dist-capped", dirs_exist_ok=True)
+        baseline_src = out_dir / "baseline-src"
+        extract_ref(args.baseline_ref, baseline_src)
+        link_node_modules(baseline_src)
+        run_build(baseline_src)
+        shutil.copytree(baseline_src / "dist", out_dir / "dist-baseline", dirs_exist_ok=True)
+        print(f"prepared fixtures and frontends in {out_dir}")
 
 
 def compile_wk_harness(out_dir: Path) -> Path:
@@ -399,8 +407,10 @@ def run_wk_once(
             }
             return build_run_result("wkwebview", case, build, repeat, js, measure, server)
     finally:
-        stop_process(proc)
-        server.close()
+        try:
+            stop_process(proc)
+        finally:
+            server.close()
 
 
 def _run_command(
@@ -649,13 +659,15 @@ def run_gtk_once(
         result["validationErrors"] = validate_result(result)
         return result
     finally:
-        if proc is not None and proc.poll() is None:
-            subprocess.run(
-                ["docker", "rm", "-f", container],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        server.close()
+        try:
+            if proc is not None and proc.poll() is None:
+                subprocess.run(
+                    ["docker", "rm", "-f", container],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+        finally:
+            server.close()
 
 
 def _gtk_label(result: dict[str, Any]) -> str:

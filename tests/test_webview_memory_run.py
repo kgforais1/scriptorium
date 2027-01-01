@@ -160,6 +160,33 @@ class RunnerCleanupTests(unittest.TestCase):
                         patch.stop()
                 server.close.assert_called_once()
 
+    def test_stop_process_failure_still_closes_server(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            runs = out / "runs"
+            runs.mkdir()
+            server = mock.Mock(port=1234)
+            proc = mock.Mock(pid=500)
+            proc.poll.return_value = 0
+            with (
+                mock.patch.object(cli, "StaticServer", return_value=server),
+                mock.patch.object(cli, "render_stub", return_value="stub"),
+                mock.patch.object(cli, "compile_wk_harness", return_value=out / "wk-harness"),
+                mock.patch.object(cli, "process_table", return_value={}),
+                mock.patch.object(cli.subprocess, "Popen", return_value=proc),
+                mock.patch.object(cli, "stop_process", side_effect=OSError("stop failed")),
+            ):
+                with self.assertRaises(OSError):
+                    cli.run_wk_once("main-over-jpg", "capped", 1, out, runs, 1.0)
+            server.close.assert_called_once()
+
+    def test_prepare_takes_output_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            args = cli.build_parser().parse_args(["prepare", "--out", tmp])
+            with mock.patch.object(cli, "output_lock", side_effect=SystemExit("locked")):
+                with self.assertRaises(SystemExit):
+                    cli.prepare(args)
+
     def test_host_launch_failure_still_closes_server(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

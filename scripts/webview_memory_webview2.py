@@ -14,6 +14,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -37,20 +38,26 @@ POWERSHELL_TIMEOUT_S = 30
 PUBLISH_TIMEOUT_S = 600
 
 _PROCESS_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
 $out = @()
-foreach ($c in @(Get-CimInstance Win32_Process -Filter "{filter}")) {
-    $p = Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue
-    if (-not $p) { continue }
-    $out += [pscustomobject]@{
-        pid = [int]$c.ProcessId
-        ppid = [int]$c.ParentProcessId
-        peakWorkingSet = $p.PeakWorkingSet64
-        workingSet = $p.WorkingSet64
-        privateMemorySize = $p.PrivateMemorySize64
-        commandLine = [string]$c.CommandLine
+try {
+    foreach ($c in @(Get-CimInstance Win32_Process -Filter "{filter}")) {
+        $p = Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue
+        if (-not $p) { continue }
+        $out += [pscustomobject]@{
+            pid = [int]$c.ProcessId
+            ppid = [int]$c.ParentProcessId
+            peakWorkingSet = $p.PeakWorkingSet64
+            workingSet = $p.WorkingSet64
+            privateMemorySize = $p.PrivateMemorySize64
+            commandLine = [string]$c.CommandLine
+        }
     }
+    Write-Output (ConvertTo-Json -Compress -InputObject $out)
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1
 }
-Write-Output (ConvertTo-Json -Compress -InputObject $out)
 """
 
 
@@ -187,6 +194,24 @@ def attribute_processes(
     return [], "ambiguous"
 
 
+def _stop_run_webview2_processes(udf_dir: Path, host_pid: int | None) -> None:
+    """Terminate WebView2 child processes still attached to this run's user-data folder."""
+    try:
+        processes = list(webview2_process_table().values())
+    except (OSError, RuntimeError):
+        return
+    records, attribution = attribute_processes(processes, str(udf_dir), host_pid or -1)
+    if attribution not in ("user-data-dir", "parent-pid"):
+        return
+    for record in records:
+        pid = record.get("pid")
+        if isinstance(pid, int) and pid != host_pid:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+
+
 def run_webview2_once(
     case: str, build: str, repeat: int, out_dir: Path, runs_dir: Path, timeout: float
 ) -> dict[str, Any]:
@@ -240,7 +265,7 @@ def run_webview2_once(
         run_processes = [rec for pid, rec in processes.items() if pid not in before]
         records, attribution = attribute_processes(run_processes, str(udf_dir), proc.pid)
         host_rec = webview2_process_record(proc.pid)
-        host_peak = (host_rec or {}).get("peakWorkingSet") or 0
+        host_peak = (host_rec or {}).get("peakWorkingSet")
         measure = {
             "metric": "PeakWorkingSet64 (peak working set)",
             "runtimeVersion": js.pop("runtimeVersion", None),
@@ -251,5 +276,10 @@ def run_webview2_once(
         }
         return build_run_result("webview2", case, build, repeat, js, measure, server)
     finally:
-        stop_process(proc)
-        server.close()
+        try:
+            stop_process(proc)
+        finally:
+            try:
+                _stop_run_webview2_processes(udf_dir, proc.pid if proc is not None else None)
+            finally:
+                server.close()

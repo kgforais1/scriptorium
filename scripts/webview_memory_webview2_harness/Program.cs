@@ -202,14 +202,22 @@ internal static class Program
         private void WriteResult(string json)
         {
             if (_wrote) { return; }
-            JsonNode payload = JsonNode.Parse(json);
-            payload["runtimeVersion"] = _runtimeVersion;
             string target = _args.ResultPath;
             string temp = Path.Combine(Path.GetDirectoryName(target) ?? ".",
                 "." + Path.GetFileName(target) + "." + Guid.NewGuid() + ".tmp");
-            File.WriteAllText(temp, payload.ToJsonString());
-            File.Move(temp, target, true);
-            _wrote = true;
+            try
+            {
+                JsonNode payload = JsonNode.Parse(json);
+                payload["runtimeVersion"] = _runtimeVersion;
+                File.WriteAllText(temp, payload.ToJsonString());
+                File.Move(temp, target, true);
+                _wrote = true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("PHASE3_WRITE_ERROR:" + ex.Message);
+                try { File.Delete(temp); } catch (Exception) { }
+            }
         }
 
         private void OnTimeout()

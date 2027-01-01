@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -104,6 +105,20 @@ class Webview2ValidationTests(unittest.TestCase):
         )
         self.assertEqual(wm.validate_result(result), ["no usable WebView2 renderer peak"])
 
+    def test_every_renderer_peak_must_be_usable(self) -> None:
+        missing = _mutated_webview2_result(
+            lambda item: item["measure"]["webview2"].append(
+                {"pid": 101, "ppid": 100, "type": "renderer"}
+            )
+        )
+        self.assertEqual(wm.validate_result(missing), ["no usable WebView2 renderer peak"])
+        valid_second = _mutated_webview2_result(
+            lambda item: item["measure"]["webview2"].append(
+                {"pid": 101, "ppid": 100, "type": "renderer", "peakWorkingSet": 2048}
+            )
+        )
+        self.assertEqual(wm.validate_result(valid_second), [])
+
     def test_ambiguous_attribution_is_invalid(self) -> None:
         for value in ("ambiguous", "", None, "unknown"):
             with self.subTest(value=value):
@@ -147,6 +162,78 @@ class Webview2DriverHelperTests(unittest.TestCase):
             w2.parse_process_type("C:\\r\\msedgewebview2.exe --type=crashpad-handler"),
             "crashpad",
         )
+
+    def test_process_query_stops_on_errors(self) -> None:
+        self.assertIn("$ErrorActionPreference = 'Stop'", w2._PROCESS_SCRIPT)
+        self.assertIn("exit 1", w2._PROCESS_SCRIPT)
+
+    def test_stop_run_webview2_processes_kills_only_run_processes(self) -> None:
+        udf = "C:\\udf\\run"
+        processes = {
+            100: {
+                "pid": 100,
+                "ppid": 1,
+                "commandLine": f"msedgewebview2.exe --user-data-dir={udf}",
+            },
+            101: {
+                "pid": 101,
+                "ppid": 100,
+                "commandLine": "msedgewebview2.exe --type=renderer",
+            },
+            200: {
+                "pid": 200,
+                "ppid": 2,
+                "commandLine": "msedgewebview2.exe --user-data-dir=C:\\udf\\run-old",
+            },
+        }
+        with (
+            mock.patch.object(w2, "webview2_process_table", return_value=processes),
+            mock.patch.object(w2.os, "kill") as kill,
+        ):
+            w2._stop_run_webview2_processes(Path(udf), 999)
+        self.assertEqual([call.args[0] for call in kill.call_args_list], [100, 101])
+        self.assertTrue(all(call.args[1] == w2.signal.SIGTERM for call in kill.call_args_list))
+
+    def test_run_webview2_once_stops_children_and_closes_server(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            runs = out / "runs"
+            runs.mkdir()
+            udf = Path(os.path.abspath(out / "udf" / "main-over-jpg-capped-r1"))
+            table = {
+                501: {
+                    "pid": 501,
+                    "ppid": 500,
+                    "type": "renderer",
+                    "peakWorkingSet": 1024,
+                    "commandLine": f"msedgewebview2.exe --user-data-dir={udf}",
+                }
+            }
+            server = mock.Mock(port=1234, requests=[], mismatches=[])
+            proc = mock.Mock(pid=500)
+            proc.poll.return_value = 0
+
+            def fake_popen(cmd: list[str], **_: object) -> mock.Mock:
+                Path(cmd[3]).write_text("{}", encoding="utf-8")
+                return proc
+
+            build_result = mock.Mock(return_value={"runId": "main-over-jpg-capped-r1"})
+            with (
+                mock.patch.object(w2, "StaticServer", return_value=server),
+                mock.patch.object(w2, "build_webview2_harness", return_value=out / "fake.exe"),
+                mock.patch.object(w2, "webview2_process_table", side_effect=[{}, table, table]),
+                mock.patch.object(w2, "webview2_process_record", return_value=None),
+                mock.patch.object(w2, "build_run_result", build_result),
+                mock.patch.object(w2.subprocess, "Popen", side_effect=fake_popen),
+                mock.patch.object(w2.os, "kill") as kill,
+            ):
+                result = w2.run_webview2_once("main-over-jpg", "capped", 1, out, runs, 1.0)
+            self.assertEqual(result, {"runId": "main-over-jpg-capped-r1"})
+            measure = build_result.call_args.args[5]
+            self.assertIsNone(measure["host"]["peakWorkingSet"])
+            self.assertEqual(measure["attribution"], "user-data-dir")
+            kill.assert_called_once_with(501, w2.signal.SIGTERM)
+            server.close.assert_called_once()
 
     def test_parse_process_type_defaults(self) -> None:
         self.assertEqual(

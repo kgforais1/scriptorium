@@ -457,6 +457,17 @@ jobs:
           rustup show
           rustup component add clippy
 
+      - name: Setup .NET
+        if: matrix.os == 'windows-latest'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build WebView2 harness
+        if: matrix.os == 'windows-latest'
+        working-directory: .
+        run: dotnet build -c Release -p:RestoreLockedMode=true scripts/webview_memory_webview2_harness/webview-memory-webview2.csproj
+
       # rust-cache keeps compiled dependencies but drops this crate's own build
       # output and stale files, so each entry stays well under the old ~2.5 GB.
       # Only main saves; PRs restore from it, which keeps PR caches off the 10 GB quota.
