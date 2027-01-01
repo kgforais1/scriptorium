@@ -1,6 +1,8 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
@@ -34,6 +36,7 @@ internal static class Program
         // Held for the life of the form: the webview closes if its controller is collected.
         private CoreWebView2Controller _controller;
         private CoreWebView2 _view;
+        private string _runtimeVersion;
         private bool _wrote;
         private string _timeoutPayload;
         private bool _polling;
@@ -68,8 +71,8 @@ internal static class Program
         {
             try
             {
-                var runtimeFolder = FindWebView2RuntimeFolder();
-                var env = await CoreWebView2Environment.CreateAsync(runtimeFolder, _args.UserDataDir, null);
+                var env = await CoreWebView2Environment.CreateAsync(null, _args.UserDataDir, null);
+                _runtimeVersion = env.BrowserVersionString;
                 var options = env.CreateCoreWebView2ControllerOptions();
                 _controller = await env.CreateCoreWebView2ControllerAsync(Handle, options);
                 _controller.Bounds = ClientRectangle;
@@ -190,10 +193,12 @@ internal static class Program
         private void WriteResult(string json)
         {
             if (_wrote) { return; }
+            JsonNode payload = JsonNode.Parse(json);
+            payload["runtimeVersion"] = _runtimeVersion;
             string target = _args.ResultPath;
             string temp = Path.Combine(Path.GetDirectoryName(target) ?? ".",
                 "." + Path.GetFileName(target) + "." + Guid.NewGuid() + ".tmp");
-            File.WriteAllText(temp, json);
+            File.WriteAllText(temp, payload.ToJsonString());
             File.Move(temp, target, true);
             _wrote = true;
         }
@@ -208,26 +213,6 @@ internal static class Program
             WriteResult(_timeoutPayload);
             Console.WriteLine("PHASE3_TIMEOUT");
         }
-    }
-
-    private static string FindWebView2RuntimeFolder()
-    {
-        string[] roots = {
-            Path.Combine("C:\\Program Files", "Microsoft", "EdgeWebView", "Application"),
-            Path.Combine("C:\\Program Files (x86)", "Microsoft", "EdgeWebView", "Application"),
-        };
-        foreach (string root in roots)
-        {
-            if (!Directory.Exists(root)) { continue; }
-            foreach (string sub in Directory.GetDirectories(root))
-            {
-                if (File.Exists(Path.Combine(sub, "msedgewebview2.exe")))
-                {
-                    return sub;
-                }
-            }
-        }
-        return null;
     }
 
     [STAThread]
@@ -245,7 +230,7 @@ internal static class Program
         a.Url = args[0];
         a.StubPath = args[1];
         a.ResultPath = args[2];
-        a.Timeout = double.Parse(args[3]);
+        a.Timeout = double.Parse(args[3], CultureInfo.InvariantCulture);
         a.Width = int.Parse(args[4]);
         a.Height = int.Parse(args[5]);
         a.ExpectedIndicator = args[6];

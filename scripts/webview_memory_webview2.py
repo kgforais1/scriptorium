@@ -22,8 +22,8 @@ from webview_memory import (
     StaticServer,
     expected_for,
     render_stub,
-    validate_result,
 )
+from webview_memory_run import build_run_result, stop_process
 
 SCRIPTS = Path(__file__).resolve().parent
 HARNESS_DIR = SCRIPTS / "webview_memory_webview2_harness"
@@ -31,45 +31,19 @@ CSPROJ = HARNESS_DIR / "webview-memory-webview2.csproj"
 WEBVIEW2_EXE_NAME = "webview2-harness.exe"
 QUIET_MS = 1000
 
-_WEBVIEW2_ENUM_SCRIPT = r"""
-$c = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"
-if (-not $c) { Write-Output '[]'; exit 0 }
-$ids = @($c | ForEach-Object { $_.ProcessId })
-$p = Get-Process -Id $ids
+_PROCESS_SCRIPT = r"""
 $out = @()
-foreach ($proc in $p) {
-    $cmd = ''
-    $ppid = $null
-    $citem = Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)"
-    if ($citem) {
-        $cmd = [string]$citem.CommandLine
-        $ppid = [int]$citem.ParentProcessId
-    }
+foreach ($c in @(Get-CimInstance Win32_Process -Filter "{filter}")) {
+    $p = Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue
+    if (-not $p) { continue }
     $out += [pscustomobject]@{
-        pid = $proc.Id
-        ppid = $ppid
-        peakWorkingSet = $proc.PeakWorkingSet64
-        workingSet = $proc.WorkingSet64
-        privateMemorySize = $proc.PrivateMemorySize64
-        commandLine = $cmd
+        pid = [int]$c.ProcessId
+        ppid = [int]$c.ParentProcessId
+        peakWorkingSet = $p.PeakWorkingSet64
+        workingSet = $p.WorkingSet64
+        privateMemorySize = $p.PrivateMemorySize64
+        commandLine = [string]$c.CommandLine
     }
-}
-Write-Output (ConvertTo-Json -Compress -InputObject $out)
-"""
-
-# $PID is a read-only PowerShell automatic variable, hence $targetPid.
-_WEBVIEW2_PID_SCRIPT = r"""
-$targetPid = {pid}
-$c = Get-CimInstance Win32_Process -Filter "ProcessId=$targetPid"
-if (-not $c) { Write-Output 'null'; exit 0 }
-$proc = Get-Process -Id $targetPid
-$out = [pscustomobject]@{
-    pid = [int]$c.ProcessId
-    ppid = [int]$c.ParentProcessId
-    peakWorkingSet = $proc.PeakWorkingSet64
-    workingSet = $proc.WorkingSet64
-    privateMemorySize = $proc.PrivateMemorySize64
-    commandLine = [string]$c.CommandLine
 }
 Write-Output (ConvertTo-Json -Compress -InputObject $out)
 """
@@ -118,47 +92,30 @@ def _run_powershell(script: str) -> str:
         ["powershell", "-EncodedCommand", _powershell_encoded(script)],
         capture_output=True,
         text=True,
-        check=True,
     )
+    if result.returncode != 0:
+        # RuntimeError rejects this run only; the matrix continues.
+        raise RuntimeError(f"process query failed: {result.stderr.strip()}")
     return result.stdout
 
 
+def _process_records(wmi_filter: str) -> dict[int, dict[str, Any]]:
+    """Return {pid: process record} for live processes matching a Win32_Process filter."""
+    out = _run_powershell(_PROCESS_SCRIPT.replace("{filter}", wmi_filter))
+    return {
+        item["pid"]: {**item, "type": parse_process_type(item["commandLine"])}
+        for item in json.loads(out)
+    }
+
+
 def webview2_process_table() -> dict[int, dict[str, Any]]:
-    """Return {pid: process record} for every msedgewview2.exe process."""
-    out = _run_powershell(_WEBVIEW2_ENUM_SCRIPT)
-    records: dict[int, dict[str, Any]] = {}
-    for item in json.loads(out or "[]"):
-        pid = int(item["pid"])
-        command_line = item.get("commandLine") or ""
-        records[pid] = {
-            "pid": pid,
-            "ppid": int(item["ppid"]) if item.get("ppid") is not None else None,
-            "type": parse_process_type(command_line),
-            "peakWorkingSet": item.get("peakWorkingSet"),
-            "workingSet": item.get("workingSet"),
-            "privateMemorySize": item.get("privateMemorySize"),
-            "commandLine": command_line,
-        }
-    return records
+    """Return {pid: process record} for every msedgewebview2.exe process."""
+    return _process_records("Name='msedgewebview2.exe'")
 
 
 def webview2_process_record(pid: int) -> dict[str, Any] | None:
     """Return the process record for pid, or None if the process is gone."""
-    out = _run_powershell(_WEBVIEW2_PID_SCRIPT.replace("{pid}", str(pid)))
-    text = (out or "").strip()
-    if not text or text == "null":
-        return None
-    item = json.loads(text)
-    command_line = item.get("commandLine") or ""
-    return {
-        "pid": int(item["pid"]),
-        "ppid": int(item["ppid"]) if item.get("ppid") is not None else None,
-        "type": parse_process_type(command_line),
-        "peakWorkingSet": item.get("peakWorkingSet"),
-        "workingSet": item.get("workingSet"),
-        "privateMemorySize": item.get("privateMemorySize"),
-        "commandLine": command_line,
-    }
+    return _process_records(f"ProcessId={pid}").get(pid)
 
 
 def parse_process_type(command_line: str) -> str:
@@ -175,46 +132,28 @@ def parse_process_type(command_line: str) -> str:
     return "browser"
 
 
+def _descends_from(pid: int, ancestors: set[int], by_pid: dict[int, dict[str, Any]]) -> bool:
+    """Return whether pid is, or has a parent chain reaching, one of ancestors."""
+    seen: set[int] = set()
+    current: int | None = pid
+    while current is not None and current not in seen:
+        if current in ancestors:
+            return True
+        seen.add(current)
+        current = by_pid.get(current, {}).get("ppid")
+    return False
+
+
 def attribute_processes(
     processes: list[dict[str, Any]], udf_dir: str, host_pid: int
 ) -> tuple[list[dict[str, Any]], str]:
     """Return the run's process records and the attribution signal."""
-    matching = [p for p in processes if udf_dir in (p.get("commandLine") or "")]
-    if matching:
-        matched_pids = {p["pid"] for p in matching}
-        by_pid = {p["pid"]: p for p in processes}
-
-        def reaches_matched(pid: int) -> bool:
-            seen: set[int] = set()
-            current: int | None = pid
-            while current is not None and current not in seen:
-                seen.add(current)
-                if current in matched_pids:
-                    return True
-                proc = by_pid.get(current)
-                if proc is None:
-                    return False
-                current = proc.get("ppid")
-            return False
-
-        records = [p for p in processes if p in matching or reaches_matched(p["pid"])]
-        return records, "user-data-dir"
     by_pid = {p["pid"]: p for p in processes}
-
-    def reaches_host(pid: int) -> bool:
-        seen: set[int] = set()
-        current: int | None = pid
-        while current is not None and current not in seen:
-            seen.add(current)
-            if current == host_pid:
-                return True
-            proc = by_pid.get(current)
-            if proc is None:
-                return False
-            current = proc.get("ppid")
-        return False
-
-    if processes and all(reaches_host(p["pid"]) for p in processes):
+    matched = {p["pid"] for p in processes if udf_dir in (p.get("commandLine") or "")}
+    if matched:
+        records = [p for p in processes if _descends_from(p["pid"], matched, by_pid)]
+        return records, "user-data-dir"
+    if processes and all(_descends_from(p["pid"], {host_pid}, by_pid) for p in processes):
         return processes, "parent-pid"
     return [], "ambiguous"
 
@@ -271,39 +210,15 @@ def run_webview2_once(
         records, attribution = attribute_processes(run_processes, str(udf_dir), proc.pid)
         host_rec = webview2_process_record(proc.pid)
         host_peak = (host_rec or {}).get("peakWorkingSet") or 0
-        result = {
-            "runId": run_id,
-            "case": case,
-            "mode": "webview2",
-            "build": build,
-            "repeat": repeat,
-            "expected": {
-                "indicator": indicator,
-                "loaded": expected_loaded,
-                "requireWorker": require_worker,
-                "workerPages": expected_worker_pages,
-            },
-            "js": js,
-            "measure": {
-                "metric": "PeakWorkingSet64 (peak working set)",
-                "userDataDir": str(udf_dir),
-                "attribution": attribution,
-                "webview2": records,
-                "host": {"pid": proc.pid, "peakWorkingSet": host_peak},
-            },
-            "server": {
-                "fixtureRequests": [r for r in server.requests if r["kind"] == "fixture"],
-                "mismatches": server.mismatches,
-            },
+        measure = {
+            "metric": "PeakWorkingSet64 (peak working set)",
+            "runtimeVersion": js.pop("runtimeVersion", None),
+            "userDataDir": str(udf_dir),
+            "attribution": attribution,
+            "webview2": records,
+            "host": {"pid": proc.pid, "peakWorkingSet": host_peak},
         }
-        result["validationErrors"] = validate_result(result)
-        return result
+        return build_run_result("webview2", case, build, repeat, js, measure, server)
     finally:
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
+        stop_process(proc)
         server.close()

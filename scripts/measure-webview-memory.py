@@ -44,6 +44,7 @@ from webview_memory import (
     render_stub,
     validate_result,
 )
+from webview_memory_run import build_run_result, stop_process
 from webview_memory_webview2 import run_webview2_once
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -378,41 +379,16 @@ def run_wk_once(
                 if info:
                     item.update(info)
                 web_measures.append(item)
-            result = {
-                "runId": run_id,
-                "case": case,
-                "mode": "wkwebview",
-                "build": build,
-                "repeat": repeat,
-                "expected": {
-                    "indicator": indicator,
-                    "loaded": expected_loaded,
-                    "requireWorker": require_worker,
-                    "workerPages": expected_worker_pages,
-                },
-                "js": js,
-                "measure": {
-                    "webContent": web_measures,
-                    "webContentObserved": sorted(observed_web),
-                    "gpu": [{"pid": p, "vmmapPeak": vmmap_peak(p)} for p in gpu],
-                    "networking": [{"pid": p, "vmmapPeak": vmmap_peak(p)} for p in net],
-                    "app": {"pid": proc.pid, "rusage": rusage_info(proc.pid)},
-                },
-                "server": {
-                    "fixtureRequests": [r for r in server.requests if r["kind"] == "fixture"],
-                    "mismatches": server.mismatches,
-                },
+            measure = {
+                "webContent": web_measures,
+                "webContentObserved": sorted(observed_web),
+                "gpu": [{"pid": p, "vmmapPeak": vmmap_peak(p)} for p in gpu],
+                "networking": [{"pid": p, "vmmapPeak": vmmap_peak(p)} for p in net],
+                "app": {"pid": proc.pid, "rusage": rusage_info(proc.pid)},
             }
-            result["validationErrors"] = validate_result(result)
-            return result
+            return build_run_result("wkwebview", case, build, repeat, js, measure, server)
     finally:
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
+        stop_process(proc)
         server.close()
 
 

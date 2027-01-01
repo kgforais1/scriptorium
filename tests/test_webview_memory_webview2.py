@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
+import json
 import sys
 import unittest
 from pathlib import Path
-from types import ModuleType
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
@@ -15,19 +16,9 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 
-def _load_module(name: str, path: Path) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-wm = _load_module("webview_memory", SCRIPTS / "webview_memory.py")
-cli = _load_module("measure_webview_memory", SCRIPTS / "measure-webview-memory.py")
-w2 = _load_module("webview_memory_webview2", SCRIPTS / "webview_memory_webview2.py")
+wm = importlib.import_module("webview_memory")
+cli = importlib.import_module("measure-webview-memory")
+w2 = importlib.import_module("webview_memory_webview2")
 
 
 def _valid_webview2_result() -> dict[str, object]:
@@ -205,6 +196,33 @@ class Webview2DriverHelperTests(unittest.TestCase):
         records, attribution = w2.attribute_processes(processes, "not-in-cmdline", 1)
         self.assertEqual(attribution, "ambiguous")
         self.assertEqual(records, [])
+
+    def test_process_table_keys_records_by_pid(self) -> None:
+        items = [
+            {
+                "pid": 7,
+                "ppid": 3,
+                "peakWorkingSet": 9,
+                "workingSet": 8,
+                "privateMemorySize": 5,
+                "commandLine": "msedgewebview2.exe --type=renderer",
+            }
+        ]
+        with mock.patch.object(w2, "_run_powershell", return_value=json.dumps(items)) as run:
+            table = w2.webview2_process_table()
+            self.assertEqual(table, {7: {**items[0], "type": "renderer"}})
+            self.assertEqual(w2.webview2_process_record(7), table[7])
+            self.assertIn("ProcessId=7", run.call_args.args[0])
+
+    def test_process_record_is_none_when_process_is_gone(self) -> None:
+        with mock.patch.object(w2, "_run_powershell", return_value="[]\n"):
+            self.assertIsNone(w2.webview2_process_record(7))
+
+    def test_failed_process_query_rejects_only_the_run(self) -> None:
+        failed = mock.Mock(returncode=1, stdout="", stderr="access denied")
+        with mock.patch.object(w2.subprocess, "run", return_value=failed):
+            with self.assertRaisesRegex(RuntimeError, "access denied"):
+                w2.webview2_process_table()
 
 
 class Webview2CliTests(unittest.TestCase):

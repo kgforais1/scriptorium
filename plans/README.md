@@ -28,7 +28,7 @@ Do **not** delete archived plans. Move them; do not rewrite history in place.
 | [`2026-11-07-m2a-ocr-pipeline.md`](2026-11-07-m2a-ocr-pipeline.md) | M2a OCR engine and pipeline (in progress; Phase 4 done, follow-ups remain) |
 | [`2026-12-21-release-and-distribution.md`](2026-12-21-release-and-distribution.md) | Release and distribution: unsigned 0.3.0 is published; notarized Apple silicon macOS build, Windows Store package, and signing remain |
 | [`2026-12-26-decoded-scan-cap.md`](2026-12-26-decoded-scan-cap.md) | In progress: WKWebView, WebView2, and container WebKitGTK measurements recorded; host decode and WebKitGTK prefetch remain open |
-| [`2026-12-29-webview2-phase3.md`](2026-12-29-webview2-phase3.md) | In progress: WebView2 harness and 96-run matrix recorded; PR pending |
+| [`2026-12-29-webview2-phase3.md`](2026-12-29-webview2-phase3.md) | In progress: WebView2 harness and 96-run matrix recorded; PR #143 open |
 
 Completed: [`archive/completed/2026-08-23-m0-tauri-foundation.md`](archive/completed/2026-08-23-m0-tauri-foundation.md),
 [`archive/completed/2026-08-23-m1-scan-viewer.md`](archive/completed/2026-08-23-m1-scan-viewer.md),

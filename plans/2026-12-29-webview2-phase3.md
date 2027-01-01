@@ -21,8 +21,8 @@ Parent plan: `plans/2026-12-26-decoded-scan-cap.md` — Phase 3 items still open
 - The C# host now compiles cleanly on this machine: `dotnet build -c Release` on the
   harness csproj reports 0 warnings / 0 errors (CS8632 nullable-annotation cleanups;
   `[STAThread]` on `Main`; the WebView2 runtime folder under
-  `C:\Program Files (x86)\Microsoft\EdgeWebView\Application\...` is located via
-  `FindWebView2RuntimeFolder`; the headless controller is parented to the form handle).
+  `C:\Program Files (x86)\Microsoft\EdgeWebView\Application\...` was located via
+  `FindWebView2RuntimeFolder`, since removed; the headless controller is parented to the form handle).
 - Driver/build fixes: `-r` uses the detected RID (`win-arm64` here), the published
   exe is named `webview2-harness.exe` via `<AssemblyName>`, the host process peak is
   read via the new `webview2_process_record(pid)`, and the timeout result is now
@@ -36,7 +36,12 @@ Parent plan: `plans/2026-12-26-decoded-scan-cap.md` — Phase 3 items still open
   install --frozen-lockfile` and `prepare` succeeded (fixtures + `dist-capped` +
   `dist-baseline` under `tmp/phase3-measure`).
 - The smoke and the full matrix (96 of 96 runs valid) completed on 2026-12-31. Results are in
-  `plans/2026-12-26-decoded-scan-cap.md` under "Phase 3 results". Remaining: open the PR.
+  `plans/2026-12-26-decoded-scan-cap.md` under "Phase 3 results". PR #143 is open.
+- Review fixes: the host uses WebView2's own runtime discovery and records `runtimeVersion` with
+  each run, parses the timeout culture-independently, and shares result building with the
+  WKWebView runner (`scripts/webview_memory_run.py`). All 96 matrix runs used runtime
+  159.0.4402.78 (read from the process command lines, because those runs predate the field). Six runs repeated with the fixed host matched the
+  matrix peaks to within 5 MiB.
 
 ## Goal
 

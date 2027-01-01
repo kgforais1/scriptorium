@@ -223,7 +223,7 @@ WebKitGTK (Ubuntu 24.04 aarch64 Docker container, 2 CPUs, 4 GB memory; WebKitGTK
 
 WebKitGTK's isolated capped peaks are about 15–19% lower than full (roughly 350–400 MiB lower), while `VmHWM` includes WebProcess and software-GL overhead: the under-allowance controls sit near 670–810 MiB. That reduction is consistent with the cap taking effect, but these single container runs cannot separate retained full-scan decode memory from process overhead, so they do not establish whether WebKitGTK avoids the full-scan allocation; the WebKitGTK host-decode decision stays open pending a real Linux desktop and repeated runs. The under-allowance main-under-jpg difference of 60 MiB in one run is uncharacterized, not proof of either noise or a build difference. Baseline prefetch for all three formats and capped WebP prefetch saw `WebKitWebProcess` exit during the run in the 4 GB VM (no kernel OOM log was captured, so the cause is not established); a real Linux desktop with more memory is still needed for a clean prefetch comparison. EXIF capped is higher than full (2987 vs 2078 MiB), matching the full-decode-plus-scale fallback. The host-decode item stays open and the plan stays active.
 
-WebView2 (2026-12-31; Windows 11 Pro 10.0.26300, ARM64, 8 GB RAM; WebView2 runtime 159.0.4402.78; viewport 1280×820, DPR 1; `MAX_TEXTURE_SIZE` 16384). Values are the renderer process's `PeakWorkingSet64` (peak working set, which includes shared pages; compare only within WebView2) in MiB, as median (min–max) of 3 fresh-process runs. All 96 runs passed validation, each with exactly one renderer, attributed by its per-run user-data folder. Every isolated oversized run returned 5851×8192 when capped and 10000×14000 at baseline.
+WebView2 (2026-12-31; Windows 11 Pro 10.0.26300, ARM64, 8 GB RAM; WebView2 runtime 159.0.4402.78; viewport 1280×820, DPR 1; `MAX_TEXTURE_SIZE` 16384). Values are the renderer process's `PeakWorkingSet64` (peak working set, which includes shared pages; compare only within WebView2) in MiB, as median (min–max) of 3 fresh-process runs. All 96 runs passed validation. A check of the recorded data found exactly one renderer in every run, attributed by its per-run user-data folder. Every `main-over` and `worker-over` run returned 5851×8192 when capped and 10000×14000 at baseline. Every EXIF orientation-6 run passed no resize options and returned 14000×10000; the capped build then scaled that on a canvas to 9688×6920, and the baseline did not.
 
 | Case | Full-decode peak | Capped peak |
 |---|---:|---:|
@@ -247,6 +247,17 @@ WebView2 (2026-12-31; Windows 11 Pro 10.0.26300, ARM64, 8 GB RAM; WebView2 runti
 The capped peak is below the full-decode peak in every repeat of every oversized case: about 42% lower for isolated pages, 28% for prefetch, and 32% for EXIF. The under-allowance controls are unchanged. The full-scan allocation still appears to remain: isolated capped peaks are about 640 MiB above the under-allowance controls, while the capped bitmap itself is only about 183 MiB; the difference is consistent with the 534 MiB full scan being decoded first and then scaled. This is inferred from process peaks, not from an allocation trace. The memory goal also requires avoiding that allocation, so it is not met on WebView2.
 
 The renderer figure understates the capped EXIF fallback: its GPU process peaked at 2607.6 (2607.5–2607.7) MiB, against 115.6 (114.2–116.1) MiB at baseline, so the fallback adds a much larger GPU-process spike than it saves in the renderer. The machine had about 3 GB free before the runs, so memory trimming could have lowered the heaviest peaks (prefetch).
+
+### Phase 3 follow-ups (2026-12-31)
+
+In order. Nothing here is built yet.
+
+1. **Host-decode feasibility test.** Before designing the Tauri command, show for each format whether Rust can return the capped image without holding the full scan. Use the 10000×14000 fixtures with the 5851×8192 target, and record the host process peak.
+   - PNG: most likely to work, because the `png` crate can decode row by row into a streaming downscale.
+   - JPEG: `jpeg-decoder` scales only in 1/8, 1/4, and 1/2 steps. Half size is 5000×7000, below the target, so the existing "at or above the target" rule in `src-tauri/src/ocr/input.rs` would pick full size. Either accept fewer pixels than the 4× allowance (an owner decision) or find a decoder that streams full-size rows.
+   - WebP: highest risk. Check whether the `image` crate's decoder can avoid the full-frame allocation. If it cannot, record that limit here, as "Peak memory" requires.
+2. **EXIF orientation 5–8 fallback.** Include rotated JPEGs in the host-decode design. On WebView2 the capped fallback raises the GPU process peak from about 116 to 2608 MiB, and on WKWebView and WebKitGTK it raises the web process peak. Decide whether to skip the cap for these pages until the host decode ships; that removes the spike but gives up the lower WebView2 renderer peak (1144 vs 1680 MiB).
+3. **WebKitGTK prefetch.** Rerun the matrix with 3 repeats on a real Linux desktop with more than 4 GB of memory. This does not block items 1 and 2.
 
 ### Alternatives considered
 
@@ -315,10 +326,13 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 
 - [x] On WKWebView, for each of JPEG, PNG, and WebP, decode one scan larger than the allowance and one scan under it. Record the webview memory peak for the current full decode and for the capped decode. Results are in "Phase 3 results (2026-12-28)".
 - [x] On WKWebView, open and turn each oversized JPEG, PNG, and WebP book from spread 0 through spread 2 so turn-triggered prefetch runs with existing textures and up to eight distinct page loads. Record that peak for the current full decode and for the capped decode, the page-box aspect, and the GPU `maxTex`. Recorded above; the memory goal is not met because the full-scan allocation remains.
-- [ ] Repeat those measurements on WebView2 and on WebKitGTK. WebKitGTK isolated runs are recorded above in a 4 GB Docker container (prefetch baseline for all formats and capped WebP saw `WebKitWebProcess` exit during the run in the 4 GB VM; no kernel OOM log was captured); WebView2 is complete and recorded above; the WebKitGTK prefetch comparison keeps this open.
+- [x] Repeat those measurements on WebView2. Recorded above.
+- [ ] Repeat those measurements on WebKitGTK. WebKitGTK isolated runs are recorded above in a 4 GB Docker container (prefetch baseline for all formats and capped WebP saw `WebKitWebProcess` exit during the run in the 4 GB VM; no kernel OOM log was captured); the prefetch comparison keeps this open.
 - [x] On each of those webviews, decode one oversized JPEG with EXIF orientation 6 that did not go through ingest's orientation rewrite. Record the peak. All three are recorded above. That page uses the full-decode fallback.
 - [ ] If a webview still peaks at the full-scan allocation, add the host decode for oversized pages, using the same size rule, and measure again. WKWebView results show a remaining full-scan-order peak; the WebKitGTK container results are inconclusive and need a real Linux desktop; WebView2 results are also consistent with a remaining full-scan allocation; the host decode is not built, so this stays open.
 - [ ] Record the isolated and prefetch results for JPEG, PNG, and WebP on WKWebView, WebView2, and WebKitGTK in this plan. WKWebView, WebView2, and partial WebKitGTK results are recorded above. Do not mark the memory goal done from the resize option alone.
+- [ ] Run the host-decode feasibility test for JPEG, PNG, and WebP (see "Phase 3 follow-ups").
+- [ ] Decide whether EXIF orientation 5–8 pages skip the cap until the host decode ships.
 - [ ] If the host decode is added, record the process peak and whether JPEG, PNG, and WebP were decoded at the capped size. A full decode followed by a scale does not close this item.
 
 ### Phase 4: Docs and backlog

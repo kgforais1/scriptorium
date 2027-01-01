@@ -23,7 +23,8 @@ Internal / developer-facing changes that do not belong in the public
   the WebKitGTK Dockerfile); generated fixtures and runs stay under `tmp/phase3-measure/`.
 - Added a Windows WebView2 host and `webview2` command to that harness, and recorded the
   96-run matrix. The cap lowers renderer peaks, but the full-scan allocation still appears
-  to remain (`scripts/webview_memory_webview2.py`, `scripts/webview_memory_webview2_harness/`,
+  to remain (`scripts/webview_memory_webview2.py`, `scripts/webview_memory_run.py`,
+  `scripts/webview_memory_webview2_harness/`,
   `plans/2026-12-26-decoded-scan-cap.md`).
 - README and the getting-started guide no longer say the latest release may still be
   v0.2.0, and they no longer tell Windows and Linux readers to build from source until
