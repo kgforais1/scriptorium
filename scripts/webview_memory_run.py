@@ -13,8 +13,10 @@ from typing import Any
 
 from webview_memory import StaticServer, expected_for, validate_result
 
-Job = tuple[str, int, str]
+Job = tuple[str, int, str]  # case, repeat, build
 RunOnce = Callable[[str, str, int, Path, Path, float], dict[str, Any]]
+# These reject one run. Anything else, such as a failed harness build, stops the matrix.
+RUN_FAILURES = (RuntimeError, OSError, json.JSONDecodeError, subprocess.TimeoutExpired)
 
 
 def build_run_result(
@@ -147,8 +149,8 @@ def _run_job(
     case, repeat, build = job
     try:
         result = run_once(case, build, repeat, out_dir, runs_dir, timeout)
-    except RuntimeError as exc:
-        return None, [str(exc)]
+    except RUN_FAILURES as exc:
+        return None, [f"{type(exc).__name__}: {exc}"]
     write_json(runs_dir / f"{result['runId']}.full.json", result)
     return result, result.get("validationErrors") or []
 

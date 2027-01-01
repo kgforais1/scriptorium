@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -71,20 +72,27 @@ class MatrixTests(unittest.TestCase):
         for mode, (_, measure) in MODES.items():
             good = _result(measure, "baseline", [])
             rejected = _result(measure, "capped", ["timed out"])
-            for outcome, error in (
-                (RuntimeError("no result"), "no result"),
+            outcomes = [
+                (RuntimeError("no result"), "RuntimeError: no result"),
+                (PermissionError("file in use"), "PermissionError: file in use"),
+                (
+                    json.JSONDecodeError("cut off", "{", 1),
+                    "JSONDecodeError: cut off: line 1 column 2",
+                ),
+                (subprocess.TimeoutExpired("host", 5), "TimeoutExpired: "),
                 (rejected, "timed out"),
-            ):
+            ]
+            for outcome, error in outcomes:
                 with self.subTest(mode=mode, error=error), tempfile.TemporaryDirectory() as tmp:
                     with self.assertRaisesRegex(SystemExit, "marked incomplete"):
                         _run_cli(mode, tmp, [outcome, good])
                     [(_, combined)] = _combined(tmp, mode)
                     self.assertFalse(combined["complete"])
                     self.assertEqual(combined["runs"], [good])
-                    self.assertEqual(
-                        combined["invalid"],
-                        [{"runId": "main-over-jpg-capped-r1", "errors": [error]}],
-                    )
+                    [entry] = combined["invalid"]
+                    self.assertEqual(entry["runId"], "main-over-jpg-capped-r1")
+                    self.assertEqual(len(entry["errors"]), 1)
+                    self.assertTrue(entry["errors"][0].startswith(error), entry)
 
     def test_interrupted_matrix_keeps_finished_runs_marked_incomplete(self) -> None:
         for mode, (_, measure) in MODES.items():
