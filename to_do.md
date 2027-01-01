@@ -24,7 +24,6 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | approved | unsigned 0.3.0 is published; signing, notarization, and the Store remain |
 | [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) | in-progress | measurements recorded, memory goal not met; next: host-decode feasibility test, EXIF fallback decision, then WebKitGTK prefetch on a Linux desktop |
-| [WebView2 Phase 3](plans/2026-12-29-webview2-phase3.md) | in-progress | WebView2 peak-memory measurements: harness, driver, validation, tests; 96-run matrix recorded; PR #143 open |
 
 ## Unplanned / small
 

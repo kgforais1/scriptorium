@@ -30,6 +30,7 @@ from webview_memory_run import build_run_result, stop_process
 SCRIPTS = Path(__file__).resolve().parent
 HARNESS_DIR = SCRIPTS / "webview_memory_webview2_harness"
 CSPROJ = HARNESS_DIR / "webview-memory-webview2.csproj"
+HARNESS_SOURCES = (CSPROJ, HARNESS_DIR / "Program.cs", HARNESS_DIR / "packages.lock.json")
 WEBVIEW2_EXE_NAME = "webview2-harness.exe"
 QUIET_MS = 1000
 POWERSHELL_TIMEOUT_S = 30
@@ -67,10 +68,16 @@ def build_webview2_harness(out_dir: Path) -> Path:
     publish_dir = out_dir / f"webview2-harness-{rid}"
     publish_dir.mkdir(parents=True, exist_ok=True)
     binary = publish_dir / WEBVIEW2_EXE_NAME
-    staleness = max([CSPROJ.stat().st_mtime, (HARNESS_DIR / "Program.cs").stat().st_mtime])
+    staleness = max(source.stat().st_mtime for source in HARNESS_SOURCES)
     if not binary.exists() or binary.stat().st_mtime < staleness:
         command = ["dotnet", "publish", "-c", "Release", "-r", rid]
-        command += ["-p:PublishSingleFile=true", "-o", str(publish_dir), str(CSPROJ)]
+        command += [
+            "-p:RestoreLockedMode=true",
+            "-p:PublishSingleFile=true",
+            "-o",
+            str(publish_dir),
+            str(CSPROJ),
+        ]
         try:
             # Command is fixed dotnet args plus a fixed RID and repo paths; no shell.
             subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
@@ -158,7 +165,9 @@ def _descends_from(pid: int, ancestors: set[int], by_pid: dict[int, dict[str, An
 
 def _uses_user_data_dir(command_line: str, udf_dir: str) -> bool:
     """Return whether --user-data-dir is udf_dir or a folder inside it."""
-    pattern = rf'--user-data-dir="?{re.escape(udf_dir)}(?=[\\/"\s]|$)'
+    path = re.escape(udf_dir)
+    # Inside quotes a space is part of the path, so only an unquoted value ends at one.
+    pattern = rf'--user-data-dir=(?:"{path}(?=[\\/"])|{path}(?=[\\/\s]|$))'
     return re.search(pattern, command_line, re.IGNORECASE) is not None
 
 

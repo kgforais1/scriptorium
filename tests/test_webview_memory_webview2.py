@@ -287,6 +287,7 @@ class Webview2DriverHelperTests(unittest.TestCase):
         for line in (
             f'x.exe --user-data-dir="{run}0\\EBWebView"',
             f"x.exe --user-data-dir={run}-old",
+            f'x.exe --user-data-dir="{run} old\\EBWebView"',
             f'x.exe --user-data-dir="D:\\backup\\{run}"',
             f"x.exe --database={run}",
         ):

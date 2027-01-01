@@ -1,6 +1,9 @@
 # Plan: WebView2 Phase 3 peak-memory measurements (decoded scan cap)
 
 Date: 2026-12-29
+Status: complete (remaining memory work is tracked in the parent plan)
+Completed: 2027-01-01
+Linked issue/PR: PR #143
 Branch: `feat/phase3-webview2-measure`
 Parent plan: `plans/2026-12-26-decoded-scan-cap.md` — Phase 3 items still open for WebView2
 (PRs #138 and #140 merged: WKWebView + container WebKitGTK results recorded; harness committed).
