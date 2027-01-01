@@ -128,5 +128,55 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(list(Path(tmp).glob(".*.tmp")), [])
 
 
+class RunnerCleanupTests(unittest.TestCase):
+    def test_stub_write_failure_closes_server(self) -> None:
+        for runner, extra in (
+            ("run_wk_once", {}),
+            (
+                "run_gtk_once",
+                {
+                    "_gtk_bind_host": mock.patch.object(
+                        cli, "_gtk_bind_host", return_value="127.0.0.1"
+                    )
+                },
+            ),
+        ):
+            with self.subTest(runner=runner), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                missing_runs = out / "missing-runs"
+                server = mock.Mock(port=1234)
+                patches = [
+                    mock.patch.object(cli, "StaticServer", return_value=server),
+                    *extra.values(),
+                ]
+                handler = getattr(cli, runner)
+                for patch in patches:
+                    patch.start()
+                try:
+                    with self.assertRaises(OSError):
+                        handler("main-over-jpg", "capped", 1, out, missing_runs, 1.0)
+                finally:
+                    for patch in reversed(patches):
+                        patch.stop()
+                server.close.assert_called_once()
+
+    def test_host_launch_failure_still_closes_server(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            runs = out / "runs"
+            runs.mkdir()
+            server = mock.Mock(port=1234)
+            with (
+                mock.patch.object(cli, "StaticServer", return_value=server),
+                mock.patch.object(cli, "render_stub", return_value="stub"),
+                mock.patch.object(cli, "compile_wk_harness", return_value=out / "wk-harness"),
+                mock.patch.object(cli, "process_table", return_value={}),
+                mock.patch.object(cli.subprocess, "Popen", side_effect=OSError("launch failed")),
+            ):
+                with self.assertRaises(OSError):
+                    cli.run_wk_once("main-over-jpg", "capped", 1, out, runs, 1.0)
+            server.close.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

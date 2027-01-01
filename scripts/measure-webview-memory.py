@@ -343,13 +343,13 @@ def run_wk_once(
     stub_path = runs_dir / f"{run_id}.stub.mjs"
     result_path = runs_dir / f"{run_id}.result.json"
     log_path = runs_dir / f"{run_id}.log"
-    result_path.unlink(missing_ok=True)
-    stub_path.write_text(render_stub(case), encoding="utf-8")
-    indicator, expected_loaded, require_worker, expected_worker_pages = expected_for(case)
-    binary = compile_wk_harness(out_dir)
-    before = process_table()
     proc = None
     try:
+        result_path.unlink(missing_ok=True)
+        stub_path.write_text(render_stub(case), encoding="utf-8")
+        indicator, expected_loaded, require_worker, expected_worker_pages = expected_for(case)
+        binary = compile_wk_harness(out_dir)
+        before = process_table()
         cmd = [
             str(binary),
             f"http://127.0.0.1:{server.port}/",
@@ -578,49 +578,49 @@ def run_gtk_once(
         out_dir / f"dist-{build}", out_dir / "fixtures", WORKER_SHIM, host=_gtk_bind_host()
     )
     run_id = f"{case}-{build}-r{repeat}"
+    container = f"webview-memory-{run_id}".replace("_", "-")[:60]
     stub_path = runs_dir / f"{run_id}.gtk.stub.mjs"
     result_path = runs_dir / f"{run_id}.gtk-result.json"
     log_path = runs_dir / f"{run_id}.gtk.log"
-    result_path.unlink(missing_ok=True)
-    stub_path.write_text(render_stub(case), encoding="utf-8")
-    indicator, expected_loaded, require_worker, expected_worker_pages = expected_for(case)
-    container = f"webview-memory-{run_id}".replace("_", "-")[:60]
-    command = _gtk_shell_command(
-        server.port,
-        stub_path.name,
-        result_path.name,
-        timeout,
-        indicator,
-        expected_loaded,
-        require_worker,
-        expected_worker_pages,
-    )
-    cmd = [
-        "docker",
-        "run",
-        "--rm",
-        "--name",
-        container,
-        "--add-host=host.docker.internal:host-gateway",
-        "--user",
-        f"{os.getuid()}:{os.getgid()}",
-        "-e",
-        "HOME=/tmp",
-        "-e",
-        "LIBGL_ALWAYS_SOFTWARE=1",
-        "-e",
-        "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1",
-        "-v",
-        f"{runs_dir.resolve()}:/work/runs:rw",
-        "-v",
-        f"{SCRIPTS}:/scripts:ro",
-        GTK_IMAGE,
-        "sh",
-        "-c",
-        command,
-    ]
     proc = None
     try:
+        result_path.unlink(missing_ok=True)
+        stub_path.write_text(render_stub(case), encoding="utf-8")
+        indicator, expected_loaded, require_worker, expected_worker_pages = expected_for(case)
+        command = _gtk_shell_command(
+            server.port,
+            stub_path.name,
+            result_path.name,
+            timeout,
+            indicator,
+            expected_loaded,
+            require_worker,
+            expected_worker_pages,
+        )
+        cmd = [
+            "docker",
+            "run",
+            "--rm",
+            "--name",
+            container,
+            "--add-host=host.docker.internal:host-gateway",
+            "--user",
+            f"{os.getuid()}:{os.getgid()}",
+            "-e",
+            "HOME=/tmp",
+            "-e",
+            "LIBGL_ALWAYS_SOFTWARE=1",
+            "-e",
+            "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1",
+            "-v",
+            f"{runs_dir.resolve()}:/work/runs:rw",
+            "-v",
+            f"{SCRIPTS}:/scripts:ro",
+            GTK_IMAGE,
+            "sh",
+            "-c",
+            command,
+        ]
         with log_path.open("wb") as log:
             proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
             _wait_for_gtk_result(proc, container, result_path, timeout)
