@@ -178,7 +178,8 @@ python3 scripts/measure-webview-memory.py webview2 --repeats 3    # Windows: .NE
 python3 scripts/measure-webview-memory.py webkitgtk --repeats 1   # Docker
 ```
 
-Generated fixtures and run artifacts stay in `tmp/phase3-measure/`; see
+Generated fixtures and run artifacts stay in `tmp/phase3-measure/`. Each run command writes
+a new `results/<mode>-<time>/` folder there and keeps earlier ones; see
 [`scripts/measure-webview-memory.py`](../../scripts/measure-webview-memory.py).
 
 Then run the spike (engine data goes in gitignored `tmp/ocr-spike/`; see the script header

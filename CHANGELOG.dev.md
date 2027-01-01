@@ -24,8 +24,9 @@ Internal / developer-facing changes that do not belong in the public
 - Added a Windows WebView2 host and `webview2` command to that harness, and recorded the
   96-run matrix. The cap lowers renderer peaks, but the full-scan allocation still appears
   to remain. Each run's processes are found by its user-data folder, plus their child
-  processes, or by parent process when no folder matches. Starting a matrix removes that
-  mode's earlier combined results file. The harness restores from a NuGet lockfile
+  processes, or by parent process when no folder matches. Each matrix for
+  any webview writes its own timestamped results folder, marked incomplete if it was
+  interrupted or a run was rejected. The harness restores from a NuGet lockfile
   (`scripts/webview_memory_webview2.py`, `scripts/webview_memory_run.py`,
   `scripts/webview_memory_webview2_harness/`,
   `plans/2026-12-26-decoded-scan-cap.md`).

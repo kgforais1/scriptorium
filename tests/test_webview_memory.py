@@ -668,59 +668,6 @@ class ValidationTests(unittest.TestCase):
         )
         self.assertEqual(wm.validate_result(gtk_ok), [])
 
-    def test_matrix_rejects_invalid_runs_before_aggregation(self) -> None:
-        invalid = _mutated_result(lambda item: item["js"].__setitem__("timeout", True))
-        invalid["validationErrors"] = wm.validate_result(invalid)
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(cli, "run_wk_once", return_value=invalid),
-        ):
-            results: list[dict[str, object]] = []
-            count = cli._run_wk_jobs([("exif-jpg", 1, "capped")], Path(tmp), 1.0, results)
-            self.assertEqual(count, 1)
-            self.assertEqual(results, [])
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(cli, "run_gtk_once", return_value=invalid),
-        ):
-            results = []
-            count = cli._run_gtk_jobs([("exif-jpg", 1, "capped")], Path(tmp), 1.0, results)
-            self.assertEqual(count, 1)
-            self.assertEqual(results, [])
-
-    def test_matrix_records_missing_result_and_continues(self) -> None:
-        valid = _valid_worker_result()
-        valid["validationErrors"] = wm.validate_result(valid)
-        jobs = [("worker-over-jpg", 1, "capped"), ("worker-over-jpg", 2, "capped")]
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(cli, "run_wk_once", side_effect=[RuntimeError("no result"), valid]),
-        ):
-            results: list[dict[str, object]] = []
-            count = cli._run_wk_jobs(jobs, Path(tmp), 1.0, results)
-            self.assertEqual(count, 1)
-            self.assertEqual(len(results), 1)
-        valid_gtk = _mutated_result(
-            lambda item: item.__setitem__(
-                "measure",
-                {
-                    "metric": "VmHWM (peak RSS)",
-                    "webKitWebProcess": [{"Name": "WebKitWebProces", "VmHWM": " 1234 kB"}],
-                },
-            )
-        )
-        valid_gtk["validationErrors"] = wm.validate_result(valid_gtk)
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(
-                cli, "run_gtk_once", side_effect=[RuntimeError("no result"), valid_gtk]
-            ),
-        ):
-            results = []
-            count = cli._run_gtk_jobs(jobs, Path(tmp), 1.0, results)
-            self.assertEqual(count, 1)
-            self.assertEqual(len(results), 1)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -330,22 +330,6 @@ class Webview2DriverHelperTests(unittest.TestCase):
 
 
 class Webview2CliTests(unittest.TestCase):
-    def test_interrupted_matrix_leaves_no_old_aggregate(self) -> None:
-        runners = {"webview2": "webview2", "wkwebview": "wk", "webkitgtk": "gtk"}
-        for command, short in runners.items():
-            with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp:
-                aggregate = Path(tmp) / f"runs-{command}-all.json"
-                aggregate.write_text("[]", encoding="utf-8")
-                args = cli.build_parser().parse_args([command, "--out", tmp])
-                handler = getattr(cli, f"run_{command}")
-                with (
-                    mock.patch.object(cli, "ensure_docker_image"),
-                    mock.patch.object(cli, f"_run_{short}_jobs", side_effect=KeyboardInterrupt),
-                ):
-                    with self.assertRaises(KeyboardInterrupt):
-                        handler(args)
-                self.assertFalse(aggregate.exists())
-
     def test_webview2_subcommand_defaults_to_three_repeats(self) -> None:
         parser = cli.build_parser()
         args = parser.parse_args(["webview2"])
@@ -354,48 +338,6 @@ class Webview2CliTests(unittest.TestCase):
         for invalid in ("0", "-1", "nan", "inf", "abc"):
             with self.assertRaises(SystemExit):
                 parser.parse_args(["webview2", "--timeout", invalid])
-
-    def test_incomplete_matrix_does_not_publish_aggregate(self) -> None:
-        runners = {"webview2": "webview2", "wkwebview": "wk", "webkitgtk": "gtk"}
-        for command, short in runners.items():
-            with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp:
-                aggregate = Path(tmp) / f"runs-{command}-all.json"
-                args = cli.build_parser().parse_args([command, "--out", tmp])
-                handler = getattr(cli, f"run_{command}")
-                with (
-                    mock.patch.object(cli, "ensure_docker_image"),
-                    mock.patch.object(cli, f"_run_{short}_jobs", return_value=1),
-                ):
-                    with self.assertRaisesRegex(SystemExit, "aggregate not written"):
-                        handler(args)
-                self.assertFalse(aggregate.exists())
-
-    def test_webview2_runner_clears_stale_runs_and_locks_output(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            runs = out / "runs"
-            runs.mkdir()
-            old_full = runs / "old-case-capped-r1.webview2-full.json"
-            old_full.write_text("{}", encoding="utf-8")
-            old_other = runs / "old-case-capped-r1.full.json"
-            old_other.write_text("{}", encoding="utf-8")
-            args = cli.build_parser().parse_args(["webview2", "--out", tmp])
-            with mock.patch.object(cli, "_run_webview2_jobs", return_value=0) as jobs:
-                cli.run_webview2(args)
-            self.assertFalse(old_full.exists())
-            self.assertTrue(old_other.exists())
-            jobs.assert_called_once()
-            aggregate = out / "runs-webview2-all.json"
-            self.assertTrue(aggregate.exists())
-            self.assertEqual(json.loads(aggregate.read_text(encoding="utf-8")), [])
-
-    def test_output_lock_rejects_overlap(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            with cli.output_lock(out):
-                with self.assertRaisesRegex(SystemExit, "another measurement run"):
-                    with cli.output_lock(out):
-                        pass
 
     def test_webview2_subcommand_accepts_out(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -409,33 +351,6 @@ class Webview2CliTests(unittest.TestCase):
             cli.selected_cases("main-over-jpg,main-over-jpg")
         with self.assertRaisesRegex(SystemExit, "duplicates"):
             cli.selected_builds("capped,capped")
-
-    def test_write_json_is_atomic(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "aggregate.json"
-            cli.write_json(path, [{"ok": True}])
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), [{"ok": True}])
-            self.assertEqual(list(Path(tmp).glob(".*.tmp")), [])
-            with mock.patch.object(cli.os, "replace", side_effect=OSError("disk full")):
-                with self.assertRaises(OSError):
-                    cli.write_json(path, [{"ok": False}])
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), [{"ok": True}])
-            self.assertEqual(list(Path(tmp).glob(".*.tmp")), [])
-
-    def test_failed_retry_removes_stale_webview2_record(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            record = out / "runs" / "main-over-jpg-capped-r1.webview2-full.json"
-            record.parent.mkdir()
-            record.write_text("stale", encoding="utf-8")
-            results: list[dict[str, object]] = []
-            with mock.patch.object(cli, "run_webview2_once", side_effect=RuntimeError("no result")):
-                invalid = cli._run_webview2_jobs(
-                    [("main-over-jpg", 1, "capped")], out, 1.0, results
-                )
-            self.assertEqual(invalid, 1)
-            self.assertEqual(results, [])
-            self.assertFalse(record.exists())
 
 
 if __name__ == "__main__":

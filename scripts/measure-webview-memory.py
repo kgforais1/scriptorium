@@ -14,13 +14,14 @@ Commands:
 Options shared by the run commands: --cases (comma separated, default all),
 --builds (comma separated capped,baseline), --out (default tmp/phase3-measure),
 --timeout (seconds per run). Generated fixtures and run artifacts stay under the
-gitignored --out directory.
+gitignored --out directory. Each run command writes a new results/<mode>-<time>/ folder
+there and never changes earlier ones. Its runs-<mode>-all.json has "complete": false when
+the matrix was interrupted or any run was rejected; "invalid" lists the rejected runs.
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
 import ctypes
 import io
 import json
@@ -32,6 +33,7 @@ import stat
 import subprocess
 import tarfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +48,7 @@ from webview_memory import (
     render_stub,
     validate_result,
 )
-from webview_memory_run import build_run_result, stop_process
+from webview_memory_run import RunOnce, build_run_result, matrix_jobs, run_matrix, stop_process
 from webview_memory_webview2 import run_webview2_once
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -236,54 +238,6 @@ def positive_repeats(value: str) -> int:
     return repeats
 
 
-def write_json(path: Path, data: Any) -> None:
-    """Write pretty JSON atomically under the out directory."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
-
-
-@contextlib.contextmanager
-def output_lock(out_dir: Path) -> Any:
-    """Hold an exclusive non-blocking lock for one measurement runner."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    handle = (out_dir / ".measure.lock").open("a+", encoding="utf-8")
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0, os.SEEK_END)
-            if handle.tell() == 0:
-                handle.write(" ")
-                handle.flush()
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError as exc:
-        handle.close()
-        raise SystemExit(f"another measurement run is using {out_dir}") from exc
-    try:
-        yield
-    finally:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-        handle.close()
-
-
 def run_build(cwd: Path) -> None:
     """Build the production frontend in cwd using the repo's installed node_modules."""
     node = shutil.which("node")
@@ -379,15 +333,13 @@ def compile_wk_harness(out_dir: Path) -> Path:
 
 
 def run_wk_once(
-    case: str, build: str, repeat: int, out_dir: Path, timeout: float
+    case: str, build: str, repeat: int, out_dir: Path, runs_dir: Path, timeout: float
 ) -> dict[str, Any]:
     """Run one WKWebView measurement in a fresh process."""
     dist = out_dir / f"dist-{build}"
     fixtures = out_dir / "fixtures"
     server = StaticServer(dist, fixtures, WORKER_SHIM, host="127.0.0.1")
     run_id = f"{case}-{build}-r{repeat}"
-    runs_dir = out_dir / "runs"
-    runs_dir.mkdir(parents=True, exist_ok=True)
     stub_path = runs_dir / f"{run_id}.stub.mjs"
     result_path = runs_dir / f"{run_id}.result.json"
     log_path = runs_dir / f"{run_id}.log"
@@ -451,24 +403,12 @@ def run_wk_once(
         server.close()
 
 
-def _ordered_builds(repeat: int, builds: list[str]) -> list[str]:
-    order = ("capped", "baseline") if repeat % 2 == 1 else ("baseline", "capped")
-    return [item for item in order if item in builds]
-
-
-def _matrix_jobs(cases: list[str], builds: list[str], repeats: int) -> list[tuple[str, int, str]]:
-    return [
-        (case, repeat, build)
-        for case in cases
-        for repeat in range(1, repeats + 1)
-        for build in _ordered_builds(repeat, builds)
-    ]
-
-
-def _reset_aggregate(path: Path) -> Path:
-    """Remove an earlier matrix's results so an interrupted run cannot look current."""
-    path.unlink(missing_ok=True)
-    return path
+def _run_command(
+    args: argparse.Namespace, mode: str, run_once: RunOnce, label: Callable[[dict[str, Any]], str]
+) -> None:
+    """Run the matrix selected on the command line for one webview."""
+    jobs = matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
+    run_matrix(mode, jobs, Path(args.out), args.timeout, run_once, label)
 
 
 def _wk_peak_label(result: dict[str, Any]) -> str:
@@ -481,41 +421,9 @@ def _wk_peak_label(result: dict[str, Any]) -> str:
     return f"  peak={peak / 1024**2:.1f} MiB"
 
 
-def _run_wk_jobs(
-    jobs: list[tuple[str, int, str]], out_dir: Path, timeout: float, results: list[dict[str, Any]]
-) -> int:
-    invalid = 0
-    for case, repeat, build in jobs:
-        print(f"RUN {case} {build} r{repeat}", flush=True)
-        try:
-            result = run_wk_once(case, build, repeat, out_dir, timeout)
-        except RuntimeError as exc:
-            invalid += 1
-            print(f"  INVALID: {exc}", flush=True)
-            continue
-        write_json(out_dir / "runs" / f"{result['runId']}.full.json", result)
-        errors = result.get("validationErrors") or []
-        if errors:
-            invalid += 1
-            print(f"  INVALID: {'; '.join(errors)}", flush=True)
-            continue
-        results.append(result)
-        print(_wk_peak_label(result), flush=True)
-    return invalid
-
-
 def run_wkwebview(args: argparse.Namespace) -> None:
     """Run the WKWebView case matrix."""
-    out_dir = Path(args.out)
-    results: list[dict[str, Any]] = []
-    jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
-    with output_lock(out_dir):
-        aggregate = _reset_aggregate(out_dir / "runs-wkwebview-all.json")
-        invalid = _run_wk_jobs(jobs, out_dir, args.timeout, results)
-        if invalid:
-            raise SystemExit(f"{invalid} invalid WKWebView run(s) rejected; aggregate not written")
-        write_json(aggregate, results)
-        print(f"wrote {len(results)} valid runs to {aggregate}")
+    _run_command(args, "wkwebview", run_wk_once, _wk_peak_label)
 
 
 def _webview2_peak_label(result: dict[str, Any]) -> str:
@@ -533,54 +441,9 @@ def _webview2_peak_label(result: dict[str, Any]) -> str:
     return f"  peak={max(peaks) / 1024**2:.1f} MiB"
 
 
-def _run_webview2_jobs(
-    jobs: list[tuple[str, int, str]], out_dir: Path, timeout: float, results: list[dict[str, Any]]
-) -> int:
-    invalid = 0
-    for case, repeat, build in jobs:
-        print(f"RUN {case} {build} r{repeat}", flush=True)
-        record = out_dir / "runs" / f"{case}-{build}-r{repeat}.webview2-full.json"
-        record.unlink(missing_ok=True)
-        try:
-            result = run_webview2_once(case, build, repeat, out_dir, timeout)
-        except RuntimeError as exc:
-            invalid += 1
-            print(f"  INVALID: {exc}", flush=True)
-            continue
-        write_json(record, result)
-        errors = result.get("validationErrors") or []
-        if errors:
-            invalid += 1
-            print(f"  INVALID: {'; '.join(errors)}", flush=True)
-            continue
-        results.append(result)
-        print(_webview2_peak_label(result), flush=True)
-    return invalid
-
-
-def _reset_webview2_runs(out_dir: Path) -> None:
-    """Remove stale per-run WebView2 artifacts from an earlier matrix."""
-    runs = out_dir / "runs"
-    if not runs.is_dir():
-        return
-    for path in runs.glob("*.webview2*"):
-        if path.is_file():
-            path.unlink(missing_ok=True)
-
-
 def run_webview2(args: argparse.Namespace) -> None:
     """Run the WebView2 case matrix."""
-    out_dir = Path(args.out)
-    results: list[dict[str, Any]] = []
-    jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
-    with output_lock(out_dir):
-        aggregate = _reset_aggregate(out_dir / "runs-webview2-all.json")
-        _reset_webview2_runs(out_dir)
-        invalid = _run_webview2_jobs(jobs, out_dir, args.timeout, results)
-        if invalid:
-            raise SystemExit(f"{invalid} invalid WebView2 run(s) rejected; aggregate not written")
-        write_json(aggregate, results)
-        print(f"wrote {len(results)} valid runs to {aggregate}")
+    _run_command(args, "webview2", run_webview2_once, _webview2_peak_label)
 
 
 def docker_image_ready() -> bool:
@@ -708,15 +571,13 @@ def _gtk_bind_host() -> str:
 
 
 def run_gtk_once(
-    case: str, build: str, repeat: int, out_dir: Path, timeout: float
+    case: str, build: str, repeat: int, out_dir: Path, runs_dir: Path, timeout: float
 ) -> dict[str, Any]:
     """Run one WebKitGTK measurement in a fresh Docker container."""
     server = StaticServer(
         out_dir / f"dist-{build}", out_dir / "fixtures", WORKER_SHIM, host=_gtk_bind_host()
     )
     run_id = f"{case}-{build}-r{repeat}"
-    runs_dir = out_dir / "runs"
-    runs_dir.mkdir(parents=True, exist_ok=True)
     stub_path = runs_dir / f"{run_id}.gtk.stub.mjs"
     result_path = runs_dir / f"{run_id}.gtk-result.json"
     log_path = runs_dir / f"{run_id}.gtk.log"
@@ -750,7 +611,7 @@ def run_gtk_once(
         "-e",
         "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1",
         "-v",
-        f"{out_dir.resolve()}:/work:rw",
+        f"{runs_dir.resolve()}:/work/runs:rw",
         "-v",
         f"{SCRIPTS}:/scripts:ro",
         GTK_IMAGE,
@@ -797,43 +658,16 @@ def run_gtk_once(
         server.close()
 
 
-def _run_gtk_jobs(
-    jobs: list[tuple[str, int, str]], out_dir: Path, timeout: float, results: list[dict[str, Any]]
-) -> int:
-    invalid = 0
-    for case, repeat, build in jobs:
-        print(f"RUN {case} {build} r{repeat}", flush=True)
-        try:
-            result = run_gtk_once(case, build, repeat, out_dir, timeout)
-        except RuntimeError as exc:
-            invalid += 1
-            print(f"  INVALID: {exc}", flush=True)
-            continue
-        write_json(out_dir / "runs" / f"{result['runId']}.gtk-full.json", result)
-        errors = result.get("validationErrors") or []
-        if errors:
-            invalid += 1
-            print(f"  INVALID: {'; '.join(errors)}", flush=True)
-            continue
-        results.append(result)
-        procs = result["measure"]["webKitWebProcess"]
-        print(f"  processes={len(procs)} timeout={result['js'].get('timeout')}", flush=True)
-    return invalid
+def _gtk_label(result: dict[str, Any]) -> str:
+    """Return a one-line summary for a valid WebKitGTK result."""
+    processes = len(result["measure"]["webKitWebProcess"])
+    return f"  processes={processes} timeout={result['js'].get('timeout')}"
 
 
 def run_webkitgtk(args: argparse.Namespace) -> None:
     """Run the WebKitGTK case matrix in Docker."""
     ensure_docker_image()
-    out_dir = Path(args.out)
-    results: list[dict[str, Any]] = []
-    jobs = _matrix_jobs(selected_cases(args.cases), selected_builds(args.builds), args.repeats)
-    with output_lock(out_dir):
-        aggregate = _reset_aggregate(out_dir / "runs-webkitgtk-all.json")
-        invalid = _run_gtk_jobs(jobs, out_dir, args.timeout, results)
-        if invalid:
-            raise SystemExit(f"{invalid} invalid WebKitGTK run(s) rejected; aggregate not written")
-        write_json(aggregate, results)
-        print(f"wrote {len(results)} valid runs to {aggregate}")
+    _run_command(args, "webkitgtk", run_gtk_once, _gtk_label)
 
 
 def build_parser() -> argparse.ArgumentParser:

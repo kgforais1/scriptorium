@@ -188,14 +188,12 @@ def attribute_processes(
 
 
 def run_webview2_once(
-    case: str, build: str, repeat: int, out_dir: Path, timeout: float
+    case: str, build: str, repeat: int, out_dir: Path, runs_dir: Path, timeout: float
 ) -> dict[str, Any]:
     """Run one WebView2 measurement in a fresh process."""
     dist = out_dir / f"dist-{build}"
     fixtures = out_dir / "fixtures"
     run_id = f"{case}-{build}-r{repeat}"
-    runs_dir = out_dir / "runs"
-    runs_dir.mkdir(parents=True, exist_ok=True)
     stub_path = runs_dir / f"{run_id}.webview2.stub.mjs"
     result_path = runs_dir / f"{run_id}.webview2-result.json"
     log_path = runs_dir / f"{run_id}.webview2.log"
