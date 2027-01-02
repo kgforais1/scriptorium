@@ -1,13 +1,13 @@
 # Plan: Cap decoded scan size, with room for a later 4× zoom
 
-Last reviewed: 2026-12-29
+Last reviewed: 2027-01-01
 Date: 2026-12-26
 Author: Grok (plan author)
 Status: in-progress
 Linked issue/PR: [PR #68](https://github.com/kgforais1/scriptorium/pull/68) (CodeRabbit: bound decoded scan size)
 
-Review record: `tmp/2026-12-26-decoded-scan-cap-plan-review.md` (Kilo Flint free and Mistral
-Vibe Mistral 5 Nano, 2026-12-26) listed nine findings and five checked points. Each one is
+Review record in the gitignored scratch directory (Kilo Flint free and Mistral Vibe Mistral 5
+Nano, 2026-12-26) listed nine findings and five checked points. Each one is
 resolved in this plan or in the commit that built it. The branch was reviewed again at
 `c61945a` by DeepSeek and Mistral 5 Nano (clean), and at `cfe536b` by Mistral 5 Nano and
 opencode-go/iceman-contributor-free (both approve; the two commits after `c61945a` fix CI).
@@ -144,7 +144,7 @@ A host decode that allocates the full scan and then scales it moves the spike fr
 
 ### Phase 3 measurement method (2026-12-28)
 
-The reusable harness lives in `scripts/`: `measure-webview-memory.py` (CLI and runners), `webview_memory.py` (config, fixture generator, static server), `webview_memory_stub.js` and `webview_memory_worker_shim.js` (page/worker instrumentation), `webview_memory_wk_harness.swift` and `webview_memory_webkitgtk_harness.py` (webview host drivers), and `webview_memory_webkitgtk.Dockerfile`. Generated fixtures and run artifacts stay in gitignored `tmp/phase3-measure/`; only the harness, method, and results are committed. Build the production frontend twice with the same Node/Vite install: capped branch and pre-cap baseline `167e454`. A small static HTTP server serves each build at `/`, its fixture files at same-origin `/fixtures/<book>/<file>`, and the SPA fallback. The WKWebView host is a minimal Swift/AppKit executable compiled with `swiftc` from `scripts/webview_memory_wk_harness.swift` that loads `http://127.0.0.1:<port>/` in a fresh `WKWebView` with a fixed 1280×820 window. A `WKUserScript` injected at document start supplies the Tauri stub API shape (`last_book`, `save_progress`, `close_book`, event stubs, `convertFileSrc`); its `convertFileSrc` returns the same-origin `/fixtures/...` URL defined by this server, not the Vite `/@fs/` URL in `scripts/reader-shots.mjs`. The server verifies each served fixture's SHA-256 against the generated file. This runs the real reader engine, worker decoder, `decodeCap`, and prefetch path in the system WKWebView.
+The reusable harness lives in `scripts/`: `measure-webview-memory.py` (CLI and runners), `webview_memory.py` (config, fixture generator, static server), `webview_memory_stub.js` and `webview_memory_worker_shim.js` (page/worker instrumentation), `webview_memory_wk_harness.swift` and `webview_memory_webkitgtk_harness.py` (webview host drivers), and `webview_memory_webkitgtk.Dockerfile`. Generated fixtures and run artifacts stay in a gitignored scratch directory; only the harness, method, and results are committed. Build the production frontend twice with the same Node/Vite install: capped branch and pre-cap baseline `167e454`. A small static HTTP server serves each build at `/`, its fixture files at same-origin `/fixtures/<book>/<file>`, and the SPA fallback. The WKWebView host is a minimal Swift/AppKit executable compiled with `swiftc` from `scripts/webview_memory_wk_harness.swift` that loads `http://127.0.0.1:<port>/` in a fresh `WKWebView` with a fixed 1280×820 window. A `WKUserScript` injected at document start supplies the Tauri stub API shape (`last_book`, `save_progress`, `close_book`, event stubs, `convertFileSrc`); its `convertFileSrc` returns the same-origin `/fixtures/...` URL defined by this server, not the Vite `/@fs/` URL in `scripts/reader-shots.mjs`. The server verifies each served fixture's SHA-256 against the generated file. This runs the real reader engine, worker decoder, `decodeCap`, and prefetch path in the system WKWebView.
 
 The page script wraps `fetch`, `createImageBitmap`, `Worker.postMessage`, worker replies, and `OffscreenCanvas.transferToImageBitmap`; the server prepends the same read-only instrumentation shim to the served worker bundle for both builds so worker `createImageBitmap` options, returned dimensions, errors, and worker fetches are reported to the page script. Worker-path runs are valid only when the worker `ready` reply reports `ok: true`, each expected target page was decoded by the worker with no worker error or fallback, and the expected worker page replies arrived (0 for main-thread/EXIF, 1 for worker isolated, 7 for prefetch; `workerPages`). The main-thread isolated and EXIF runs do not require worker readiness (a webview without worker pieces legitimately uses main-thread decoding); record whether the worker was available and which path decoded each page, and label main-thread and worker measurements separately. Each run also records whether resize options were passed, the returned bitmap sizes, and any canvas scale output.
 
@@ -250,14 +250,129 @@ The renderer figure understates the capped EXIF fallback: its GPU process peaked
 
 ### Phase 3 follow-ups (2026-12-31)
 
-In order. Nothing here is built yet.
+In order. The feasibility probe is built and its results are recorded below; the Tauri command, EXIF decision, and WebKitGTK prefetch are still open.
 
-1. **Host-decode feasibility test.** Before designing the Tauri command, show for each format whether Rust can return the capped image without holding the full scan. Use the 10000×14000 fixtures with the 5851×8192 target, and record the host process peak.
+1. **Host-decode feasibility test.** Before designing the Tauri command, show for each format whether Rust can return the capped image without holding the full scan. Use the 10000×14000 fixtures with the 5851×8192 target, and record the host process peak. The probe is designed in "Host-decode feasibility design" and its results are in "Host-decode feasibility results" below.
    - PNG: most likely to work, because the `png` crate can decode row by row into a streaming downscale.
-   - JPEG: `jpeg-decoder` scales only in 1/8, 1/4, and 1/2 steps. Half size is 5000×7000, below the target, so the existing "at or above the target" rule in `src-tauri/src/ocr/input.rs` would pick full size. Either accept fewer pixels than the 4× allowance (an owner decision) or find a decoder that streams full-size rows.
+   - JPEG: `jpeg-decoder` scales only in 1/8, 1/4, and 1/2 steps. Half size is 5000×7000, below the target, so the existing "at or above the target" rule in `src-tauri/src/ocr/input.rs` would pick full size. Test the pinned `zune-jpeg` scanline session named in the design below; if it cannot stream full-size rows, either accept fewer pixels than the 4× allowance (an owner decision) or find another decoder.
    - WebP: highest risk. Check whether the `image` crate's decoder can avoid the full-frame allocation. If it cannot, record that limit here, as "Peak memory" requires.
 2. **EXIF orientation 5–8 fallback.** Include rotated JPEGs in the host-decode design. On WebView2 the capped fallback raises the GPU process peak from about 116 to 2608 MiB, and on WKWebView and WebKitGTK it raises the web process peak. Decide whether to skip the cap for these pages until the host decode ships; that removes the spike but gives up the lower WebView2 renderer peak (1144 vs 1680 MiB).
 3. **WebKitGTK prefetch.** Rerun the matrix with 3 repeats on a real Linux desktop with more than 4 GB of memory. This does not block items 1 and 2.
+
+### Host-decode feasibility design (2027-01-01)
+
+Decide, per format, whether a Rust host decode can produce the capped image from the
+10000×14000 fixture without holding the full decoded scan, and record the host process peak.
+This is a measurement before a host-decode design; no Tauri command or reader change is part
+of it. The probe runs on macOS and Linux; Windows/WebView2 is out of scope.
+
+- **Fixtures and target.** Use the `oversized.jpg`, `oversized.png`, and `oversized.webp`
+  fixtures generated by `scripts/webview_memory.py` (ImageMagick 10,000×14,000, quality 75
+  for JPEG/WebP, PNG24 for PNG) into the generator's gitignored default `sources/`
+  directory. They are not committed:
+  regenerate them with `generate_fixtures()` (or the Phase 3 `prepare` step) before the probe,
+  and record each file's SHA-256 in the results. Record the actual codec parameters too
+  (baseline/progressive, color type, lossy/lossless); the generator does not pass
+  `-interlace`, so verify the JPEG is baseline before measuring. The capped target is
+  5851×8192. Generated probe output and logs stay in a gitignored scratch directory.
+- **Probe shape.** Add one committed dev-only Rust example under
+  `src-tauri/examples/host_decode_probe/` (`main.rs` and `support.rs`), using existing crate
+  dependencies, taking
+  `--format`, `--path`, `--input`, and `--target`, and producing the capped pixel buffer plus
+  a JSON result. `--path` selects one candidate per run (`full`, `png-row-stream`,
+  `jpeg-dct-half`, `jpeg-zune-scanline`, `webp-image`); `full` decodes through the `image`
+  crate's default full-frame decoder for the format. Each run measures one candidate in a
+  fresh process because peak RSS is a process-wide high-water mark and cannot be split across
+  candidates in one run. Run each candidate 3 times and report median (min–max), matching the
+  Phase 3 method. Record the host architecture/RAM, the selected path and output dimensions,
+  peak process RSS from the OS (`/usr/bin/time -l` on macOS, `/usr/bin/time -v` on Linux), and
+  peak live heap by a counting global allocator in the probe; the allocator counts Rust
+  allocations, so any C-library codec allocations are covered only by RSS. Include the
+  compressed input bytes and the capped output buffer in the measurement; this is a
+  decode-feasibility probe, not the final Tauri command or an encoder benchmark. The example
+  is committed dev-only code, not shipped, and stays through Phase 3; remove it when the plan
+  is archived unless the host-decode work promotes it. CI's
+  `cargo clippy --all-targets -- -D warnings` lints it, so the complexity limit (15) and
+  file-size caps apply.
+- **Format paths.**
+  - **PNG:** stream decoded rows through the `png` crate into a row-streaming downscale that
+    writes the 5851×8192 output buffer, without materializing the full source image.
+    Measure this path (`png-row-stream`) and the full-decode baseline (`full`).
+  - **JPEG:** measure the full-decode baseline (`full`), the existing `jpeg-decoder` 1/2
+    DCT-scale path (`jpeg-dct-half`, 5000×7000, below the 5851×8192 target), and the pinned
+    `zune-jpeg` 0.5 scanline session (`jpeg-zune-scanline`: `JpegDecoder::scanline_output` →
+    `ScanlineDecodeSession::read_scanlines`), which streams full-size converted rows. The
+    fixture is baseline; the later host-decode design must confirm that session's progressive
+    behavior. If the scanline session cannot produce the target, record the peaks and leave
+    the choice between accepting fewer pixels than the 4× allowance or finding another
+    decoder as an owner decision.
+  - **WebP:** measure the full-decode baseline (`full`) and the `image` crate's WebP decoder
+    (`webp-image`: `image::codecs::webp::WebPDecoder`, the pinned `image-webp` 0.2 codec,
+    reached without a new dependency). If the pinned decoder must allocate the full frame,
+    record that limit and its peak rather than adding a new dependency.
+- **Decision rule.** Pass means both peak RSS and peak live heap for the candidate are at
+  least 25% below the full-decode baseline from the same fixture, and within 1.25× of the
+  expected floor (input bytes + capped output buffer, about 137 MiB RGB or 183 MiB RGBA, plus
+  working rows). A streaming candidate also records an output checksum compared against the
+  full-decode baseline downscaled with the same filter, so a pass means the buffer is both
+  bounded and correct. Otherwise record a format limit; a below-target path is recorded
+  separately so it is not mistaken for the 4× allowance.
+- **Output.** Add a "Host-decode feasibility results" table to this plan with fixture hash,
+  codec parameters, candidate path, output size, checksum, peak RSS, peak live heap, and
+  pass/limit per format, then tick the Phase 3 checklist item "Run the host-decode
+  feasibility test for JPEG, PNG, and WebP". EXIF orientation 5–8, the Tauri command, and
+  reader wiring remain out of scope until these results are recorded.
+
+### Host-decode feasibility results (2027-01-02)
+
+Host: macOS 27.2.1 (build 26B131), arm64 Apple M5 Max, 128 GiB RAM. Fixtures were
+regenerated with `scripts/webview_memory.py`'s `generate_fixtures()` and are not committed:
+
+- `oversized.jpg` — SHA-256 `71a19ccf1b8ae7b6baacb2ce761062d1318a87195a545ae72c335f7720e0e02a`;
+  JPEG, 10000×14000, baseline (non-interlaced), 8-bit sRGB, quality 75.
+- `oversized.png` — SHA-256 `d06c943c9d6088fa90f104f8e6ab142874817bd3ff8063d70af461b4a2ca3739`;
+  PNG, 10000×14000, 8-bit truecolor, non-interlaced.
+- `oversized.webp` — SHA-256 `cf9240f957a1d340b6b19dc8e0a5a3e4a4e822df9548bec83bdf93c1c9d51f0b`;
+  WebP, 10000×14000, lossy VP8, 8-bit sRGB truecolor, non-interlaced.
+
+Target 5851×8192. Each row is the median (min–max) over 3 fresh processes of the built
+release binary (`target/release/examples/host_decode_probe`), using the probe's nearest
+resample. Heap is the counting allocator's peak live heap; RSS is `/usr/bin/time -l`'s
+maximum resident set size (peak memory footprint tracked RSS within 2 MiB). Raw logs remain
+in the gitignored Phase 3 scratch directory. All heap and RSS values were identical across the
+3 repeats except JPEG dct-half RSS, whose range is shown.
+
+| Format | Candidate path | Output | Peak heap MiB | Peak RSS MiB | Checksum vs full | Result |
+|---|---|---|---|---|---|---|
+| JPEG | `full` | 5851×8192 | 538.5 | 544.1 | reference | baseline |
+| JPEG | `jpeg-zune-scanline` | 5851×8192 | 140.2 | 143.2 | matches | pass |
+| JPEG | `jpeg-dct-half` | 5000×7000 | 151.1 | 168.8 (168.7–170.7) | differs | below target, recorded separately |
+| PNG | `full` | 5851×8192 | 538.1 | 541.0 | reference | baseline |
+| PNG | `png-row-stream` | 5851×8192 | 137.9 | 140.4 | matches | pass |
+| WebP | `full` | 5851×8192 | 622.4 | 753.8 | reference | baseline |
+| WebP | `webp-image` | 5851×8192 | 622.4 | 753.8 | matches | limit: full frame required |
+
+Distinct output checksums (SHA-256 over `width.to_le_bytes() || height.to_le_bytes() || RGB
+bytes`; matching rows share a checksum):
+
+- JPEG 5851×8192 (`full`, `jpeg-zune-scanline`): `9e195c74f655572a22435dbf235d4731fc2a9e06558d91e87bb174d8b9f963a1`
+- JPEG 5000×7000 (`jpeg-dct-half`): `b770d5c0ec3a34dd97daf7620623edc007ec9269874d45d39cc4a66e5683e4bc`
+- PNG 5851×8192 (`full`, `png-row-stream`): `bf41ddaaa620d6b2522f806bf13518c9701eca2e0a1affb36f0f32ea03b1a5b7`
+- WebP 5851×8192 (`full`, `webp-image`): `0575a1c60aa18984f7e119ecefba5f8e586659dc3ef76df4f60e2d5d9be0ec50`
+
+- **PNG passes.** `png-row-stream` holds only the 5851×8192 output and row state: peak heap
+  137.9 MiB and RSS 140.4 MiB, 74% below the 538.1/541.0 MiB full-decode baseline and within
+  the 1.25× output-floor margin. Output size and SHA-256 match the full baseline.
+- **JPEG passes at the target with the pinned stack.** `jpeg-zune-scanline` streams full-size
+  converted rows: heap 140.2 MiB and RSS 143.2 MiB, 74% below the 538.5/544.1 MiB baseline,
+  with matching output and checksum. The earlier owner decision between fewer pixels and
+  another decoder is no longer needed for baseline JPEG; the later host-decode design must
+  confirm the scanline session's progressive behavior. `jpeg-dct-half` produces only
+  5000×7000 (below target) at heap 151.1 MiB and is recorded separately, not as a pass.
+- **WebP is a format limit with the pinned decoder.** `webp-image` matches the full baseline
+  (heap 622.4 MiB, RSS 753.8 MiB, checksum equal), so `image-webp` 0.2.5 allocates the full
+  frame and cannot meet the host-decode memory goal. The WebP-side host-decode decision stays
+  open; a different decoder or accepting the full-frame cost is an owner decision.
 
 ### Alternatives considered
 
@@ -290,7 +405,7 @@ src/features/reader/engine/engine.ts              — read maxTex before page 1,
 docs/adr/0001-flipbook-engine.md                  — decoding note states the cap and the 4× allowance
 ```
 
-A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before. The Phase 3 measurement itself adds no production files; its harness code lives in `scripts/` and generated fixtures/run artifacts stay under `tmp/phase3-measure/`, while the results and method are committed in this plan.
+A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before. The Phase 3 measurement itself adds no production files; its harness code lives in `scripts/` and the dev-only host-decode probe in `src-tauri/examples/host_decode_probe/`; generated fixtures/run artifacts stay in a gitignored scratch directory, while the results and method are committed in this plan.
 
 ## Phases & checklist
 
@@ -331,7 +446,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 - [x] On each of those webviews, decode one oversized JPEG with EXIF orientation 6 that did not go through ingest's orientation rewrite. Record the peak. All three are recorded above. That page uses the full-decode fallback.
 - [ ] If a webview still peaks at the full-scan allocation, add the host decode for oversized pages, using the same size rule, and measure again. WKWebView results show a remaining full-scan-order peak; the WebKitGTK container results are inconclusive and need a real Linux desktop; WebView2 results are also consistent with a remaining full-scan allocation; the host decode is not built, so this stays open.
 - [ ] Record the isolated and prefetch results for JPEG, PNG, and WebP on WKWebView, WebView2, and WebKitGTK in this plan. WKWebView, WebView2, and partial WebKitGTK results are recorded above. Do not mark the memory goal done from the resize option alone.
-- [ ] Run the host-decode feasibility test for JPEG, PNG, and WebP (see "Phase 3 follow-ups").
+- [x] Run the host-decode feasibility test for JPEG, PNG, and WebP (see "Phase 3 follow-ups" and "Host-decode feasibility design"); results are in "Host-decode feasibility results".
 - [ ] Decide whether EXIF orientation 5–8 pages skip the cap until the host decode ships.
 - [ ] If the host decode is added, record the process peak and whether JPEG, PNG, and WebP were decoded at the capped size. A full decode followed by a scale does not close this item.
 
