@@ -6,8 +6,8 @@ Author: Grok (plan author)
 Status: in-progress
 Linked issue/PR: [PR #68](https://github.com/kgforais1/scriptorium/pull/68) (CodeRabbit: bound decoded scan size)
 
-Review record: `tmp/2026-12-26-decoded-scan-cap-plan-review.md` (Kilo Flint free and Mistral
-Vibe Mistral 5 Nano, 2026-12-26) listed nine findings and five checked points. Each one is
+Review record in the gitignored scratch directory (Kilo Flint free and Mistral Vibe Mistral 5
+Nano, 2026-12-26) listed nine findings and five checked points. Each one is
 resolved in this plan or in the commit that built it. The branch was reviewed again at
 `c61945a` by DeepSeek and Mistral 5 Nano (clean), and at `cfe536b` by Mistral 5 Nano and
 opencode-go/iceman-contributor-free (both approve; the two commits after `c61945a` fix CI).
@@ -144,7 +144,7 @@ A host decode that allocates the full scan and then scales it moves the spike fr
 
 ### Phase 3 measurement method (2026-12-28)
 
-The reusable harness lives in `scripts/`: `measure-webview-memory.py` (CLI and runners), `webview_memory.py` (config, fixture generator, static server), `webview_memory_stub.js` and `webview_memory_worker_shim.js` (page/worker instrumentation), `webview_memory_wk_harness.swift` and `webview_memory_webkitgtk_harness.py` (webview host drivers), and `webview_memory_webkitgtk.Dockerfile`. Generated fixtures and run artifacts stay in gitignored `tmp/phase3-measure/`; only the harness, method, and results are committed. Build the production frontend twice with the same Node/Vite install: capped branch and pre-cap baseline `167e454`. A small static HTTP server serves each build at `/`, its fixture files at same-origin `/fixtures/<book>/<file>`, and the SPA fallback. The WKWebView host is a minimal Swift/AppKit executable compiled with `swiftc` from `scripts/webview_memory_wk_harness.swift` that loads `http://127.0.0.1:<port>/` in a fresh `WKWebView` with a fixed 1280×820 window. A `WKUserScript` injected at document start supplies the Tauri stub API shape (`last_book`, `save_progress`, `close_book`, event stubs, `convertFileSrc`); its `convertFileSrc` returns the same-origin `/fixtures/...` URL defined by this server, not the Vite `/@fs/` URL in `scripts/reader-shots.mjs`. The server verifies each served fixture's SHA-256 against the generated file. This runs the real reader engine, worker decoder, `decodeCap`, and prefetch path in the system WKWebView.
+The reusable harness lives in `scripts/`: `measure-webview-memory.py` (CLI and runners), `webview_memory.py` (config, fixture generator, static server), `webview_memory_stub.js` and `webview_memory_worker_shim.js` (page/worker instrumentation), `webview_memory_wk_harness.swift` and `webview_memory_webkitgtk_harness.py` (webview host drivers), and `webview_memory_webkitgtk.Dockerfile`. Generated fixtures and run artifacts stay in a gitignored scratch directory; only the harness, method, and results are committed. Build the production frontend twice with the same Node/Vite install: capped branch and pre-cap baseline `167e454`. A small static HTTP server serves each build at `/`, its fixture files at same-origin `/fixtures/<book>/<file>`, and the SPA fallback. The WKWebView host is a minimal Swift/AppKit executable compiled with `swiftc` from `scripts/webview_memory_wk_harness.swift` that loads `http://127.0.0.1:<port>/` in a fresh `WKWebView` with a fixed 1280×820 window. A `WKUserScript` injected at document start supplies the Tauri stub API shape (`last_book`, `save_progress`, `close_book`, event stubs, `convertFileSrc`); its `convertFileSrc` returns the same-origin `/fixtures/...` URL defined by this server, not the Vite `/@fs/` URL in `scripts/reader-shots.mjs`. The server verifies each served fixture's SHA-256 against the generated file. This runs the real reader engine, worker decoder, `decodeCap`, and prefetch path in the system WKWebView.
 
 The page script wraps `fetch`, `createImageBitmap`, `Worker.postMessage`, worker replies, and `OffscreenCanvas.transferToImageBitmap`; the server prepends the same read-only instrumentation shim to the served worker bundle for both builds so worker `createImageBitmap` options, returned dimensions, errors, and worker fetches are reported to the page script. Worker-path runs are valid only when the worker `ready` reply reports `ok: true`, each expected target page was decoded by the worker with no worker error or fallback, and the expected worker page replies arrived (0 for main-thread/EXIF, 1 for worker isolated, 7 for prefetch; `workerPages`). The main-thread isolated and EXIF runs do not require worker readiness (a webview without worker pieces legitimately uses main-thread decoding); record whether the worker was available and which path decoded each page, and label main-thread and worker measurements separately. Each run also records whether resize options were passed, the returned bitmap sizes, and any canvas scale output.
 
@@ -268,14 +268,16 @@ of it. The probe runs on macOS and Linux; Windows/WebView2 is out of scope.
 
 - **Fixtures and target.** Use the `oversized.jpg`, `oversized.png`, and `oversized.webp`
   fixtures generated by `scripts/webview_memory.py` (ImageMagick 10,000×14,000, quality 75
-  for JPEG/WebP, PNG24 for PNG) into `tmp/phase3-measure/sources/`. They are not committed:
+  for JPEG/WebP, PNG24 for PNG) into the generator's gitignored default `sources/`
+  directory. They are not committed:
   regenerate them with `generate_fixtures()` (or the Phase 3 `prepare` step) before the probe,
   and record each file's SHA-256 in the results. Record the actual codec parameters too
   (baseline/progressive, color type, lossy/lossless); the generator does not pass
   `-interlace`, so verify the JPEG is baseline before measuring. The capped target is
-  5851×8192. Generated probe output and logs stay under `tmp/phase3-measure/host-decode/`.
-- **Probe shape.** Add one committed dev-only Rust example,
-  `src-tauri/examples/host_decode_probe.rs`, using existing crate dependencies, taking
+  5851×8192. Generated probe output and logs stay in a gitignored scratch directory.
+- **Probe shape.** Add one committed dev-only Rust example under
+  `src-tauri/examples/host_decode_probe/` (`main.rs` and `support.rs`), using existing crate
+  dependencies, taking
   `--format`, `--path`, `--input`, and `--target`, and producing the capped pixel buffer plus
   a JSON result. `--path` selects one candidate per run (`full`, `png-row-stream`,
   `jpeg-dct-half`, `jpeg-zune-scanline`, `webp-image`); `full` decodes through the `image`
@@ -336,9 +338,9 @@ regenerated with `scripts/webview_memory.py`'s `generate_fixtures()` and are not
 Target 5851×8192. Each row is the median (min–max) over 3 fresh processes of the built
 release binary (`target/release/examples/host_decode_probe`), using the probe's nearest
 resample. Heap is the counting allocator's peak live heap; RSS is `/usr/bin/time -l`'s
-maximum resident set size (peak memory footprint tracked RSS within 2 MiB). Raw logs are in
-`tmp/phase3-measure/host-decode/`. All heap and RSS values were identical across the 3
-repeats except JPEG dct-half RSS, whose range is shown.
+maximum resident set size (peak memory footprint tracked RSS within 2 MiB). Raw logs remain
+in the gitignored Phase 3 scratch directory. All heap and RSS values were identical across the
+3 repeats except JPEG dct-half RSS, whose range is shown.
 
 | Format | Candidate path | Output | Peak heap MiB | Peak RSS MiB | Checksum vs full | Result |
 |---|---|---|---|---|---|---|
@@ -349,6 +351,14 @@ repeats except JPEG dct-half RSS, whose range is shown.
 | PNG | `png-row-stream` | 5851×8192 | 137.9 | 140.4 | matches | pass |
 | WebP | `full` | 5851×8192 | 622.4 | 753.8 | reference | baseline |
 | WebP | `webp-image` | 5851×8192 | 622.4 | 753.8 | matches | limit: full frame required |
+
+Distinct output checksums (SHA-256 over `width.to_le_bytes() || height.to_le_bytes() || RGB
+bytes`; matching rows share a checksum):
+
+- JPEG 5851×8192 (`full`, `jpeg-zune-scanline`): `9e195c74f655572a22435dbf235d4731fc2a9e06558d91e87bb174d8b9f963a1`
+- JPEG 5000×7000 (`jpeg-dct-half`): `b770d5c0ec3a34dd97daf7620623edc007ec9269874d45d39cc4a66e5683e4bc`
+- PNG 5851×8192 (`full`, `png-row-stream`): `bf41ddaaa620d6b2522f806bf13518c9701eca2e0a1affb36f0f32ea03b1a5b7`
+- WebP 5851×8192 (`full`, `webp-image`): `0575a1c60aa18984f7e119ecefba5f8e586659dc3ef76df4f60e2d5d9be0ec50`
 
 - **PNG passes.** `png-row-stream` holds only the 5851×8192 output and row state: peak heap
   137.9 MiB and RSS 140.4 MiB, 74% below the 538.1/541.0 MiB full-decode baseline and within
@@ -395,7 +405,7 @@ src/features/reader/engine/engine.ts              — read maxTex before page 1,
 docs/adr/0001-flipbook-engine.md                  — decoding note states the cap and the 4× allowance
 ```
 
-A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before. The Phase 3 measurement itself adds no production files; its harness code lives in `scripts/` and the dev-only host-decode probe in `src-tauri/examples/host_decode_probe.rs`; generated fixtures/run artifacts stay under `tmp/phase3-measure/`, while the results and method are committed in this plan.
+A host decode, if Phase 3 requires it, adds a Tauri command and changes the reader fetch for an oversized page. Those files are named in the Phase 3 note after the measurement, not before. The Phase 3 measurement itself adds no production files; its harness code lives in `scripts/` and the dev-only host-decode probe in `src-tauri/examples/host_decode_probe/`; generated fixtures/run artifacts stay in a gitignored scratch directory, while the results and method are committed in this plan.
 
 ## Phases & checklist
 

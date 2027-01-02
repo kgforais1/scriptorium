@@ -1,17 +1,23 @@
 //! Measure host-side image decode memory for the Phase 3 feasibility test.
 //!
-//! Build first, then time the built binary directly so Cargo and rustc memory do not
-//! pollute the measured process peak:
+//! Run these commands from `src-tauri`:
 //! `cargo build --release --example host_decode_probe --locked`
-//! `/usr/bin/time -l target/release/examples/host_decode_probe --format png --path png-row-stream --input tmp/phase3-measure/sources/oversized.png --target 5851x8192`
-//! The result JSON reports the actual output size, checksum, and peak live heap.
+//! `/usr/bin/time -l target/release/examples/host_decode_probe --format png --path png-row-stream --input ../tmp/phase3-measure/sources/oversized.png --target 5851x8192`
+//! Build first, then time the built binary directly so Cargo and rustc memory do not
+//! pollute the measured process peak. The result JSON reports the actual output size,
+//! checksum, and peak live heap.
 
-use std::alloc::{GlobalAlloc, Layout, System};
+mod support;
+
+use support::{live_bytes, peak_bytes, CountingAllocator};
+
+#[global_allocator]
+static ALLOCATOR: CountingAllocator = CountingAllocator;
+
 use std::hint::black_box;
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::codecs::webp::WebPDecoder;
 use image::{ColorType as ImageColorType, GenericImageView, ImageDecoder, ImageFormat};
@@ -22,62 +28,6 @@ use zune_core::bytestream::ZCursor;
 use zune_core::colorspace::ColorSpace;
 use zune_core::options::DecoderOptions;
 use zune_jpeg::{JpegDecoder, ScanlineReadStatus, ScanlineStatus};
-
-struct CountingAllocator;
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
-
-fn record_alloc(size: usize) {
-    let current = LIVE.fetch_add(size, Ordering::Relaxed) + size;
-    PEAK.fetch_max(current, Ordering::Relaxed);
-}
-
-fn record_free(size: usize) {
-    LIVE.fetch_sub(size, Ordering::Relaxed);
-}
-
-// SAFETY: delegates every allocation operation to the system allocator and only records sizes.
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: callers pass a valid layout; this wrapper only delegates.
-        let ptr = unsafe { System.alloc(layout) };
-        if !ptr.is_null() {
-            record_alloc(layout.size());
-        }
-        ptr
-    }
-
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: callers pass a valid layout; this wrapper only delegates.
-        let ptr = unsafe { System.alloc_zeroed(layout) };
-        if !ptr.is_null() {
-            record_alloc(layout.size());
-        }
-        ptr
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: ptr and layout come from this allocator's alloc/realloc.
-        unsafe { System.dealloc(ptr, layout) };
-        record_free(layout.size());
-    }
-
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        // SAFETY: ptr and layout come from this allocator's alloc/realloc.
-        let new_ptr = unsafe { System.realloc(ptr, layout, new_size) };
-        if !new_ptr.is_null() {
-            if new_size >= layout.size() {
-                record_alloc(new_size - layout.size());
-            } else {
-                record_free(layout.size() - new_size);
-            }
-        }
-        new_ptr
-    }
-}
 
 const USAGE: &str = "usage: host_decode_probe --format <jpeg|png|webp> --path <full|png-row-stream|jpeg-dct-half|jpeg-zune-scanline|webp-image> --input <path> --target <width>x<height>";
 
@@ -569,8 +519,8 @@ fn run(args: &Args) -> Result<(), String> {
         ProbePath::JpegZuneScanline => decode_jpeg_zune_scanline(&input, args.target)?,
         ProbePath::WebpImage => decode_webp_image(&input, args.target)?,
     };
-    let peak = PEAK.load(Ordering::Relaxed);
-    let live = LIVE.load(Ordering::Relaxed);
+    let peak = peak_bytes();
+    let live = live_bytes();
     let checksum = output.checksum();
     let input_sha256 = sha256_hex(&input);
     let result = serde_json::json!({
