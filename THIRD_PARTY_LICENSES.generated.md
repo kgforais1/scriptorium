@@ -7378,7 +7378,7 @@ the following restrictions:
 
 Each package's licence text is copied from the LICENSE file it ships.
 
-### @tauri-apps/api 2.12.5
+### @tauri-apps/api 2.13.0
 
 Licence: Apache-2.0 OR MIT (https://github.com/tauri-apps/tauri#readme)
 
@@ -7585,7 +7585,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tauri-apps/plugin-dialog 2.8.4
+### @tauri-apps/plugin-dialog 2.9.0
 
 Licence: MIT OR Apache-2.0 (https://github.com/tauri-apps/plugins-workspace#readme)
 

@@ -45,6 +45,9 @@
           "ipc:",
           "http://ipc.localhost"
         ],
+        "media-src": [
+          "'none'"
+        ],
         "object-src": [
           "'none'"
         ],
@@ -81,6 +84,9 @@
           "http://ipc.localhost",
           "ws://localhost:1420",
           "ws://localhost:1421"
+        ],
+        "media-src": [
+          "'none'"
         ],
         "object-src": [
           "'none'"
