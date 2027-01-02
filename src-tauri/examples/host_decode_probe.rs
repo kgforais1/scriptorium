@@ -1,7 +1,9 @@
 //! Measure host-side image decode memory for the Phase 3 feasibility test.
 //!
-//! Run one candidate path in a fresh process, for example:
-//! `cargo run --release --example host_decode_probe -- --format png --path png-row-stream --input tmp/phase3-measure/sources/oversized.png --target 5851x8192`
+//! Build first, then time the built binary directly so Cargo and rustc memory do not
+//! pollute the measured process peak:
+//! `cargo build --release --example host_decode_probe --locked`
+//! `/usr/bin/time -l target/release/examples/host_decode_probe --format png --path png-row-stream --input tmp/phase3-measure/sources/oversized.png --target 5851x8192`
 //! The result JSON reports the actual output size, checksum, and peak live heap.
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -12,7 +14,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::codecs::webp::WebPDecoder;
-use image::{ColorType as ImageColorType, GenericImageView, ImageDecoder};
+use image::{ColorType as ImageColorType, GenericImageView, ImageDecoder, ImageFormat};
 use jpeg_decoder::PixelFormat;
 use png::{ColorType as PngColorType, Transformations};
 use sha2::{Digest, Sha256};
@@ -225,6 +227,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+/// Clip each source side to the target. Designed for the matching-aspect Phase 3 fixture
+/// (10000x14000 -> 5851x8192); mismatched-aspect inputs would not preserve aspect.
 fn capped_dims(src_w: u32, src_h: u32, target: (u32, u32)) -> (u32, u32) {
     (src_w.min(target.0), src_h.min(target.1))
 }
@@ -309,8 +317,18 @@ fn gray_to_rgb(pixels: &[u8]) -> Vec<u8> {
     rgb
 }
 
-fn decode_full(input: &[u8], target: (u32, u32)) -> Result<Output, String> {
-    let img = image::load_from_memory(input).map_err(|err| format!("full decode: {err}"))?;
+fn decode_full(input: &[u8], format: Format, target: (u32, u32)) -> Result<Output, String> {
+    let expected = match format {
+        Format::Jpeg => ImageFormat::Jpeg,
+        Format::Png => ImageFormat::Png,
+        Format::Webp => ImageFormat::WebP,
+    };
+    let actual = image::guess_format(input).map_err(|err| format!("identify input: {err}"))?;
+    if actual != expected {
+        return Err(format!("input is {actual:?}, not {}", format.as_str()));
+    }
+    let img = image::load_from_memory_with_format(input, expected)
+        .map_err(|err| format!("full decode: {err}"))?;
     let (src_w, src_h) = img.dimensions();
     let (out_w, out_h) = capped_dims(src_w, src_h, target);
     let rgb = img.into_rgb8().into_raw();
@@ -476,6 +494,9 @@ fn decode_jpeg_zune_scanline(input: &[u8], target: (u32, u32)) -> Result<Output,
                 .read_scanlines(&mut row, row_bytes)
                 .map_err(|err| format!("zune JPEG scanline: {err}"))?
             {
+                ScanlineReadStatus::RowsProcessed { rows: 0 } => {
+                    return Err("zune JPEG scanline made no progress".into());
+                }
                 ScanlineReadStatus::RowsProcessed { rows } => {
                     for _ in 0..rows {
                         target.push_row(src_y, &row);
@@ -542,15 +563,16 @@ fn run(args: &Args) -> Result<(), String> {
     let input = std::fs::read(&args.input)
         .map_err(|err| format!("read {}: {err}", args.input.display()))?;
     let output = match args.path {
-        ProbePath::Full => decode_full(&input, args.target)?,
+        ProbePath::Full => decode_full(&input, args.format, args.target)?,
         ProbePath::PngRowStream => decode_png_stream(&input, args.target)?,
         ProbePath::JpegDctHalf => decode_jpeg_dct_half(&input)?,
         ProbePath::JpegZuneScanline => decode_jpeg_zune_scanline(&input, args.target)?,
         ProbePath::WebpImage => decode_webp_image(&input, args.target)?,
     };
-    let checksum = output.checksum();
     let peak = PEAK.load(Ordering::Relaxed);
     let live = LIVE.load(Ordering::Relaxed);
+    let checksum = output.checksum();
+    let input_sha256 = sha256_hex(&input);
     let result = serde_json::json!({
         "format": args.format.as_str(),
         "path": args.path.as_str(),
@@ -563,6 +585,7 @@ fn run(args: &Args) -> Result<(), String> {
         "outputBytes": output.rgb.len(),
         "filter": "nearest",
         "checksum": checksum,
+        "inputSha256": input_sha256,
         "peakLiveHeapBytes": peak,
         "currentLiveHeapBytes": live,
     });
