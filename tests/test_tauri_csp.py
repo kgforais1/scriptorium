@@ -52,6 +52,7 @@ _PRODUCTION_SOURCES: dict[str, list[str]] = {
         "ipc:",
         "http://ipc.localhost",
     ],
+    "media-src": ["'none'"],
     "object-src": ["'none'"],
     "base-uri": ["'none'"],
 }
@@ -193,6 +194,7 @@ def test_tauri_production_csp_and_capabilities() -> None:
     dev_script_src = _source_list("devCsp.script-src", dev_csp["script-src"])
     assert "'unsafe-inline'" in dev_script_src, "devCsp.script-src"
     assert "'unsafe-eval'" not in dev_script_src, "devCsp.script-src"
+    _assert_sources("devCsp.media-src", dev_csp["media-src"], ["'none'"])
 
     asset_protocol = security["assetProtocol"]
     assert isinstance(asset_protocol, dict), "app.security.assetProtocol"

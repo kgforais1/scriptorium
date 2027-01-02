@@ -108,6 +108,8 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - **Search results placement** — the results dropdown covers the right-hand page once there
   are more than a few hits. It is capped short for now; a docked right panel (like notes),
   a top panel with the book resized, or a user-resizable dropdown are the candidates.
+- **Bump the pinned Rust toolchain to current stable (1.101.0)** — `rust-toolchain.toml` pins 1.96.0. Bump it in its own PR, verify CI and release builds, then drop the temporary `cargo-platform` 0.3.3 lock pin and allow 0.3.5 (a plain `cargo update` re-resolves it and fails the 1.96 MSRV check).
+
 ## Icebox
 
 Pointers only — promote via [`prompts/backlog-to-plans.md`](prompts/backlog-to-plans.md) or move to
@@ -138,6 +140,7 @@ Pointers only — promote via [`prompts/backlog-to-plans.md`](prompts/backlog-to
   `unic-common`, `unic-ucd-ident`, `unic-ucd-version` 0.9.0 via urlpattern → tauri-utils.
   Do **not** add them to `audit.toml` — that file is for vulnerabilities with a dated excuse,
   and ignoring a warning changes nothing. Re-check when those parents drop them.
+- **`domutils` 4 upgrade** — three open Dependabot alerts (#43, #46, #47) are dev-only via WebdriverIO → Cheerio 1.2.0, which still requires `domutils ^3.2.2`; revisit when Cheerio supports domutils 4 / domhandler 6 (forcing 4.1.2 fails with `adapter.isTag is not a function`).
 - **cargo Dependabot cooldown** — keep cargo `cooldown.default-days: 7` (version updates only;
   security updates ignore cooldown). Version updates moved to a monthly, grouped schedule
   for all ecosystems on 2026-10-27. Daily

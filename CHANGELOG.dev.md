@@ -10,6 +10,13 @@ Internal / developer-facing changes that do not belong in the public
   (`plans/2026-12-26-decoded-scan-cap.md`).
 
 ### Changed
+- Updated the locked Rust crates within the pinned 1.96 toolchain, holding
+  `cargo-platform` at 0.3.3 because 0.3.5 requires Rust 1.97, and regenerated
+  `THIRD_PARTY_LICENSES.generated.md`. Matched the Tauri JS API, dialog plugin, and CLI to
+  the updated Rust stack, locked CSP `media-src` to `'none'`, and added the lockfiles to the
+  Bundle workflow triggers. Overrode dev-only `glob` to 15.0.14 and `css-what` to 8.1.0 to
+  clear three Dependabot alerts (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`,
+  `src-tauri/tauri.conf.json`, `.github/workflows/bundle.yml`).
 - The project licence is AGPL-3.0-only. `LICENSE`, the README, `package.json`, and
   `src-tauri/Cargo.toml` name that licence, and the backlog consideration is removed.
 - The reader caps a decoded scan to `ZOOM_ALLOWANCE` times the largest page texture the

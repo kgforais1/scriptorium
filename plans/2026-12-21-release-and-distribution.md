@@ -71,7 +71,7 @@ was published on 2026-12-26.
   and smoke-tests the sidecar. v0.3.0 publishes that installer. Nothing is signed or
   submitted to the Store. There is no
   MSIX, no Partner Center identity, and no Windows certificate. The installed Tauri CLI is
-  2.12.6 and the `tauri` crate is 2.12.7. Tauri 2 bundle targets are `deb`, `rpm`,
+  2.13.1 and the `tauri` crate is 2.13.1. Tauri 2 bundle targets are `deb`, `rpm`,
   `appimage`, `pacman`, `nsis`, `msi`, `app`, and `dmg`. There is no MSIX target.
 - **Linux**: CI builds a `.deb` and an AppImage and smoke-tests both. The Bundle job uploads
   only the `.deb`, as a short-lived workflow artifact. The release workflow publishes both.
@@ -217,7 +217,7 @@ for a dry run), with macOS, Windows, and Linux jobs:
 - [ ] Confirm the Apple team id, certificate name, and notarization credential type.
 - [ ] Create the Partner Center account; reserve the Store name and record the identity
       or the EXE/MSI listing fields.
-- [ ] Pick the Store packaging path. Tauri 2.12.6 does not emit MSIX. The remaining
+- [ ] Pick the Store packaging path. Tauri 2.13.1 does not emit MSIX. The remaining
       choice is a `makeappx` MSIX, which the Store re-signs, or a publisher-signed
       NSIS/MSI installer, which needs a Windows code-signing certificate.
 - [ ] Confirm the first macOS download is Apple silicon only until an Intel Tesseract

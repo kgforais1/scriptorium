@@ -48,7 +48,7 @@ The default-branch ruleset requires every check below except `Rust coverage`, wh
 - `Tests & coverage`
 - `Secret scan (gitleaks)`
 - `SAST — Semgrep` (from Security workflow)
-- `Rust (src-tauri)` — **required from M0** once `src-tauri/` exists (`cargo fmt`, then `clippy` / `test` / `check` with `--locked`, then `pnpm build` and `cargo build --locked --features tauri/custom-protocol`; exact job name must match `ci.yml`). Plain `cargo build` without that feature does not embed `frontendDist` on Tauri 2.12 (dev builds use `devUrl`), so the extra step fails when `dist/` is missing — the gap **LC-M2** called out after M0 review.
+- `Rust (src-tauri)` — **required from M0** once `src-tauri/` exists (`cargo fmt`, then `clippy` / `test` / `check` with `--locked`, then `pnpm build` and `cargo build --locked --features tauri/custom-protocol`; exact job name must match `ci.yml`). Plain `cargo build` without that feature does not embed `frontendDist` in Tauri 2 (dev builds use `devUrl`), so the extra step fails when `dist/` is missing — the gap **LC-M2** called out after M0 review.
 - `Rust (windows-latest)` and `Rust (macos-latest)` — the `rust-cross` matrix (`clippy --locked --all-targets`, `test --locked`)
 - `Type check (TypeScript)` — `pnpm install` + `pnpm typecheck` (app and config files)
 - `Lint & test (TypeScript)` — `pnpm install` + `pnpm lint` (ESLint) + `pnpm skin:check` (step "Skin CSS is current": the committed `src/styles/skin-<id>.css` matches `design/skins/<id>/tokens.json`; fix with `pnpm skin:css`) + `pnpm skin:lint` (step "Skin literals": no colour, font-family, radius, or filter literals in `src/features/reader/` CSS and TSX outside `engine/`) + `pnpm test:coverage` (Vitest, lines ≥ 80 on `src/lib/**`) + `pnpm build` (the production bundle)
@@ -123,8 +123,9 @@ the log:
    green while the ignore is present; required `Policy (file size, docs, backlog)` fails once
    `today` is after `expires`. Do this only for a vulnerability. An unsound, unmaintained,
    notice, or yanked finding already exits 0, and suppressing it hides the warning.
-   `RUSTSEC-2024-0429` is that kind: `glib` 0.18.5 via `gtk` 0.18.2, required by tauri 2.12.5,
-   fixed in `glib` 0.20. It is not ignored. `cargo audit` prints it.
+   `RUSTSEC-2024-0429` was that kind before the Tauri 2.13 update: `glib` 0.18.5 via
+   `gtk` 0.18.2, required by tauri 2.12.5, fixed in `glib` 0.20. The current lockfile uses
+   `glib` 0.22.11, so `cargo audit` no longer prints it; it was never ignored.
 
 Then `cargo audit` (expect exit 0) and `cargo test`, both from `src-tauri`. PR the lockfile —
 and `Cargo.toml` when step 2 applied.
