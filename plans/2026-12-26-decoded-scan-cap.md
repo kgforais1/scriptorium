@@ -252,7 +252,7 @@ The renderer figure understates the capped EXIF fallback: its GPU process peaked
 
 In order. Nothing here is built yet.
 
-1. **Host-decode feasibility test.** Before designing the Tauri command, show for each format whether Rust can return the capped image without holding the full scan. Use the 10000×14000 fixtures with the 5851×8192 target, and record the host process peak. The probe is designed in "Host-decode feasibility design" below.
+1. **Host-decode feasibility test.** Before designing the Tauri command, show for each format whether Rust can return the capped image without holding the full scan. Use the 10000×14000 fixtures with the 5851×8192 target, and record the host process peak. The probe is designed in "Host-decode feasibility design" and its results are in "Host-decode feasibility results" below.
    - PNG: most likely to work, because the `png` crate can decode row by row into a streaming downscale.
    - JPEG: `jpeg-decoder` scales only in 1/8, 1/4, and 1/2 steps. Half size is 5000×7000, below the target, so the existing "at or above the target" rule in `src-tauri/src/ocr/input.rs` would pick full size. Test the pinned `zune-jpeg` scanline session named in the design below; if it cannot stream full-size rows, either accept fewer pixels than the 4× allowance (an owner decision) or find another decoder.
    - WebP: highest risk. Check whether the `image` crate's decoder can avoid the full-frame allocation. If it cannot, record that limit here, as "Peak memory" requires.
@@ -320,6 +320,49 @@ of it. The probe runs on macOS and Linux; Windows/WebView2 is out of scope.
   pass/limit per format, then tick the Phase 3 checklist item "Run the host-decode
   feasibility test for JPEG, PNG, and WebP". EXIF orientation 5–8, the Tauri command, and
   reader wiring remain out of scope until these results are recorded.
+
+### Host-decode feasibility results (2027-01-02)
+
+Host: macOS 27.2.1 (build 26B131), arm64 Apple M5 Max, 128 GiB RAM. Fixtures were
+regenerated with `scripts/webview_memory.py`'s `generate_fixtures()` and are not committed:
+
+- `oversized.jpg` — SHA-256 `71a19ccf1b8ae7b6baacb2ce761062d1318a87195a545ae72c335f7720e0e02a`;
+  JPEG, 10000×14000, baseline (non-interlaced), 8-bit sRGB, quality 75.
+- `oversized.png` — SHA-256 `d06c943c9d6088fa90f104f8e6ab142874817bd3ff8063d70af461b4a2ca3739`;
+  PNG, 10000×14000, 8-bit truecolor, non-interlaced.
+- `oversized.webp` — SHA-256 `cf9240f957a1d340b6b19dc8e0a5a3e4a4e822df9548bec83bdf93c1c9d51f0b`;
+  WebP, 10000×14000, lossy VP8, 8-bit sRGB truecolor, non-interlaced.
+
+Target 5851×8192. Each row is the median (min–max) over 3 fresh processes of the built
+release binary (`target/release/examples/host_decode_probe`), using the probe's nearest
+resample. Heap is the counting allocator's peak live heap; RSS is `/usr/bin/time -l`'s
+maximum resident set size (peak memory footprint tracked RSS within 2 MiB). Raw logs are in
+`tmp/phase3-measure/host-decode/`. All heap and RSS values were identical across the 3
+repeats except JPEG dct-half RSS, whose range is shown.
+
+| Format | Candidate path | Output | Peak heap MiB | Peak RSS MiB | Checksum vs full | Result |
+|---|---|---|---|---|---|---|
+| JPEG | `full` | 5851×8192 | 538.5 | 544.1 | reference | baseline |
+| JPEG | `jpeg-zune-scanline` | 5851×8192 | 140.2 | 143.2 | matches | pass |
+| JPEG | `jpeg-dct-half` | 5000×7000 | 151.1 | 168.8 (168.7–170.7) | differs | below target, recorded separately |
+| PNG | `full` | 5851×8192 | 538.1 | 541.0 | reference | baseline |
+| PNG | `png-row-stream` | 5851×8192 | 137.9 | 140.4 | matches | pass |
+| WebP | `full` | 5851×8192 | 622.4 | 753.8 | reference | baseline |
+| WebP | `webp-image` | 5851×8192 | 622.4 | 753.8 | matches | limit: full frame required |
+
+- **PNG passes.** `png-row-stream` holds only the 5851×8192 output and row state: peak heap
+  137.9 MiB and RSS 140.4 MiB, 74% below the 538.1/541.0 MiB full-decode baseline and within
+  the 1.25× output-floor margin. Output size and SHA-256 match the full baseline.
+- **JPEG passes at the target with the pinned stack.** `jpeg-zune-scanline` streams full-size
+  converted rows: heap 140.2 MiB and RSS 143.2 MiB, 74% below the 538.5/544.1 MiB baseline,
+  with matching output and checksum. The earlier owner decision between fewer pixels and
+  another decoder is no longer needed for baseline JPEG; the later host-decode design must
+  confirm the scanline session's progressive behavior. `jpeg-dct-half` produces only
+  5000×7000 (below target) at heap 151.1 MiB and is recorded separately, not as a pass.
+- **WebP is a format limit with the pinned decoder.** `webp-image` matches the full baseline
+  (heap 622.4 MiB, RSS 753.8 MiB, checksum equal), so `image-webp` 0.2.5 allocates the full
+  frame and cannot meet the host-decode memory goal. The WebP-side host-decode decision stays
+  open; a different decoder or accepting the full-frame cost is an owner decision.
 
 ### Alternatives considered
 
@@ -393,7 +436,7 @@ A host decode, if Phase 3 requires it, adds a Tauri command and changes the read
 - [x] On each of those webviews, decode one oversized JPEG with EXIF orientation 6 that did not go through ingest's orientation rewrite. Record the peak. All three are recorded above. That page uses the full-decode fallback.
 - [ ] If a webview still peaks at the full-scan allocation, add the host decode for oversized pages, using the same size rule, and measure again. WKWebView results show a remaining full-scan-order peak; the WebKitGTK container results are inconclusive and need a real Linux desktop; WebView2 results are also consistent with a remaining full-scan allocation; the host decode is not built, so this stays open.
 - [ ] Record the isolated and prefetch results for JPEG, PNG, and WebP on WKWebView, WebView2, and WebKitGTK in this plan. WKWebView, WebView2, and partial WebKitGTK results are recorded above. Do not mark the memory goal done from the resize option alone.
-- [ ] Run the host-decode feasibility test for JPEG, PNG, and WebP (see "Phase 3 follow-ups" and "Host-decode feasibility design").
+- [x] Run the host-decode feasibility test for JPEG, PNG, and WebP (see "Phase 3 follow-ups" and "Host-decode feasibility design"); results are in "Host-decode feasibility results".
 - [ ] Decide whether EXIF orientation 5–8 pages skip the cap until the host decode ships.
 - [ ] If the host decode is added, record the process peak and whether JPEG, PNG, and WebP were decoded at the capped size. A full decode followed by a scale does not close this item.
 

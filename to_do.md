@@ -11,7 +11,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 - [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) — Phase 4 done; remaining follow-ups are the language manager and alternate engines; the measured threshold does not hold (see [docs/ocr.md](docs/ocr.md))
 - [Save folder picker](plans/2026-12-19-save-folder-picker.md) — user-selectable library root implemented; manual acceptance matrix pending owner walk before archive
 - [Release and distribution](plans/2026-12-21-release-and-distribution.md) — unsigned 0.3.0 is published; signing, notarization, and the Store remain
-- [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) — measurements recorded, memory goal not met; next: host-decode feasibility test, EXIF fallback decision, then WebKitGTK prefetch on a Linux desktop
+- [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) — host-decode feasibility: PNG/baseline JPEG streaming passes, WebP pinned decoder is full-frame; next: EXIF fallback decision, host-decode design/WebP decision, WebKitGTK prefetch
 
 ## Active plans
 
@@ -23,7 +23,7 @@ Policy: [`policies/plans-and-todos.md`](policies/plans-and-todos.md).
 | [M2a OCR engine and pipeline](plans/2026-11-07-m2a-ocr-pipeline.md) | in-progress | engine spike, bundled OCR, background job, `ocr/` v1 with boxes; Phase 4 and the manual run done, follow-ups remain |
 | [Save folder picker](plans/2026-12-19-save-folder-picker.md) | in-progress | user-selectable library root (Documents default, no file moves, remembered in `state.json`); manual acceptance matrix pending owner walk before archive |
 | [Release and distribution](plans/2026-12-21-release-and-distribution.md) | approved | unsigned 0.3.0 is published; signing, notarization, and the Store remain |
-| [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) | in-progress | measurements recorded, memory goal not met; next: host-decode feasibility test, EXIF fallback decision, then WebKitGTK prefetch on a Linux desktop |
+| [Decoded scan cap](plans/2026-12-26-decoded-scan-cap.md) | in-progress | measurements and host-decode feasibility recorded (PNG/baseline JPEG pass, WebP limit); EXIF fallback, host-decode design, WebKitGTK prefetch remain |
 
 ## Unplanned / small
 
