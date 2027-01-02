@@ -6,6 +6,12 @@ Internal / developer-facing changes that do not belong in the public
 ## [Unreleased]
 
 ### Added
+- Added the host-decode feasibility probe and recorded its results for the decoded-scan-cap
+  plan. PNG row streaming and baseline JPEG `zune-jpeg` scanline decoding stay near the
+  output floor (~140 MiB heap/RSS vs ~538 MiB full) with matching checksums; the pinned WebP
+  decoder remains full-frame only (~622 MiB heap/754 MiB RSS). The Tauri command, EXIF
+  fallback decision, and WebKitGTK prefetch remain open
+  (`plans/2026-12-26-decoded-scan-cap.md`, `src-tauri/examples/host_decode_probe.rs`).
 - Draft plan for capping the reader decode while keeping pixels for a later 4× zoom
   (`plans/2026-12-26-decoded-scan-cap.md`).
 

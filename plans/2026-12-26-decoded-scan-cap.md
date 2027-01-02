@@ -250,7 +250,7 @@ The renderer figure understates the capped EXIF fallback: its GPU process peaked
 
 ### Phase 3 follow-ups (2026-12-31)
 
-In order. Nothing here is built yet.
+In order. The feasibility probe is built and its results are recorded below; the Tauri command, EXIF decision, and WebKitGTK prefetch are still open.
 
 1. **Host-decode feasibility test.** Before designing the Tauri command, show for each format whether Rust can return the capped image without holding the full scan. Use the 10000×14000 fixtures with the 5851×8192 target, and record the host process peak. The probe is designed in "Host-decode feasibility design" and its results are in "Host-decode feasibility results" below.
    - PNG: most likely to work, because the `png` crate can decode row by row into a streaming downscale.
