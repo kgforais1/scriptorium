@@ -1,6 +1,6 @@
 # Plan: Cap decoded scan size, with room for a later 4× zoom
 
-Last reviewed: 2026-12-29
+Last reviewed: 2027-01-01
 Date: 2026-12-26
 Author: Grok (plan author)
 Status: in-progress
@@ -258,6 +258,46 @@ In order. Nothing here is built yet.
    - WebP: highest risk. Check whether the `image` crate's decoder can avoid the full-frame allocation. If it cannot, record that limit here, as "Peak memory" requires.
 2. **EXIF orientation 5–8 fallback.** Include rotated JPEGs in the host-decode design. On WebView2 the capped fallback raises the GPU process peak from about 116 to 2608 MiB, and on WKWebView and WebKitGTK it raises the web process peak. Decide whether to skip the cap for these pages until the host decode ships; that removes the spike but gives up the lower WebView2 renderer peak (1144 vs 1680 MiB).
 3. **WebKitGTK prefetch.** Rerun the matrix with 3 repeats on a real Linux desktop with more than 4 GB of memory. This does not block items 1 and 2.
+
+### Host-decode feasibility design (2027-01-01)
+
+Decide, per format, whether a Rust host decode can produce the capped image from the
+10000×14000 fixture without holding the full decoded scan, and record the host process peak.
+This is a measurement before a host-decode design; no Tauri command or reader change is part
+of it.
+
+- **Fixtures and target.** Use the existing `oversized.jpg`, `oversized.png`, and
+  `oversized.webp` from `scripts/webview_memory.py` (ImageMagick 10,000×14,000, quality 75
+  for JPEG/WebP, PNG24 for PNG), generated into `tmp/phase3-measure/sources/`. The capped
+  target is 5851×8192. Generated probe output and logs stay under
+  `tmp/phase3-measure/host-decode/`.
+- **Probe shape.** Add one dev-only Rust example, `src-tauri/examples/host_decode_probe.rs`,
+  taking `--format`, `--input`, and `--target`, and producing the capped pixel buffer plus a
+  JSON result. Each run is a fresh process. Record the host architecture/RAM, the selected
+  path and output dimensions, peak process RSS from the OS (`/usr/bin/time -l` on macOS,
+  `/usr/bin/time -v` on Linux), and peak live heap by a counting global allocator in the
+  probe. Include the compressed input bytes and the capped output buffer in the measurement;
+  this is a decode-feasibility probe, not the final Tauri command or an encoder benchmark.
+- **Format paths.**
+  - **PNG:** stream decoded rows through the `png` crate into a row-streaming downscale that
+    writes the 5851×8192 output buffer, without materializing the full source image.
+    Measure both this path and the full-decode baseline.
+  - **JPEG:** measure the full-decode baseline, the existing `jpeg-decoder` 1/2 DCT-scale
+    path (5000×7000, below the 5851×8192 target), and any streaming/full-row decode path
+    available through the pinned `zune-jpeg`/`image` stack. If no full-size streaming path
+    exists, record the peaks and leave the choice between accepting fewer pixels than the 4×
+    allowance or finding another decoder as an owner decision.
+  - **WebP:** measure the full-decode baseline and the `image-webp` path. If the pinned
+    decoder must allocate the full frame, record that limit and its peak rather than adding a
+    new dependency.
+- **Decision rule.** For each format, record whether the capped 5851×8192 buffer is produced
+  with a peak consistent with the output buffer and decode working rows, not the full scan.
+  A candidate that requires the full frame is recorded as a format limit rather than a pass.
+  Record any below-target result separately so it is not mistaken for the 4× allowance.
+- **Output.** Add a "Host-decode feasibility results" table to this plan with fixture hash,
+  candidate path, output size, peak RSS, peak live heap, and pass/limit per format, then
+  update the Phase 3 checklist. EXIF orientation 5–8, the Tauri command, and reader wiring
+  remain out of scope until these results are recorded.
 
 ### Alternatives considered
 
